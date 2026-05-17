@@ -1,0 +1,161 @@
+package handler
+
+import (
+	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"github.com/truck-delivery/platform/internal/delivery/http/dto"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
+	"github.com/truck-delivery/platform/internal/domain/entity"
+	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
+)
+
+type AuthHandler struct {
+	uc authUC.UseCase
+}
+
+func NewAuthHandler(uc authUC.UseCase) *AuthHandler {
+	return &AuthHandler{uc: uc}
+}
+
+// POST /api/v1/auth/send-otp
+func (h *AuthHandler) SendOTP(c *gin.Context) {
+	var req dto.SendOTPRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	if err := h.uc.SendOTP(c.Request.Context(), req.Phone); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"message": "otp sent"})
+}
+
+// POST /api/v1/auth/verify-otp
+func (h *AuthHandler) VerifyOTP(c *gin.Context) {
+	var req dto.VerifyOTPRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+
+	tokens, err := h.uc.VerifyOTP(c.Request.Context(), req.Phone, req.Code)
+	if err != nil {
+		if domainerrors.Is(err, domainerrors.ErrOTPInvalid) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired otp"})
+			return
+		}
+		dto.Internal(c, err)
+		return
+	}
+
+	dto.OK(c, dto.TokenResponse{
+		AccessToken:  tokens.AccessToken,
+		RefreshToken: tokens.RefreshToken,
+	})
+}
+
+// POST /api/v1/auth/register/customer
+func (h *AuthHandler) RegisterCustomer(c *gin.Context) {
+	var req dto.RegisterCustomerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+
+	user, err := h.uc.RegisterCustomer(c.Request.Context(), authUC.RegisterCustomerInput{
+		Phone:       req.Phone,
+		FullName:    req.FullName,
+		CompanyName: req.CompanyName,
+		Region:      req.Region,
+		UserType:    entity.UserType(req.UserType),
+	})
+	if err != nil {
+		if domainerrors.Is(err, domainerrors.ErrAlreadyExists) {
+			c.JSON(http.StatusConflict, gin.H{"error": "phone already registered"})
+			return
+		}
+		dto.Internal(c, err)
+		return
+	}
+
+	dto.Created(c, gin.H{"user_id": user.ID})
+}
+
+// POST /api/v1/auth/register/driver
+func (h *AuthHandler) RegisterDriver(c *gin.Context) {
+	var req dto.RegisterDriverRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+
+	user, err := h.uc.RegisterDriver(c.Request.Context(), authUC.RegisterDriverInput{
+		Phone:       req.Phone,
+		FullName:    req.FullName,
+		Region:      req.Region,
+		LicenseNo:   req.LicenseNo,
+		VehicleType: entity.VehicleType(req.VehicleType),
+		CapacityKg:  req.CapacityKg,
+		VolumeM3:    req.VolumeM3,
+		PlateNumber: req.PlateNumber,
+		Model:       req.Model,
+	})
+	if err != nil {
+		if domainerrors.Is(err, domainerrors.ErrAlreadyExists) {
+			c.JSON(http.StatusConflict, gin.H{"error": "phone already registered"})
+			return
+		}
+		dto.Internal(c, err)
+		return
+	}
+
+	dto.Created(c, gin.H{"user_id": user.ID})
+}
+
+// POST /api/v1/auth/register/fleet-owner
+func (h *AuthHandler) RegisterFleetOwner(c *gin.Context) {
+	var req dto.RegisterFleetOwnerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+
+	user, err := h.uc.RegisterFleetOwner(c.Request.Context(), authUC.RegisterFleetOwnerInput{
+		Phone:       req.Phone,
+		FullName:    req.FullName,
+		CompanyName: req.CompanyName,
+		Region:      req.Region,
+	})
+	if err != nil {
+		if domainerrors.Is(err, domainerrors.ErrAlreadyExists) {
+			c.JSON(http.StatusConflict, gin.H{"error": "phone already registered"})
+			return
+		}
+		dto.Internal(c, err)
+		return
+	}
+
+	dto.Created(c, gin.H{"user_id": user.ID})
+}
+
+// POST /api/v1/auth/refresh
+func (h *AuthHandler) Refresh(c *gin.Context) {
+	var req dto.RefreshRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+
+	tokens, err := h.uc.RefreshToken(c.Request.Context(), req.RefreshToken)
+	if err != nil {
+		dto.Unauthorized(c)
+		return
+	}
+
+	dto.OK(c, dto.TokenResponse{
+		AccessToken:  tokens.AccessToken,
+		RefreshToken: tokens.RefreshToken,
+	})
+}

@@ -1,0 +1,227 @@
+package auth
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/google/uuid"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
+	"github.com/truck-delivery/platform/internal/domain/entity"
+	"github.com/truck-delivery/platform/internal/domain/repository"
+	"github.com/truck-delivery/platform/pkg/jwt"
+	"github.com/truck-delivery/platform/pkg/otp"
+	"github.com/truck-delivery/platform/pkg/sms"
+)
+
+type UseCase interface {
+	SendOTP(ctx context.Context, phone string) error
+	VerifyOTP(ctx context.Context, phone, code string) (*TokenPair, error)
+	RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error)
+	RegisterDriver(ctx context.Context, in RegisterDriverInput) (*entity.User, error)
+	RegisterFleetOwner(ctx context.Context, in RegisterFleetOwnerInput) (*entity.User, error)
+	RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error)
+	GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
+}
+
+type TokenPair struct {
+	AccessToken  string `json:"access_token"`
+	RefreshToken string `json:"refresh_token"`
+}
+
+// ─── Input types ─────────────────────────────────────────────────────────────
+
+type RegisterCustomerInput struct {
+	Phone       string
+	FullName    string
+	CompanyName *string
+	Region      string
+	UserType    entity.UserType
+}
+
+type RegisterDriverInput struct {
+	Phone       string
+	FullName    string
+	Region      string
+	LicenseNo   string
+	VehicleType entity.VehicleType
+	CapacityKg  float64
+	VolumeM3    float64
+	PlateNumber string
+	Model       string
+}
+
+type RegisterFleetOwnerInput struct {
+	Phone       string
+	FullName    string
+	CompanyName string
+	Region      string
+}
+
+// ─── Implementation ───────────────────────────────────────────────────────────
+
+type authUseCase struct {
+	userRepo    repository.UserRepository
+	driverRepo  repository.DriverRepository
+	vehicleRepo repository.VehicleRepository
+	otpRepo     repository.OTPRepository
+	fleetRepo   repository.FleetRepository
+	jwtSvc      *jwt.Service
+	smsSvc      sms.Sender
+	otpGen      *otp.Generator
+}
+
+func New(
+	userRepo repository.UserRepository,
+	driverRepo repository.DriverRepository,
+	vehicleRepo repository.VehicleRepository,
+	otpRepo repository.OTPRepository,
+	fleetRepo repository.FleetRepository,
+	jwtSvc *jwt.Service,
+	smsSvc sms.Sender,
+) UseCase {
+	return &authUseCase{
+		userRepo:    userRepo,
+		driverRepo:  driverRepo,
+		vehicleRepo: vehicleRepo,
+		otpRepo:     otpRepo,
+		fleetRepo:   fleetRepo,
+		jwtSvc:      jwtSvc,
+		smsSvc:      smsSvc,
+		otpGen:      otp.NewGenerator(),
+	}
+}
+
+func (uc *authUseCase) SendOTP(ctx context.Context, phone string) error {
+	code := uc.otpGen.Generate()
+	o := entity.NewOTP(phone, code, entity.OTPChannelSMS)
+
+	if err := uc.otpRepo.Create(ctx, o); err != nil {
+		return fmt.Errorf("SendOTP create: %w", err)
+	}
+
+	if err := uc.smsSvc.Send(ctx, phone, "Ваш код подтверждения: "+code); err != nil {
+		return fmt.Errorf("SendOTP sms: %w", err)
+	}
+	return nil
+}
+
+func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*TokenPair, error) {
+	o, err := uc.otpRepo.GetLatestByPhone(ctx, phone)
+	if err != nil {
+		return nil, domainerrors.ErrOTPInvalid
+	}
+
+	if !o.IsValid(code) {
+		return nil, domainerrors.ErrOTPInvalid
+	}
+
+	if err := uc.otpRepo.MarkUsed(ctx, o.ID); err != nil {
+		return nil, fmt.Errorf("VerifyOTP mark used: %w", err)
+	}
+
+	// Найти или создать пользователя (минимальный pending-юзер)
+	user, err := uc.userRepo.GetByPhone(ctx, phone)
+	if err != nil {
+		return nil, fmt.Errorf("VerifyOTP get user: %w", err)
+	}
+
+	user.Activate()
+	if err := uc.userRepo.Update(ctx, user); err != nil {
+		return nil, err
+	}
+
+	return uc.issueTokens(user)
+}
+
+func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error) {
+	if _, err := uc.userRepo.GetByPhone(ctx, in.Phone); err == nil {
+		return nil, domainerrors.ErrAlreadyExists
+	}
+
+	user := entity.NewUser(in.Phone, in.FullName, entity.RoleCustomer, in.UserType, in.Region)
+	user.CompanyName = in.CompanyName
+
+	if err := uc.userRepo.Create(ctx, user); err != nil {
+		return nil, fmt.Errorf("RegisterCustomer: %w", err)
+	}
+	return user, nil
+}
+
+func (uc *authUseCase) RegisterDriver(ctx context.Context, in RegisterDriverInput) (*entity.User, error) {
+	if _, err := uc.userRepo.GetByPhone(ctx, in.Phone); err == nil {
+		return nil, domainerrors.ErrAlreadyExists
+	}
+
+	user := entity.NewUser(in.Phone, in.FullName, entity.RoleDriver, entity.UserTypeIndividual, in.Region)
+	if err := uc.userRepo.Create(ctx, user); err != nil {
+		return nil, err
+	}
+
+	profile := entity.NewDriverProfile(user.ID, in.LicenseNo)
+	if err := uc.driverRepo.Create(ctx, profile); err != nil {
+		return nil, err
+	}
+
+	vehicle := entity.NewVehicle(profile.ID, in.PlateNumber, in.Model, in.VehicleType, in.CapacityKg, in.VolumeM3)
+	if err := uc.vehicleRepo.Create(ctx, vehicle); err != nil {
+		return nil, err
+	}
+
+	return user, nil
+}
+
+func (uc *authUseCase) RegisterFleetOwner(ctx context.Context, in RegisterFleetOwnerInput) (*entity.User, error) {
+	if _, err := uc.userRepo.GetByPhone(ctx, in.Phone); err == nil {
+		return nil, domainerrors.ErrAlreadyExists
+	}
+
+	companyName := in.CompanyName
+	user := entity.NewUser(in.Phone, in.FullName, entity.RoleFleetOwner, entity.UserTypeLegal, in.Region)
+	user.CompanyName = &companyName
+
+	if err := uc.userRepo.Create(ctx, user); err != nil {
+		return nil, err
+	}
+
+	fleet := entity.NewFleet(user.ID, in.CompanyName, "")
+	if err := uc.fleetRepo.Create(ctx, fleet); err != nil {
+		return nil, err
+	}
+
+	return user, nil
+}
+
+func (uc *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error) {
+	claims, err := uc.jwtSvc.Parse(refreshToken)
+	if err != nil {
+		return nil, domainerrors.ErrUnauthorized
+	}
+
+	user, err := uc.userRepo.GetByID(ctx, claims.UserID)
+	if err != nil {
+		return nil, domainerrors.ErrUnauthorized
+	}
+
+	if !user.IsActive() {
+		return nil, domainerrors.ErrForbidden
+	}
+
+	return uc.issueTokens(user)
+}
+
+func (uc *authUseCase) GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
+	return uc.userRepo.GetByID(ctx, id)
+}
+
+func (uc *authUseCase) issueTokens(user *entity.User) (*TokenPair, error) {
+	access, err := uc.jwtSvc.Generate(user.ID, user.Role, 15*time.Minute)
+	if err != nil {
+		return nil, err
+	}
+	refresh, err := uc.jwtSvc.Generate(user.ID, user.Role, 30*24*time.Hour)
+	if err != nil {
+		return nil, err
+	}
+	return &TokenPair{AccessToken: access, RefreshToken: refresh}, nil
+}

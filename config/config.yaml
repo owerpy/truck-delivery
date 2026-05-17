@@ -1,0 +1,19 @@
+app:
+  env: development
+  port: 8080
+
+postgres:
+  host: localhost
+  port: 5432
+  user: tduser
+  password: tdpass
+  dbname: truck_delivery
+  sslmode: disable
+
+jwt:
+  secret: change-me-in-production-min-32-chars
+
+sms:
+  provider: stub
+  email: ""
+  password: ""

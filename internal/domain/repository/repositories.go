@@ -1,0 +1,101 @@
+package repository
+
+import (
+	"context"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/truck-delivery/platform/internal/domain/entity"
+)
+
+// ─── Order ───────────────────────────────────────────────────────────────────
+
+type OrderRepository interface {
+	Create(ctx context.Context, order *entity.Order) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.Order, error)
+	Update(ctx context.Context, order *entity.Order) error
+	List(ctx context.Context, filter OrderFilter) ([]*entity.Order, int64, error)
+	LogStatusChange(ctx context.Context, orderID uuid.UUID, from, to entity.OrderStatus) error
+}
+
+type OrderFilter struct {
+	CustomerID *uuid.UUID
+	DriverID   *uuid.UUID
+	Status     *entity.OrderStatus
+	Type       *entity.DeliveryType
+	Limit      int
+	Offset     int
+}
+
+// ─── Assignment ───────────────────────────────────────────────────────────────
+
+type AssignmentRepository interface {
+	Create(ctx context.Context, a *entity.Assignment) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.Assignment, error)
+	GetActiveByOrderID(ctx context.Context, orderID uuid.UUID) (*entity.Assignment, error)
+	Update(ctx context.Context, a *entity.Assignment) error
+
+	// GetExpiredPending — pending assignments старше OfferTimeoutSeconds
+	GetExpiredPending(ctx context.Context) ([]*entity.Assignment, error)
+
+	// CountRejectionsByOrder — количество отказов по заявке
+	CountRejectionsByOrder(ctx context.Context, orderID uuid.UUID) (int, error)
+}
+
+// ─── Geolocation ─────────────────────────────────────────────────────────────
+
+type GeoRepository interface {
+	SaveSnapshot(ctx context.Context, snap *entity.LocationSnapshot) error
+	GetLatestByDriverID(ctx context.Context, driverID uuid.UUID) (*entity.LocationSnapshot, error)
+	GetLatestByOrderID(ctx context.Context, orderID uuid.UUID) (*entity.LocationSnapshot, error)
+}
+
+// ─── Rating ───────────────────────────────────────────────────────────────────
+
+type RatingRepository interface {
+	Create(ctx context.Context, r *entity.Rating) error
+	GetByOrderID(ctx context.Context, orderID uuid.UUID) (*entity.Rating, error)
+	GetSummaryByDriverID(ctx context.Context, driverID uuid.UUID) (*entity.DriverRatingSummary, error)
+	ExistsByOrderID(ctx context.Context, orderID uuid.UUID) (bool, error)
+	GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error)
+}
+
+// ─── Tariff ───────────────────────────────────────────────────────────────────
+
+type TariffRepository interface {
+	Create(ctx context.Context, t *entity.Tariff) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.Tariff, error)
+	GetByRoute(ctx context.Context, fromRegion, toRegion string, vType entity.VehicleType) (*entity.Tariff, error)
+	Update(ctx context.Context, t *entity.Tariff) error
+	List(ctx context.Context) ([]*entity.Tariff, error)
+}
+
+// ─── OTP ──────────────────────────────────────────────────────────────────────
+
+type OTPRepository interface {
+	Create(ctx context.Context, otp *entity.OTP) error
+	GetLatestByPhone(ctx context.Context, phone string) (*entity.OTP, error)
+	MarkUsed(ctx context.Context, id uuid.UUID) error
+	DeleteExpired(ctx context.Context, before time.Time) error
+}
+
+// ─── Fleet ────────────────────────────────────────────────────────────────────
+
+type FleetRepository interface {
+	Create(ctx context.Context, fleet *entity.Fleet) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.Fleet, error)
+	GetByOwnerID(ctx context.Context, ownerID uuid.UUID) (*entity.Fleet, error)
+	AddDriver(ctx context.Context, member *entity.FleetMember) error
+	AddVehicle(ctx context.Context, member *entity.FleetMember) error
+	GetDrivers(ctx context.Context, fleetID uuid.UUID) ([]*entity.DriverProfile, error)
+	GetVehicles(ctx context.Context, fleetID uuid.UUID) ([]*entity.Vehicle, error)
+}
+
+// ─── Vehicle ──────────────────────────────────────────────────────────────────
+
+type VehicleRepository interface {
+	Create(ctx context.Context, v *entity.Vehicle) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.Vehicle, error)
+	GetByDriverID(ctx context.Context, driverID uuid.UUID) ([]*entity.Vehicle, error)
+	Update(ctx context.Context, v *entity.Vehicle) error
+}

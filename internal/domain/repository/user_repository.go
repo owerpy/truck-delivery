@@ -1,0 +1,23 @@
+package repository
+
+import (
+	"context"
+
+	"github.com/google/uuid"
+	"github.com/truck-delivery/platform/internal/domain/entity"
+)
+
+type UserRepository interface {
+	Create(ctx context.Context, user *entity.User) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
+	GetByPhone(ctx context.Context, phone string) (*entity.User, error)
+	Update(ctx context.Context, user *entity.User) error
+	List(ctx context.Context, filter UserFilter) ([]*entity.User, int64, error)
+}
+
+type UserFilter struct {
+	Role   *entity.Role
+	Status *entity.UserStatus
+	Limit  int
+	Offset int
+}

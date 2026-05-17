@@ -1,0 +1,12 @@
+# Secrets
+.env
+*.pem
+*.key
+ssl/
+
+# Logs
+logs/
+*.log
+
+# Docker
+.docker/
