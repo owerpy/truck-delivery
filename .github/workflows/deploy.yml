@@ -38,9 +38,11 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
+          envs: GITHUB_ACTOR,GITHUB_TOKEN
           script: |
             set -e
             cd /opt/truck-delivery
+            echo "${{ secrets.DEPLOY_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker compose pull backend
             docker compose up -d
             docker image prune -f
