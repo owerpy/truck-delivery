@@ -48,7 +48,10 @@ type Order struct {
 	ScheduledAt      *time.Time   // nil для международных без даты
 	DeliveryType     DeliveryType
 	Status           OrderStatus
-	TotalCost        *float64     // рассчитывается после завершения
+	TotalCost            *float64
+	WaitingStartedAt     *time.Time
+	WaitingMinutes       int
+	WaitingSurchargeUzs  float64
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
 }

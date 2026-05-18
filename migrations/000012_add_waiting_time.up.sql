@@ -1,0 +1,4 @@
+ALTER TABLE orders
+  ADD COLUMN IF NOT EXISTS waiting_started_at    TIMESTAMPTZ,
+  ADD COLUMN IF NOT EXISTS waiting_minutes       INT NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS waiting_surcharge_uzs NUMERIC(15,2) NOT NULL DEFAULT 0;
