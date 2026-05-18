@@ -93,6 +93,22 @@ func New(
 }
 
 func (uc *authUseCase) SendOTP(ctx context.Context, phone string) error {
+	// Создаём pending пользователя если не существует
+	_, err := uc.userRepo.GetByPhone(ctx, phone)
+	if err != nil {
+		newUser := &entity.User{
+			ID:        uuid.New(),
+			Phone:     phone,
+			Role:      entity.RoleCustomer,
+			Status:    entity.UserStatusPending,
+			CreatedAt: time.Now(),
+			UpdatedAt: time.Now(),
+		}
+		if createErr := uc.userRepo.Create(ctx, newUser); createErr != nil {
+			return fmt.Errorf("SendOTP create user: %w", createErr)
+		}
+	}
+
 	code := uc.otpGen.Generate()
 	o := entity.NewOTP(phone, code, entity.OTPChannelSMS)
 
