@@ -100,6 +100,7 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string) error {
 			ID:        uuid.New(),
 			Phone:     phone,
 			Role:      entity.RoleCustomer,
+			UserType:  entity.UserTypeIndividual,
 			Status:    entity.UserStatusPending,
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
