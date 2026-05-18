@@ -14,6 +14,7 @@ import (
 	"github.com/truck-delivery/platform/internal/domain/repository"
 	orderUC "github.com/truck-delivery/platform/internal/usecase/order"
 	assignmentUC "github.com/truck-delivery/platform/internal/usecase/assignment"
+	notifUC "github.com/truck-delivery/platform/internal/usecase/notification"
 	"github.com/truck-delivery/platform/pkg/pagination"
 )
 

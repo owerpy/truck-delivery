@@ -2,7 +2,6 @@ package fleet
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
@@ -17,28 +16,33 @@ type UseCase interface {
 	GetDrivers(ctx context.Context, ownerID uuid.UUID) ([]*entity.DriverProfile, error)
 	GetVehicles(ctx context.Context, ownerID uuid.UUID) ([]*entity.Vehicle, error)
 	GetDriversWithLocation(ctx context.Context, ownerID uuid.UUID) ([]*DriverLocation, error)
+	AddDriverByCode(ctx context.Context, ownerID uuid.UUID, code string) error
+	FindDriverByCode(ctx context.Context, code string) (*entity.DriverProfile, error)
 }
 
 type DriverLocation struct {
 	Driver   *entity.DriverProfile
-	Location *entity.LocationSnapshot // nil если нет координат
+	Location *entity.LocationSnapshot
 }
 
 type fleetUseCase struct {
 	fleetRepo  repository.FleetRepository
 	driverRepo repository.DriverRepository
 	geoRepo    repository.GeoRepository
+	userRepo   repository.UserRepository
 }
 
 func New(
-	fleetRepo repository.FleetRepository,
+	fleetRepo  repository.FleetRepository,
 	driverRepo repository.DriverRepository,
-	geoRepo repository.GeoRepository,
+	geoRepo    repository.GeoRepository,
+	userRepo   repository.UserRepository,
 ) UseCase {
 	return &fleetUseCase{
 		fleetRepo:  fleetRepo,
 		driverRepo: driverRepo,
 		geoRepo:    geoRepo,
+		userRepo:   userRepo,
 	}
 }
 
@@ -49,14 +53,12 @@ func (uc *fleetUseCase) GetMyFleet(ctx context.Context, ownerID uuid.UUID) (*ent
 func (uc *fleetUseCase) AddDriver(ctx context.Context, ownerID, driverID uuid.UUID) error {
 	fleet, err := uc.fleetRepo.GetByOwnerID(ctx, ownerID)
 	if err != nil {
-		return err
+		return domainerrors.ErrNotFound
 	}
-
 	member := &entity.FleetMember{
-		ID:       uuid.New(),
-		FleetID:  fleet.ID,
+		ID:      uuid.New(),
+		FleetID: fleet.ID,
 		DriverID: &driverID,
-		JoinedAt: time.Now(),
 	}
 	return uc.fleetRepo.AddDriver(ctx, member)
 }
@@ -64,14 +66,12 @@ func (uc *fleetUseCase) AddDriver(ctx context.Context, ownerID, driverID uuid.UU
 func (uc *fleetUseCase) AddVehicle(ctx context.Context, ownerID, vehicleID uuid.UUID) error {
 	fleet, err := uc.fleetRepo.GetByOwnerID(ctx, ownerID)
 	if err != nil {
-		return err
+		return domainerrors.ErrNotFound
 	}
-
 	member := &entity.FleetMember{
 		ID:        uuid.New(),
 		FleetID:   fleet.ID,
 		VehicleID: &vehicleID,
-		JoinedAt:  time.Now(),
 	}
 	return uc.fleetRepo.AddVehicle(ctx, member)
 }
@@ -92,28 +92,43 @@ func (uc *fleetUseCase) GetVehicles(ctx context.Context, ownerID uuid.UUID) ([]*
 	return uc.fleetRepo.GetVehicles(ctx, fleet.ID)
 }
 
-// GetDriversWithLocation — для карты автопарка в реальном времени
 func (uc *fleetUseCase) GetDriversWithLocation(ctx context.Context, ownerID uuid.UUID) ([]*DriverLocation, error) {
 	fleet, err := uc.fleetRepo.GetByOwnerID(ctx, ownerID)
 	if err != nil {
 		return nil, err
 	}
-
 	drivers, err := uc.fleetRepo.GetDrivers(ctx, fleet.ID)
 	if err != nil {
 		return nil, err
 	}
-
 	result := make([]*DriverLocation, 0, len(drivers))
 	for _, d := range drivers {
 		dl := &DriverLocation{Driver: d}
 		loc, err := uc.geoRepo.GetLatestByDriverID(ctx, d.ID)
 		if err == nil {
 			dl.Location = loc
-		} else if !domainerrors.Is(err, domainerrors.ErrNotFound) {
-			return nil, err
 		}
 		result = append(result, dl)
 	}
 	return result, nil
+}
+
+func (uc *fleetUseCase) AddDriverByCode(ctx context.Context, ownerID uuid.UUID, code string) error {
+	user, err := uc.userRepo.GetByInviteCode(ctx, code)
+	if err != nil {
+		return domainerrors.ErrNotFound
+	}
+	driver, err := uc.driverRepo.GetByUserID(ctx, user.ID)
+	if err != nil {
+		return domainerrors.ErrNotFound
+	}
+	return uc.AddDriver(ctx, ownerID, driver.ID)
+}
+
+func (uc *fleetUseCase) FindDriverByCode(ctx context.Context, code string) (*entity.DriverProfile, error) {
+	user, err := uc.userRepo.GetByInviteCode(ctx, code)
+	if err != nil {
+		return nil, domainerrors.ErrNotFound
+	}
+	return uc.driverRepo.GetByUserID(ctx, user.ID)
 }

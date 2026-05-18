@@ -73,3 +73,10 @@ func (h *RatingHandler) GetDriverRating(c *gin.Context) {
 		TotalRatings: summary.TotalRatings,
 	})
 }
+
+func (h *RatingHandler) GetMyRatings(c *gin.Context) {
+	requesterID := middleware.MustUserID(c)
+	ratings, err := h.uc.GetByCustomer(c.Request.Context(), requesterID)
+	if err != nil { dto.Internal(c, err); return }
+	dto.OK(c, ratings)
+}

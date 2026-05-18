@@ -13,6 +13,7 @@ type UserRepository interface {
 	GetByPhone(ctx context.Context, phone string) (*entity.User, error)
 	Update(ctx context.Context, user *entity.User) error
 	List(ctx context.Context, filter UserFilter) ([]*entity.User, int64, error)
+	GetByInviteCode(ctx context.Context, code string) (*entity.User, error)
 }
 
 type UserFilter struct {

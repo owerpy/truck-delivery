@@ -1,29 +1,11 @@
-// @title           Truck Delivery Platform API
-// @version         1.0
-// @description     REST API для платформы грузовых перевозок (Республика Узбекистан)
-// @termsOfService  http://swagger.io/terms/
-
-// @contact.name   Truck Delivery Support
-// @contact.email  support@truckdelivery.uz
-
-// @license.name  MIT
-
-// @host      localhost:8080
-// @BasePath  /
-
-// @securityDefinitions.apikey BearerAuth
-// @in header
-// @name Authorization
-// @description Формат: Bearer <access_token>
-
 package main
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"runtime"
 	"syscall"
 	"time"
 
@@ -31,75 +13,62 @@ import (
 	deliveryHTTP "github.com/truck-delivery/platform/internal/delivery/http"
 	"github.com/truck-delivery/platform/internal/delivery/http/handler"
 	"github.com/truck-delivery/platform/internal/repository/postgres"
-	"github.com/truck-delivery/platform/internal/worker"
 	adminUC "github.com/truck-delivery/platform/internal/usecase/admin"
 	assignmentUC "github.com/truck-delivery/platform/internal/usecase/assignment"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
 	fleetUC "github.com/truck-delivery/platform/internal/usecase/fleet"
+	notifUC "github.com/truck-delivery/platform/internal/usecase/notification"
 	orderUC "github.com/truck-delivery/platform/internal/usecase/order"
 	ratingUC "github.com/truck-delivery/platform/internal/usecase/rating"
 	tariffUC "github.com/truck-delivery/platform/internal/usecase/tariff"
+	"github.com/truck-delivery/platform/pkg/fcm"
 	"github.com/truck-delivery/platform/pkg/jwt"
-	"github.com/truck-delivery/platform/pkg/logger"
 	"github.com/truck-delivery/platform/pkg/sms"
-	"go.uber.org/zap"
 )
 
 func main() {
 	cfgPath := os.Getenv("CONFIG_PATH")
 	if cfgPath == "" {
-		cfgPath = resolveConfigPath()
-	}
-	cfg, err := config.Load(cfgPath)
-	if err != nil {
-		panic("load config: " + err.Error())
+		cfgPath = "config.yaml"
 	}
 
-	if err := logger.Init(cfg.App.Env); err != nil {
-		panic("init logger: " + err.Error())
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		cfg = &config.Config{
+			App:      config.AppConfig{Env: getEnv("APP_ENV", "production"), Port: 8080},
+			Postgres: config.PostgresConfig{
+				Host: getEnv("POSTGRES_HOST", "localhost"), Port: 5432,
+				User: getEnv("POSTGRES_USER", "truck"), Password: getEnv("POSTGRES_PASSWORD", ""),
+				DBName: getEnv("POSTGRES_DB", "truck_delivery"), SSLMode: getEnv("POSTGRES_SSLMODE", "disable"),
+			},
+			JWT: config.JWTConfig{Secret: getEnv("JWT_SECRET", "dev-secret")},
+		}
 	}
-	defer logger.Sync()
 
 	dbCtx, dbCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer dbCancel()
 
 	db, err := postgres.New(dbCtx, cfg.Postgres.DSN())
 	if err != nil {
-		logger.Fatal("connect postgres", zap.Error(err))
+		fmt.Fprintf(os.Stderr, "db: %v\n", err)
+		os.Exit(1)
 	}
-	defer db.Close()
-	logger.Info("postgres connected")
+	defer db.Pool.Close()
 
 	userRepo       := postgres.NewUserRepo(db)
+	orderRepo      := postgres.NewOrderRepo(db)
 	driverRepo     := postgres.NewDriverRepo(db)
 	vehicleRepo    := postgres.NewVehicleRepo(db)
-	fleetRepo      := postgres.NewFleetRepo(db)
-	orderRepo      := postgres.NewOrderRepo(db)
 	assignmentRepo := postgres.NewAssignmentRepo(db)
-	geoRepo        := postgres.NewGeoRepo(db)
 	otpRepo        := postgres.NewOTPRepo(db)
+	geoRepo        := postgres.NewGeoRepo(db)
 	ratingRepo     := postgres.NewRatingRepo(db)
 	tariffRepo     := postgres.NewTariffRepo(db)
+	fleetRepo      := postgres.NewFleetRepo(db)
 
-	jwtSvc := jwt.NewService(cfg.JWT.Secret)
-
-	var smsSender sms.Sender
-	switch cfg.SMS.Provider {
-	case "eskiz":
-		smsSender = sms.NewEskizSender(cfg.SMS.Email, cfg.SMS.Password)
-	case "telegram":
-		smsSender = sms.NewTelegramSender(cfg.SMS.TelegramBotToken)
-	case "telegram_mtproto":
-		smsSender = sms.NewTelegramMTProtoSender(
-			cfg.SMS.TelegramAPIID,
-			cfg.SMS.TelegramAPIHash,
-			cfg.SMS.TelegramSenderPhone,
-			cfg.SMS.TelegramPassword2FA,
-		)
-	default:
-		smsSender = sms.NewStubSender()
-		logger.Info("using stub SMS sender")
-	}
+	jwtSvc    := jwt.NewService(cfg.JWT.Secret)
+	smsSender := sms.NewStubSender()
+	fcmSender := fcm.New()
 
 	authUseCase   := authUC.New(userRepo, driverRepo, vehicleRepo, otpRepo, fleetRepo, jwtSvc, smsSender)
 	orderUseCase  := orderUC.NewWithDriver(orderRepo, driverRepo)
@@ -108,61 +77,54 @@ func main() {
 	fleetUseCase  := fleetUC.New(fleetRepo, driverRepo, geoRepo, userRepo)
 	tariffUseCase := tariffUC.New(tariffRepo)
 	adminUseCase  := adminUC.New(userRepo, orderRepo)
+	notifUseCase  := notifUC.New(userRepo, fcmSender)
 
-	authHandler   := handler.NewAuthHandler(authUseCase)
-	orderHandler  := handler.NewOrderHandlerWithDriver(orderUseCase, assignUseCase, driverRepo)
-	ratingHandler := handler.NewRatingHandler(ratingUseCase)
-	geoHandler    := handler.NewGeoHandler(geoRepo)
-	fleetHandler  := handler.NewFleetHandler(fleetUseCase)
-	tariffHandler := handler.NewTariffHandler(tariffUseCase)
-	adminHandler  := handler.NewAdminHandler(adminUseCase)
+	authHandler    := handler.NewAuthHandler(authUseCase)
+	orderHandler   := handler.NewOrderHandlerWithDriver(orderUseCase, assignUseCase, driverRepo, notifUseCase)
+	ratingHandler  := handler.NewRatingHandler(ratingUseCase)
+	geoHandler     := handler.NewGeoHandlerWithDriver(geoRepo, driverRepo)
+	fleetHandler   := handler.NewFleetHandler(fleetUseCase)
+	tariffHandler  := handler.NewTariffHandler(tariffUseCase)
+	adminHandler   := handler.NewAdminHandler(adminUseCase)
 	swaggerHandler := handler.NewSwaggerHandler()
+	fcmHandler     := handler.NewFCMHandler(userRepo, fcmSender)
 
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
 		fleetHandler, tariffHandler, adminHandler,
-		swaggerHandler,
+		swaggerHandler, fcmHandler,
 	)
-	server := deliveryHTTP.NewServer(cfg.App.Port, router)
 
-	workerCtx, workerCancel := context.WithCancel(context.Background())
-	defer workerCancel()
-	go worker.NewAssignmentWorker(assignUseCase).Run(workerCtx)
+	port := cfg.App.Port
+	if port == 0 { port = 8080 }
 
-	quit := make(chan os.Signal, 1)
-	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	srv := &http.Server{
+		Addr:         fmt.Sprintf(":%d", port),
+		Handler:      router.Setup(),
+		ReadTimeout:  15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout:  60 * time.Second,
+	}
 
 	go func() {
-		if err := server.Run(); err != nil {
-			logger.Fatal("server error", zap.Error(err))
+		fmt.Printf("🚛 Truck Delivery API on :%d\n", port)
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			fmt.Fprintf(os.Stderr, "server: %v\n", err)
+			os.Exit(1)
 		}
 	}()
 
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
 	<-quit
-	logger.Info("shutting down...")
-	workerCancel()
-	server.Shutdown()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	srv.Shutdown(ctx)
 }
 
-func resolveConfigPath() string {
-	candidates := []string{"config/config.yaml"}
-	if exe, err := os.Executable(); err == nil {
-		exeDir := filepath.Dir(exe)
-		candidates = append(candidates,
-			filepath.Join(exeDir, "config", "config.yaml"),
-			filepath.Join(exeDir, "..", "config", "config.yaml"),
-		)
-	}
-	_, filename, _, ok := runtime.Caller(0)
-	if ok {
-		srcRoot := filepath.Join(filepath.Dir(filename), "..", "..")
-		candidates = append(candidates, filepath.Join(srcRoot, "config", "config.yaml"))
-	}
-	for _, p := range candidates {
-		if _, err := os.Stat(p); err == nil {
-			return p
-		}
-	}
-	return "config/config.yaml"
+func getEnv(key, def string) string {
+	if v := os.Getenv(key); v != "" { return v }
+	return def
 }

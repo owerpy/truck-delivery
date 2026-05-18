@@ -12,6 +12,7 @@ import (
 type UseCase interface {
 	Rate(ctx context.Context, in RateInput) error
 	GetDriverSummary(ctx context.Context, driverID uuid.UUID) (*entity.DriverRatingSummary, error)
+	GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error)
 }
 
 type RateInput struct {
@@ -63,4 +64,8 @@ func (uc *ratingUseCase) Rate(ctx context.Context, in RateInput) error {
 
 func (uc *ratingUseCase) GetDriverSummary(ctx context.Context, driverID uuid.UUID) (*entity.DriverRatingSummary, error) {
 	return uc.ratingRepo.GetSummaryByDriverID(ctx, driverID)
+}
+
+func (uc *ratingUseCase) GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error) {
+	return uc.ratingRepo.GetByCustomer(ctx, customerID)
 }
