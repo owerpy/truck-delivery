@@ -151,9 +151,7 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 
 	return uc.issueTokens(user)
 }
-
-func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error)
-	IssueTokens(ctx context.Context, user *entity.User) (*TokenPair, error) {
+func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error) {
 	if _, err := uc.userRepo.GetByPhone(ctx, in.Phone); err == nil {
 		return nil, domainerrors.ErrAlreadyExists
 	}

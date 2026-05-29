@@ -82,8 +82,8 @@ func (r *Router) Setup() *gin.Engine {
 		auth.POST("/send-otp",          r.authHandler.SendOTP)
 		auth.POST("/verify-otp",        r.authHandler.VerifyOTP)
 		auth.POST("/register/customer", r.authHandler.RegisterCustomer)
-		auth.POST("/register/driver",   authMW, r.authHandler.RegisterDriver)
-		auth.POST("/register/fleet",    authMW, r.authHandler.RegisterFleetOwner)
+		auth.POST("/register/driver",   r.authHandler.RegisterDriver)
+		auth.POST("/register/fleet-owner", r.authHandler.RegisterFleetOwner)
 		auth.POST("/refresh",           r.authHandler.Refresh)
 	}
 
