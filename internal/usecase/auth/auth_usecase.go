@@ -18,6 +18,7 @@ type UseCase interface {
 	SendOTP(ctx context.Context, phone string) error
 	VerifyOTP(ctx context.Context, phone, code string) (*TokenPair, error)
 	RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error)
+	IssueTokens(ctx context.Context, user *entity.User) (*TokenPair, error)
 	RegisterDriver(ctx context.Context, in RegisterDriverInput) (*entity.User, error)
 	RegisterFleetOwner(ctx context.Context, in RegisterFleetOwnerInput) (*entity.User, error)
 	RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error)
@@ -151,7 +152,8 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 	return uc.issueTokens(user)
 }
 
-func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error) {
+func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error)
+	IssueTokens(ctx context.Context, user *entity.User) (*TokenPair, error) {
 	if _, err := uc.userRepo.GetByPhone(ctx, in.Phone); err == nil {
 		return nil, domainerrors.ErrAlreadyExists
 	}
@@ -229,6 +231,10 @@ func (uc *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*
 
 func (uc *authUseCase) GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
 	return uc.userRepo.GetByID(ctx, id)
+}
+
+func (uc *authUseCase) IssueTokens(ctx context.Context, user *entity.User) (*TokenPair, error) {
+	return uc.issueTokens(user)
 }
 
 func (uc *authUseCase) issueTokens(user *entity.User) (*TokenPair, error) {

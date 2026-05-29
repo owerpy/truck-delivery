@@ -80,7 +80,16 @@ func (h *AuthHandler) RegisterCustomer(c *gin.Context) {
 		return
 	}
 
-	dto.Created(c, gin.H{"user_id": user.ID})
+	tokens, terr := h.uc.IssueTokens(c.Request.Context(), user)
+	if terr != nil {
+		dto.Internal(c, terr)
+		return
+	}
+	dto.Created(c, gin.H{
+		"user_id":       user.ID,
+		"access_token":  tokens.AccessToken,
+		"refresh_token": tokens.RefreshToken,
+	})
 }
 
 // POST /api/v1/auth/register/driver
@@ -111,7 +120,16 @@ func (h *AuthHandler) RegisterDriver(c *gin.Context) {
 		return
 	}
 
-	dto.Created(c, gin.H{"user_id": user.ID})
+	tokens, terr := h.uc.IssueTokens(c.Request.Context(), user)
+	if terr != nil {
+		dto.Internal(c, terr)
+		return
+	}
+	dto.Created(c, gin.H{
+		"user_id":       user.ID,
+		"access_token":  tokens.AccessToken,
+		"refresh_token": tokens.RefreshToken,
+	})
 }
 
 // POST /api/v1/auth/register/fleet-owner
@@ -137,7 +155,16 @@ func (h *AuthHandler) RegisterFleetOwner(c *gin.Context) {
 		return
 	}
 
-	dto.Created(c, gin.H{"user_id": user.ID})
+	tokens, terr := h.uc.IssueTokens(c.Request.Context(), user)
+	if terr != nil {
+		dto.Internal(c, terr)
+		return
+	}
+	dto.Created(c, gin.H{
+		"user_id":       user.ID,
+		"access_token":  tokens.AccessToken,
+		"refresh_token": tokens.RefreshToken,
+	})
 }
 
 // POST /api/v1/auth/refresh
