@@ -28,6 +28,7 @@ type UseCase interface {
 type TokenPair struct {
 	AccessToken  string `json:"access_token"`
 	RefreshToken string `json:"refresh_token"`
+	IsRegistered bool   `json:"is_registered"`
 }
 
 // ─── Input types ─────────────────────────────────────────────────────────────
@@ -142,15 +143,20 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 		return nil, fmt.Errorf("VerifyOTP get user: %w", err)
 	}
 
-	// Активируем только уже зарегистрированных (не pending) пользователей
-	if user.Status != entity.UserStatusPending {
+	isRegistered := user.Status != entity.UserStatusPending
+	if isRegistered {
 		user.Activate()
 		if uerr := uc.userRepo.Update(ctx, user); uerr != nil {
 			return nil, uerr
 		}
 	}
 
-	return uc.issueTokens(user)
+	tp, err := uc.issueTokens(user)
+	if err != nil {
+		return nil, err
+	}
+	tp.IsRegistered = isRegistered
+	return tp, nil
 }
 
 func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error) {
