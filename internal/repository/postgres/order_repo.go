@@ -69,7 +69,13 @@ func (r *OrderRepo) Update(ctx context.Context, o *entity.Order) error {
 
 func (r *OrderRepo) LogStatusChange(ctx context.Context, orderID uuid.UUID, from, to entity.OrderStatus) error {
 	q := `INSERT INTO order_status_log (order_id, from_status, to_status) VALUES ($1,$2,$3)`
-	_, err := r.db.Pool.Exec(ctx, q, orderID, from, to)
+	var fromVal interface{}
+	if from == "" {
+		fromVal = nil
+	} else {
+		fromVal = from
+	}
+	_, err := r.db.Pool.Exec(ctx, q, orderID, fromVal, to)
 	return err
 }
 
