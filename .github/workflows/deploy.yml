@@ -58,9 +58,9 @@ jobs:
           command_timeout: 60m
           script: |
             cd /opt/truck-delivery
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u owerpy --password-stdin
             docker compose pull backend
-            docker compose up -d --no-deps backend
+            docker compose up -d --no-deps --force-recreate backend
             docker image prune -f
             sleep 5
             curl -sf http://localhost:8080/health && echo "✅ OK" || echo "❌ Failed"
