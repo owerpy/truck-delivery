@@ -144,9 +144,11 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 		return nil, fmt.Errorf("VerifyOTP get user: %w", err)
 	}
 
-	user.Activate()
-	if err := uc.userRepo.Update(ctx, user); err != nil {
-		return nil, err
+	if user.Status != entity.UserStatusPending {
+		user.Activate()
+		if uerr := uc.userRepo.Update(ctx, user); uerr != nil {
+			return nil, uerr
+		}
 	}
 
 	return uc.issueTokens(user)
