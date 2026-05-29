@@ -94,7 +94,6 @@ func New(
 }
 
 func (uc *authUseCase) SendOTP(ctx context.Context, phone string) error {
-	// Создаём pending пользователя если не существует
 	_, err := uc.userRepo.GetByPhone(ctx, phone)
 	if err != nil {
 		newUser := &entity.User{
@@ -138,12 +137,12 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 		return nil, fmt.Errorf("VerifyOTP mark used: %w", err)
 	}
 
-	// Найти или создать пользователя (минимальный pending-юзер)
 	user, err := uc.userRepo.GetByPhone(ctx, phone)
 	if err != nil {
 		return nil, fmt.Errorf("VerifyOTP get user: %w", err)
 	}
 
+	// Активируем только уже зарегистрированных (не pending) пользователей
 	if user.Status != entity.UserStatusPending {
 		user.Activate()
 		if uerr := uc.userRepo.Update(ctx, user); uerr != nil {
@@ -153,8 +152,21 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 
 	return uc.issueTokens(user)
 }
+
 func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error) {
-	if _, err := uc.userRepo.GetByPhone(ctx, in.Phone); err == nil {
+	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
+	if gerr == nil && existing.Status == entity.UserStatusPending {
+		existing.FullName = in.FullName
+		existing.Role = entity.RoleCustomer
+		existing.UserType = in.UserType
+		existing.Region = in.Region
+		existing.CompanyName = in.CompanyName
+		existing.Status = entity.UserStatusActive
+		if uerr := uc.userRepo.Update(ctx, existing); uerr != nil {
+			return nil, fmt.Errorf("RegisterCustomer update: %w", uerr)
+		}
+		return existing, nil
+	} else if gerr == nil {
 		return nil, domainerrors.ErrAlreadyExists
 	}
 
@@ -168,13 +180,25 @@ func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomer
 }
 
 func (uc *authUseCase) RegisterDriver(ctx context.Context, in RegisterDriverInput) (*entity.User, error) {
-	if _, err := uc.userRepo.GetByPhone(ctx, in.Phone); err == nil {
+	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
+	var user *entity.User
+	if gerr == nil && existing.Status == entity.UserStatusPending {
+		existing.FullName = in.FullName
+		existing.Role = entity.RoleDriver
+		existing.UserType = entity.UserTypeIndividual
+		existing.Region = in.Region
+		existing.Status = entity.UserStatusActive
+		if uerr := uc.userRepo.Update(ctx, existing); uerr != nil {
+			return nil, uerr
+		}
+		user = existing
+	} else if gerr == nil {
 		return nil, domainerrors.ErrAlreadyExists
-	}
-
-	user := entity.NewUser(in.Phone, in.FullName, entity.RoleDriver, entity.UserTypeIndividual, in.Region)
-	if err := uc.userRepo.Create(ctx, user); err != nil {
-		return nil, err
+	} else {
+		user = entity.NewUser(in.Phone, in.FullName, entity.RoleDriver, entity.UserTypeIndividual, in.Region)
+		if err := uc.userRepo.Create(ctx, user); err != nil {
+			return nil, err
+		}
 	}
 
 	profile := entity.NewDriverProfile(user.ID, in.LicenseNo)
@@ -191,11 +215,27 @@ func (uc *authUseCase) RegisterDriver(ctx context.Context, in RegisterDriverInpu
 }
 
 func (uc *authUseCase) RegisterFleetOwner(ctx context.Context, in RegisterFleetOwnerInput) (*entity.User, error) {
-	if _, err := uc.userRepo.GetByPhone(ctx, in.Phone); err == nil {
+	companyName := in.CompanyName
+	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
+	if gerr == nil && existing.Status == entity.UserStatusPending {
+		existing.FullName = in.FullName
+		existing.Role = entity.RoleFleetOwner
+		existing.UserType = entity.UserTypeLegal
+		existing.Region = in.Region
+		existing.CompanyName = &companyName
+		existing.Status = entity.UserStatusActive
+		if uerr := uc.userRepo.Update(ctx, existing); uerr != nil {
+			return nil, uerr
+		}
+		fleet := entity.NewFleet(existing.ID, in.CompanyName, "")
+		if ferr := uc.fleetRepo.Create(ctx, fleet); ferr != nil {
+			return nil, ferr
+		}
+		return existing, nil
+	} else if gerr == nil {
 		return nil, domainerrors.ErrAlreadyExists
 	}
 
-	companyName := in.CompanyName
 	user := entity.NewUser(in.Phone, in.FullName, entity.RoleFleetOwner, entity.UserTypeLegal, in.Region)
 	user.CompanyName = &companyName
 
