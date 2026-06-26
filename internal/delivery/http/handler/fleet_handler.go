@@ -11,12 +11,38 @@ import (
 type FleetHandler struct {
 	uc         fleetUC.UseCase
 	driverRepo repository.DriverRepository
+<<<<<<< HEAD
+	orderRepo  repository.OrderRepository
+=======
+>>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 }
 
 func NewFleetHandler(uc fleetUC.UseCase) *FleetHandler {
 	return &FleetHandler{uc: uc}
 }
 
+<<<<<<< HEAD
+// NewFleetHandlerWithOrders — конструктор с orderRepo для дашборда.
+func NewFleetHandlerWithOrders(uc fleetUC.UseCase, orderRepo repository.OrderRepository) *FleetHandler {
+	return &FleetHandler{uc: uc, orderRepo: orderRepo}
+}
+
+// GetDashboard godoc
+// @Summary      Дашборд автопарка
+// @Description  Агрегаты: траки, водители, в рейсе, свободны, рейсы за месяц
+// @Tags         fleet
+// @Produce      json
+// @Success      200 {object} map[string]interface{}
+// @Router       /fleet/dashboard [get]
+func (h *FleetHandler) GetDashboard(c *gin.Context) {
+	ownerID := middleware.MustUserID(c)
+	stats, err := h.uc.GetDashboard(c.Request.Context(), ownerID, h.orderRepo)
+	if err != nil { dto.Internal(c, err); return }
+	dto.OK(c, stats)
+}
+
+=======
+>>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 func (h *FleetHandler) GetMyFleet(c *gin.Context) {
 	ownerID := middleware.MustUserID(c)
 	fleet, err := h.uc.GetMyFleet(c.Request.Context(), ownerID)
@@ -66,4 +92,8 @@ func (h *FleetHandler) FindDriverByCode(c *gin.Context) {
 	driver, err := h.uc.FindDriverByCode(c.Request.Context(), code)
 	if err != nil { dto.NotFound(c); return }
 	dto.OK(c, driver)
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c

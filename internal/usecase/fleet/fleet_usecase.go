@@ -18,6 +18,10 @@ type UseCase interface {
 	GetDriversWithLocation(ctx context.Context, ownerID uuid.UUID) ([]*DriverLocation, error)
 	AddDriverByCode(ctx context.Context, ownerID uuid.UUID, code string) error
 	FindDriverByCode(ctx context.Context, code string) (*entity.DriverProfile, error)
+<<<<<<< HEAD
+	GetDashboard(ctx context.Context, ownerID uuid.UUID, orderRepo repository.OrderRepository) (*DashboardStats, error)
+=======
+>>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 }
 
 type DriverLocation struct {
@@ -131,4 +135,8 @@ func (uc *fleetUseCase) FindDriverByCode(ctx context.Context, code string) (*ent
 		return nil, domainerrors.ErrNotFound
 	}
 	return uc.driverRepo.GetByUserID(ctx, user.ID)
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c

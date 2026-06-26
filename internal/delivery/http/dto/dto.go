@@ -102,7 +102,10 @@ type OrderResponse struct {
 	DeliveryType   string  `json:"delivery_type"`
 	ScheduledAt    *string `json:"scheduled_at"`
 	Status         string  `json:"status"`
+<<<<<<< HEAD
+=======
 	TotalCost      *float64 `json:"total_cost"`
+>>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 	CreatedAt      string  `json:"created_at"`
 }
 
@@ -119,4 +122,8 @@ type RatingSummaryResponse struct {
 	DriverID     string  `json:"driver_id"`
 	Average      float64 `json:"average"`
 	TotalRatings int     `json:"total_ratings"`
+<<<<<<< HEAD
 }
+=======
+}
+>>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
