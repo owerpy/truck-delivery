@@ -276,18 +276,10 @@ func mapOrder(o *entity.Order) dto.OrderResponse {
 		CargoDesc: o.CargoDescription, WeightKg: o.WeightKg, VolumeM3: o.VolumeM3,
 		VehicleType: string(o.VehicleTypeReq), DeliveryType: string(o.DeliveryType),
 		ScheduledAt: scheduledAt, Status: string(o.Status),
-<<<<<<< HEAD
 		CreatedAt: o.CreatedAt.Format(time.RFC3339),
-=======
-		TotalCost: o.TotalCost, CreatedAt: o.CreatedAt.Format(time.RFC3339),
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 	}
 }
 
 func (h *OrderHandler) getRole(c *gin.Context) entity.Role {
 	return middleware.MustRole(c)
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c

@@ -83,12 +83,8 @@ func main() {
 	orderHandler   := handler.NewOrderHandlerWithDriver(orderUseCase, assignUseCase, driverRepo, notifUseCase)
 	ratingHandler  := handler.NewRatingHandler(ratingUseCase)
 	geoHandler     := handler.NewGeoHandlerWithDriver(geoRepo, driverRepo)
-<<<<<<< HEAD
 	fleetHandler   := handler.NewFleetHandlerWithOrders(fleetUseCase, orderRepo)
 	driverStatsHandler := handler.NewDriverStatsHandler(orderRepo, driverRepo, ratingRepo)
-=======
-	fleetHandler   := handler.NewFleetHandler(fleetUseCase)
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 	tariffHandler  := handler.NewTariffHandler(tariffUseCase)
 	adminHandler   := handler.NewAdminHandler(adminUseCase)
 	swaggerHandler := handler.NewSwaggerHandler()
@@ -97,11 +93,7 @@ func main() {
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
-<<<<<<< HEAD
 		fleetHandler, driverStatsHandler, tariffHandler, adminHandler,
-=======
-		fleetHandler, tariffHandler, adminHandler,
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 		swaggerHandler, fcmHandler,
 	)
 
@@ -136,8 +128,4 @@ func main() {
 func getEnv(key, def string) string {
 	if v := os.Getenv(key); v != "" { return v }
 	return def
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c

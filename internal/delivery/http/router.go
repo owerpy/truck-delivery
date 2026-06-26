@@ -18,10 +18,7 @@ type Router struct {
 	ratingHandler  *handler.RatingHandler
 	geoHandler     *handler.GeoHandler
 	fleetHandler   *handler.FleetHandler
-<<<<<<< HEAD
 	driverStatsHandler *handler.DriverStatsHandler
-=======
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 	tariffHandler  *handler.TariffHandler
 	adminHandler   *handler.AdminHandler
 	swaggerHandler *handler.SwaggerHandler
@@ -35,10 +32,7 @@ func NewRouter(
 	ratingH *handler.RatingHandler,
 	geoH *handler.GeoHandler,
 	fleetH *handler.FleetHandler,
-<<<<<<< HEAD
 	driverStatsH *handler.DriverStatsHandler,
-=======
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 	tariffH *handler.TariffHandler,
 	adminH *handler.AdminHandler,
 	swaggerH *handler.SwaggerHandler,
@@ -52,10 +46,7 @@ func NewRouter(
 		ratingHandler:  ratingH,
 		geoHandler:     geoH,
 		fleetHandler:   fleetH,
-<<<<<<< HEAD
 		driverStatsHandler: driverStatsH,
-=======
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 		tariffHandler:  tariffH,
 		adminHandler:   adminH,
 		swaggerHandler: swaggerH,
@@ -118,11 +109,8 @@ func (r *Router) Setup() *gin.Engine {
 	api.GET("/ratings/my",         authMW, r.ratingHandler.GetMyRatings)
 	api.GET("/drivers/:id/rating", authMW, r.ratingHandler.GetDriverRating)
 
-<<<<<<< HEAD
 	api.GET("/drivers/me/stats",   authMW, middleware.RequireRole(entity.RoleDriver), r.driverStatsHandler.GetMyStats)
 
-=======
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 	api.GET("/tariffs",            authMW, r.tariffHandler.List)
 	api.POST("/tariffs/calculate", authMW, r.tariffHandler.Calculate)
 	api.POST("/tariffs",           authMW, middleware.RequireRole(entity.RoleAdmin), r.tariffHandler.Create)
@@ -131,10 +119,7 @@ func (r *Router) Setup() *gin.Engine {
 	fleet.Use(authMW, middleware.RequireRole(entity.RoleFleetOwner))
 	{
 		fleet.GET("",          r.fleetHandler.GetMyFleet)
-<<<<<<< HEAD
 		fleet.GET("/dashboard", r.fleetHandler.GetDashboard)
-=======
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
 		fleet.GET("/map",      r.fleetHandler.GetMap)
 		fleet.GET("/drivers",  r.fleetHandler.GetDrivers)
 		fleet.POST("/drivers", r.fleetHandler.AddDriver)
@@ -153,8 +138,4 @@ func (r *Router) Setup() *gin.Engine {
 	}
 
 	return e
-<<<<<<< HEAD
 }
-=======
-}
->>>>>>> d63406f9289b56fc77dbdd6f90c642f1693b1f4c
