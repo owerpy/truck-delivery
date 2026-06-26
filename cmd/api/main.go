@@ -83,7 +83,7 @@ func main() {
 	orderHandler   := handler.NewOrderHandlerWithDriver(orderUseCase, assignUseCase, driverRepo, notifUseCase)
 	ratingHandler  := handler.NewRatingHandler(ratingUseCase)
 	geoHandler     := handler.NewGeoHandlerWithDriver(geoRepo, driverRepo)
-	fleetHandler   := handler.NewFleetHandlerWithOrders(fleetUseCase, orderRepo)
+	fleetHandler   := handler.NewFleetHandlerFull(fleetUseCase, orderRepo, userRepo, driverRepo, vehicleRepo, ratingRepo)
 	driverStatsHandler := handler.NewDriverStatsHandler(orderRepo, driverRepo, ratingRepo)
 	tariffHandler  := handler.NewTariffHandler(tariffUseCase)
 	adminHandler   := handler.NewAdminHandler(adminUseCase)

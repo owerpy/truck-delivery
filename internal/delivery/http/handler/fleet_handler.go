@@ -1,6 +1,9 @@
 package handler
 
 import (
+	"context"
+
+	"github.com/google/uuid"
 	"github.com/gin-gonic/gin"
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
 	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
@@ -9,70 +12,207 @@ import (
 )
 
 type FleetHandler struct {
-	uc         fleetUC.UseCase
-	driverRepo repository.DriverRepository
-	orderRepo  repository.OrderRepository
+	uc          fleetUC.UseCase
+	orderRepo   repository.OrderRepository
+	userRepo    repository.UserRepository
+	driverRepo  repository.DriverRepository
+	vehicleRepo repository.VehicleRepository
+	ratingRepo  repository.RatingRepository
 }
 
 func NewFleetHandler(uc fleetUC.UseCase) *FleetHandler {
 	return &FleetHandler{uc: uc}
 }
 
-// NewFleetHandlerWithOrders — конструктор с orderRepo для дашборда.
-func NewFleetHandlerWithOrders(uc fleetUC.UseCase, orderRepo repository.OrderRepository) *FleetHandler {
-	return &FleetHandler{uc: uc, orderRepo: orderRepo}
+// NewFleetHandlerFull — полный конструктор с репозиториями для обогащения DTO.
+func NewFleetHandlerFull(
+	uc fleetUC.UseCase,
+	orderRepo repository.OrderRepository,
+	userRepo repository.UserRepository,
+	driverRepo repository.DriverRepository,
+	vehicleRepo repository.VehicleRepository,
+	ratingRepo repository.RatingRepository,
+) *FleetHandler {
+	return &FleetHandler{
+		uc:          uc,
+		orderRepo:   orderRepo,
+		userRepo:    userRepo,
+		driverRepo:  driverRepo,
+		vehicleRepo: vehicleRepo,
+		ratingRepo:  ratingRepo,
+	}
 }
 
-// GetDashboard godoc
-// @Summary      Дашборд автопарка
-// @Description  Агрегаты: траки, водители, в рейсе, свободны, рейсы за месяц
-// @Tags         fleet
-// @Produce      json
-// @Success      200 {object} map[string]interface{}
-// @Router       /fleet/dashboard [get]
+// ---------- DTO ----------
+
+type fleetDTO struct {
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	IsActive    bool   `json:"is_active"`
+	InviteCode  string `json:"invite_code"`
+}
+
+type fleetVehicleDTO struct {
+	ID          string  `json:"id"`
+	PlateNumber string  `json:"plate_number"`
+	Model       string  `json:"model"`
+	Type        string  `json:"type"`
+	CapacityKg  float64 `json:"capacity_kg"`
+	VolumeM3    float64 `json:"volume_m3"`
+	IsAvailable bool    `json:"is_available"`
+	DriverName  string  `json:"driver_name"`
+}
+
+type fleetDriverDTO struct {
+	ID           string  `json:"id"`
+	FullName     string  `json:"full_name"`
+	Phone        string  `json:"phone"`
+	Status       string  `json:"status"`
+	AvgRating    float64 `json:"avg_rating"`
+	TotalRatings int     `json:"total_ratings"`
+	VehicleModel string  `json:"vehicle_model"`
+	PlateNumber  string  `json:"plate_number"`
+}
+
+type fleetMapPointDTO struct {
+	DriverID string  `json:"driver_id"`
+	FullName string  `json:"full_name"`
+	Lat      float64 `json:"lat"`
+	Lng      float64 `json:"lng"`
+	HasOrder bool    `json:"has_order"`
+}
+
+// ---------- Handlers ----------
+
 func (h *FleetHandler) GetDashboard(c *gin.Context) {
 	ownerID := middleware.MustUserID(c)
 	stats, err := h.uc.GetDashboard(c.Request.Context(), ownerID, h.orderRepo)
-	if err != nil { dto.Internal(c, err); return }
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
 	dto.OK(c, stats)
 }
 
 func (h *FleetHandler) GetMyFleet(c *gin.Context) {
 	ownerID := middleware.MustUserID(c)
 	fleet, err := h.uc.GetMyFleet(c.Request.Context(), ownerID)
-	if err != nil { dto.Internal(c, err); return }
-	dto.OK(c, fleet)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+
+	out := fleetDTO{
+		ID:          fleet.ID.String(),
+		Name:        fleet.Name,
+		Description: fleet.Description,
+		IsActive:    fleet.IsActive,
+	}
+	if owner, oerr := h.userRepo.GetByID(c.Request.Context(), ownerID); oerr == nil && owner != nil {
+		out.InviteCode = owner.InviteCode
+	}
+	dto.OK(c, out)
 }
 
 func (h *FleetHandler) GetDrivers(c *gin.Context) {
 	ownerID := middleware.MustUserID(c)
 	drivers, err := h.uc.GetDrivers(c.Request.Context(), ownerID)
-	if err != nil { dto.Internal(c, err); return }
-	dto.OK(c, drivers)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	out := make([]fleetDriverDTO, 0, len(drivers))
+	for _, d := range drivers {
+		item := fleetDriverDTO{
+			ID:     d.ID.String(),
+			Status: string(d.Status),
+		}
+		if u, uerr := h.userRepo.GetByID(ctx, d.UserID); uerr == nil && u != nil {
+			item.FullName = u.FullName
+			item.Phone = u.Phone
+		}
+		if sum, serr := h.ratingRepo.GetSummaryByDriverID(ctx, d.ID); serr == nil && sum != nil {
+			item.AvgRating = sum.Average
+			item.TotalRatings = sum.TotalRatings
+		}
+		if vs, verr := h.vehicleRepo.GetByDriverID(ctx, d.ID); verr == nil && len(vs) > 0 {
+			item.VehicleModel = vs[0].Model
+			item.PlateNumber = vs[0].PlateNumber
+		}
+		out = append(out, item)
+	}
+	dto.OK(c, out)
 }
 
 func (h *FleetHandler) GetVehicles(c *gin.Context) {
 	ownerID := middleware.MustUserID(c)
 	vehicles, err := h.uc.GetVehicles(c.Request.Context(), ownerID)
-	if err != nil { dto.Internal(c, err); return }
-	dto.OK(c, vehicles)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	out := make([]fleetVehicleDTO, 0, len(vehicles))
+	for _, v := range vehicles {
+		item := fleetVehicleDTO{
+			ID:          v.ID.String(),
+			PlateNumber: v.PlateNumber,
+			Model:       v.Model,
+			Type:        string(v.Type),
+			CapacityKg:  v.CapacityKg,
+			VolumeM3:    v.VolumeM3,
+			IsAvailable: v.IsAvailable,
+		}
+		item.DriverName = h.driverName(ctx, v.DriverID)
+		out = append(out, item)
+	}
+	dto.OK(c, out)
 }
 
 func (h *FleetHandler) GetMap(c *gin.Context) {
 	ownerID := middleware.MustUserID(c)
 	locations, err := h.uc.GetDriversWithLocation(c.Request.Context(), ownerID)
-	if err != nil { dto.Internal(c, err); return }
-	dto.OK(c, locations)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+
+	ctx := c.Request.Context()
+	out := make([]fleetMapPointDTO, 0, len(locations))
+	for _, loc := range locations {
+		if loc.Driver == nil || loc.Location == nil {
+			continue
+		}
+		point := fleetMapPointDTO{
+			DriverID: loc.Driver.ID.String(),
+			Lat:      loc.Location.Lat,
+			Lng:      loc.Location.Lng,
+			HasOrder: loc.Location.OrderID != nil,
+		}
+		if u, uerr := h.userRepo.GetByID(ctx, loc.Driver.UserID); uerr == nil && u != nil {
+			point.FullName = u.FullName
+		}
+		out = append(out, point)
+	}
+	dto.OK(c, out)
 }
 
 func (h *FleetHandler) AddDriver(c *gin.Context) {
 	var req struct {
 		InviteCode string `json:"invite_code" binding:"required"`
 	}
-	if err := c.ShouldBindJSON(&req); err != nil { dto.BadRequest(c, err.Error()); return }
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
 	ownerID := middleware.MustUserID(c)
 	if err := h.uc.AddDriverByCode(c.Request.Context(), ownerID, req.InviteCode); err != nil {
-		dto.Internal(c, err); return
+		dto.Internal(c, err)
+		return
 	}
 	dto.OK(c, gin.H{"message": "driver added"})
 }
@@ -84,6 +224,22 @@ func (h *FleetHandler) AddVehicle(c *gin.Context) {
 func (h *FleetHandler) FindDriverByCode(c *gin.Context) {
 	code := c.Param("code")
 	driver, err := h.uc.FindDriverByCode(c.Request.Context(), code)
-	if err != nil { dto.NotFound(c); return }
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
 	dto.OK(c, driver)
+}
+
+// driverName — имя водителя по driverID (profile -> user.FullName). "" если не найдено.
+func (h *FleetHandler) driverName(ctx context.Context, driverID uuid.UUID) string {
+	d, err := h.driverRepo.GetByID(ctx, driverID)
+	if err != nil || d == nil {
+		return ""
+	}
+	u, uerr := h.userRepo.GetByID(ctx, d.UserID)
+	if uerr != nil || u == nil {
+		return ""
+	}
+	return u.FullName
 }
