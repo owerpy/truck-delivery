@@ -59,11 +59,12 @@ func (r *UserRepo) Update(ctx context.Context, u *entity.User) error {
 	q := `
 		UPDATE users
 		SET full_name=$2, company_name=$3, region=$4, status=$5, is_verified=$6,
-		    fcm_token=$7, updated_at=NOW()
+		    fcm_token=$7, role=$8, user_type=$9, updated_at=NOW()
 		WHERE id=$1
 	`
 	_, err := r.db.Pool.Exec(ctx, q,
 		u.ID, u.FullName, u.CompanyName, u.Region, u.Status, u.IsVerified, u.FCMToken,
+		u.Role, u.UserType,
 	)
 	if err != nil {
 		return fmt.Errorf("UserRepo.Update: %w", err)
