@@ -112,6 +112,8 @@ func (uc *orderUseCase) GetByID(ctx context.Context, id, requesterID uuid.UUID, 
 		if perr != nil {
 			return nil, domainerrors.ErrForbidden
 		}
+		// Водитель видит свои назначенные заявки ИЛИ доступные к принятию (в поиске).
+		// Принятые другими водителями заявки остаются скрытыми (403).
 		assigned := order.AssignedDriverID != nil && *order.AssignedDriverID == profile.ID
 		if !assigned && order.Status != entity.OrderStatusSearching {
 			return nil, domainerrors.ErrForbidden

@@ -18,13 +18,53 @@ import (
 )
 
 type OrderHandler struct {
-	uc         orderUC.UseCase
-	driverRepo repository.DriverRepository
-	notifUC    *notifUC.UseCase
+	uc          orderUC.UseCase
+	driverRepo  repository.DriverRepository
+	userRepo    repository.UserRepository
+	vehicleRepo repository.VehicleRepository
+	ratingRepo  repository.RatingRepository
+	notifUC     *notifUC.UseCase
 }
 
-func NewOrderHandlerWithDriver(uc orderUC.UseCase, dr repository.DriverRepository, notif *notifUC.UseCase) *OrderHandler {
-	return &OrderHandler{uc: uc, driverRepo: dr, notifUC: notif}
+func NewOrderHandlerWithDriver(uc orderUC.UseCase, dr repository.DriverRepository, ur repository.UserRepository, vr repository.VehicleRepository, rr repository.RatingRepository, notif *notifUC.UseCase) *OrderHandler {
+	return &OrderHandler{uc: uc, driverRepo: dr, userRepo: ur, vehicleRepo: vr, ratingRepo: rr, notifUC: notif}
+}
+
+// enrichOrder дополняет ответ данными заказчика и (если назначен) водителя.
+func (h *OrderHandler) enrichOrder(c *gin.Context, order *entity.Order) dto.OrderResponse {
+	resp := mapOrder(order)
+	ctx := c.Request.Context()
+
+	if h.userRepo != nil {
+		if cust, err := h.userRepo.GetByID(ctx, order.CustomerID); err == nil {
+			resp.Customer = &dto.OrderCustomerInfo{Name: cust.FullName, Phone: cust.Phone}
+		}
+	}
+
+	if order.AssignedDriverID != nil && h.driverRepo != nil {
+		if profile, err := h.driverRepo.GetByID(ctx, *order.AssignedDriverID); err == nil {
+			info := &dto.OrderDriverInfo{}
+			if h.userRepo != nil {
+				if u, uerr := h.userRepo.GetByID(ctx, profile.UserID); uerr == nil {
+					info.Name = u.FullName
+					info.Phone = u.Phone
+				}
+			}
+			if h.vehicleRepo != nil {
+				if vs, verr := h.vehicleRepo.GetByDriverID(ctx, profile.ID); verr == nil && len(vs) > 0 {
+					info.PlateNumber = vs[0].PlateNumber
+					info.Model = vs[0].Model
+				}
+			}
+			if h.ratingRepo != nil {
+				if sum, rerr := h.ratingRepo.GetSummaryByDriverID(ctx, profile.ID); rerr == nil && sum != nil {
+					info.Rating = sum.Average
+				}
+			}
+			resp.Driver = info
+		}
+	}
+	return resp
 }
 
 func (h *OrderHandler) Create(c *gin.Context) {
@@ -126,7 +166,7 @@ func (h *OrderHandler) GetByID(c *gin.Context) {
 		dto.Internal(c, err)
 		return
 	}
-	dto.OK(c, mapOrder(order))
+	dto.OK(c, h.enrichOrder(c, order))
 }
 
 func (h *OrderHandler) Cancel(c *gin.Context) {

@@ -103,22 +103,39 @@ type CreateOrderRequest struct {
 }
 
 type OrderResponse struct {
-	ID                  string   `json:"id"`
-	CustomerID          string   `json:"customer_id"`
-	AssignedDriverID    *string  `json:"assigned_driver_id"`
-	LoadAddress         string   `json:"load_address"`
-	UnloadAddress       string   `json:"unload_address"`
-	CargoDesc           string   `json:"cargo_desc"`
-	WeightKg            float64  `json:"weight_kg"`
-	VolumeM3            float64  `json:"volume_m3"`
-	VehicleType         string   `json:"vehicle_type"`
-	DeliveryType        string   `json:"delivery_type"`
-	ScheduledAt         *string  `json:"scheduled_at"`
-	Status              string   `json:"status"`
-	TotalCost           *float64 `json:"total_cost"`
-	WaitingMinutes      int      `json:"waiting_minutes"`
-	WaitingSurchargeUzs float64  `json:"waiting_surcharge_uzs"`
-	CreatedAt           string   `json:"created_at"`
+	ID                  string             `json:"id"`
+	CustomerID          string             `json:"customer_id"`
+	AssignedDriverID    *string            `json:"assigned_driver_id"`
+	LoadAddress         string             `json:"load_address"`
+	UnloadAddress       string             `json:"unload_address"`
+	CargoDesc           string             `json:"cargo_desc"`
+	WeightKg            float64            `json:"weight_kg"`
+	VolumeM3            float64            `json:"volume_m3"`
+	VehicleType         string             `json:"vehicle_type"`
+	DeliveryType        string             `json:"delivery_type"`
+	ScheduledAt         *string            `json:"scheduled_at"`
+	Status              string             `json:"status"`
+	TotalCost           *float64           `json:"total_cost"`
+	WaitingMinutes      int                `json:"waiting_minutes"`
+	WaitingSurchargeUzs float64            `json:"waiting_surcharge_uzs"`
+	CreatedAt           string             `json:"created_at"`
+	Driver              *OrderDriverInfo   `json:"driver"`
+	Customer            *OrderCustomerInfo `json:"customer"`
+}
+
+// OrderDriverInfo — данные назначенного водителя (для экрана заказчика).
+type OrderDriverInfo struct {
+	Name        string  `json:"name"`
+	Phone       string  `json:"phone"`
+	PlateNumber string  `json:"plate_number"`
+	Model       string  `json:"model"`
+	Rating      float64 `json:"rating"`
+}
+
+// OrderCustomerInfo — данные заказчика (для экрана водителя).
+type OrderCustomerInfo struct {
+	Name  string `json:"name"`
+	Phone string `json:"phone"`
 }
 
 // ─── Rating DTOs ──────────────────────────────────────────────────────────────

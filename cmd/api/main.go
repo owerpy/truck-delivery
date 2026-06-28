@@ -79,7 +79,7 @@ func main() {
 	notifUseCase := notifUC.New(userRepo, fcmSender)
 
 	authHandler := handler.NewAuthHandler(authUseCase)
-	orderHandler := handler.NewOrderHandlerWithDriver(orderUseCase, driverRepo, notifUseCase)
+	orderHandler := handler.NewOrderHandlerWithDriver(orderUseCase, driverRepo, userRepo, vehicleRepo, ratingRepo, notifUseCase)
 	ratingHandler := handler.NewRatingHandler(ratingUseCase, driverRepo)
 	geoHandler := handler.NewGeoHandlerWithDriver(geoRepo, driverRepo, orderRepo)
 	fleetHandler := handler.NewFleetHandlerFull(fleetUseCase, orderRepo, userRepo, driverRepo, vehicleRepo, ratingRepo)
