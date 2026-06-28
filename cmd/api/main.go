@@ -63,6 +63,8 @@ func main() {
 	ratingRepo := postgres.NewRatingRepo(db)
 	tariffRepo := postgres.NewTariffRepo(db)
 	fleetRepo := postgres.NewFleetRepo(db)
+	docRepo := postgres.NewDocumentRepo(db)
+	supportRepo := postgres.NewSupportRepo(db)
 
 	jwtSvc := jwt.NewService(cfg.JWT.Secret)
 	smsSender := sms.NewStubSender()
@@ -86,12 +88,15 @@ func main() {
 	adminHandler := handler.NewAdminHandler(adminUseCase)
 	swaggerHandler := handler.NewSwaggerHandler()
 	fcmHandler := handler.NewFCMHandler(userRepo, fcmSender)
+	documentHandler := handler.NewDocumentHandler(docRepo, driverRepo)
+	supportHandler := handler.NewSupportHandler(supportRepo)
 
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
 		fleetHandler, driverStatsHandler, tariffHandler, adminHandler,
 		swaggerHandler, fcmHandler,
+		documentHandler, supportHandler,
 	)
 
 	port := cfg.App.Port

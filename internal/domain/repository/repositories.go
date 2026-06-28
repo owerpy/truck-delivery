@@ -101,3 +101,18 @@ type VehicleRepository interface {
 	GetByDriverID(ctx context.Context, driverID uuid.UUID) ([]*entity.Vehicle, error)
 	Update(ctx context.Context, v *entity.Vehicle) error
 }
+
+// DocumentRepository — документы водителя.
+type DocumentRepository interface {
+	Create(ctx context.Context, d *entity.DriverDocument) error
+	ListByDriver(ctx context.Context, driverID uuid.UUID) ([]*entity.DriverDocument, error)
+}
+
+// SupportRepository — обращения в поддержку.
+type SupportRepository interface {
+	Create(ctx context.Context, t *entity.SupportTicket) error
+	GetByID(ctx context.Context, id uuid.UUID) (*entity.SupportTicket, error)
+	ListByUser(ctx context.Context, userID uuid.UUID) ([]*entity.SupportTicket, error)
+	ListAll(ctx context.Context, limit, offset int) ([]*entity.SupportTicket, error)
+	Update(ctx context.Context, t *entity.SupportTicket) error
+}

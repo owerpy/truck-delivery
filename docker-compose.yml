@@ -64,9 +64,7 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       FCM_SERVER_KEY:     ${FCM_SERVER_KEY:-}
     networks: [truck_net]
-    # Порт наружу не публикуется — доступ только через nginx (80/443).
-    # Для локальной отладки без nginx можно временно добавить:
-    #   ports: ["8080:8080"]
+    ports: ["8080:8080"]
     logging:
       driver: "json-file"
       options:

@@ -219,6 +219,33 @@ func (h *FleetHandler) AddDriver(c *gin.Context) {
 	dto.OK(c, gin.H{"message": "driver added"})
 }
 
+// GetMyVehicles — транспорт текущего водителя (для экрана «Мой трак»).
+func (h *FleetHandler) GetMyVehicles(c *gin.Context) {
+	profile, err := h.driverRepo.GetByUserID(c.Request.Context(), middleware.MustUserID(c))
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
+	vehicles, err := h.vehicleRepo.GetByDriverID(c.Request.Context(), profile.ID)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	out := make([]gin.H, 0, len(vehicles))
+	for _, v := range vehicles {
+		out = append(out, gin.H{
+			"id":           v.ID.String(),
+			"plate_number": v.PlateNumber,
+			"model":        v.Model,
+			"type":         string(v.Type),
+			"capacity_kg":  v.CapacityKg,
+			"volume_m3":    v.VolumeM3,
+			"is_available": v.IsAvailable,
+		})
+	}
+	dto.OK(c, out)
+}
+
 // AddVehicle — водитель регистрирует свой транспорт. ТС в схеме привязано к
 // driver_profiles (driver_id NOT NULL), поэтому добавляет именно водитель.
 func (h *FleetHandler) AddVehicle(c *gin.Context) {

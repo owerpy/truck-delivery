@@ -23,6 +23,8 @@ type Router struct {
 	adminHandler       *handler.AdminHandler
 	swaggerHandler     *handler.SwaggerHandler
 	fcmHandler         *handler.FCMHandler
+	documentHandler    *handler.DocumentHandler
+	supportHandler     *handler.SupportHandler
 }
 
 func NewRouter(
@@ -37,6 +39,8 @@ func NewRouter(
 	adminH *handler.AdminHandler,
 	swaggerH *handler.SwaggerHandler,
 	fcmH *handler.FCMHandler,
+	documentH *handler.DocumentHandler,
+	supportH *handler.SupportHandler,
 ) *Router {
 	return &Router{
 		engine:             gin.New(),
@@ -51,6 +55,8 @@ func NewRouter(
 		adminHandler:       adminH,
 		swaggerHandler:     swaggerH,
 		fcmHandler:         fcmH,
+		documentHandler:    documentH,
+		supportHandler:     supportH,
 	}
 }
 
@@ -129,6 +135,13 @@ func (r *Router) Setup() *gin.Engine {
 	api.POST("/vehicles", authMW, middleware.RequireRole(entity.RoleFleetOwner, entity.RoleDriver), r.fleetHandler.AddVehicle)
 	api.GET("/drivers/by-code/:code", authMW, r.fleetHandler.FindDriverByCode)
 
+	support := api.Group("/support")
+	support.Use(authMW)
+	{
+		support.POST("/tickets", r.supportHandler.Create)
+		support.GET("/tickets/my", r.supportHandler.ListMy)
+	}
+
 	admin := api.Group("/admin")
 	admin.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
 	{
@@ -137,6 +150,8 @@ func (r *Router) Setup() *gin.Engine {
 		admin.PATCH("/users/:id/block", r.adminHandler.BlockUser)
 		admin.PATCH("/users/:id/unblock", r.adminHandler.UnblockUser)
 		admin.GET("/orders", r.adminHandler.ListOrders)
+		admin.GET("/support/tickets", r.supportHandler.AdminList)
+		admin.PATCH("/support/tickets/:id", r.supportHandler.AdminUpdate)
 	}
 
 	return e
