@@ -12,10 +12,21 @@ import (
 
 const WaitingRatePerMinute = 1000.0
 
+type WaitingResult struct {
+	Minutes      int     `json:"minutes"`
+	SurchargeUzs float64 `json:"surcharge_uzs"`
+}
+
 func (uc *orderUseCase) StartWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) error {
 	order, err := uc.orderRepo.GetByID(ctx, orderID)
-	if err != nil { return err }
-	if order.AssignedDriverID == nil || *order.AssignedDriverID != driverUserID {
+	if err != nil {
+		return err
+	}
+	profile, err := uc.driverProfile(ctx, driverUserID)
+	if err != nil {
+		return fmt.Errorf("forbidden")
+	}
+	if order.AssignedDriverID == nil || *order.AssignedDriverID != profile.ID {
 		return fmt.Errorf("forbidden")
 	}
 	if order.WaitingStartedAt != nil {
@@ -29,7 +40,16 @@ func (uc *orderUseCase) StartWaiting(ctx context.Context, orderID, driverUserID 
 
 func (uc *orderUseCase) StopWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) (*WaitingResult, error) {
 	order, err := uc.orderRepo.GetByID(ctx, orderID)
-	if err != nil { return nil, err }
+	if err != nil {
+		return nil, err
+	}
+	profile, err := uc.driverProfile(ctx, driverUserID)
+	if err != nil {
+		return nil, fmt.Errorf("forbidden")
+	}
+	if order.AssignedDriverID == nil || *order.AssignedDriverID != profile.ID {
+		return nil, fmt.Errorf("forbidden")
+	}
 	if order.WaitingStartedAt == nil {
 		return nil, fmt.Errorf("waiting not started")
 	}
@@ -49,9 +69,4 @@ func (uc *orderUseCase) StopWaiting(ctx context.Context, orderID, driverUserID u
 	}
 	logger.Info("waiting stopped", zap.Float64("minutes", minutes), zap.Float64("surcharge", surcharge))
 	return &WaitingResult{Minutes: int(minutes), SurchargeUzs: surcharge}, nil
-}
-
-type WaitingResult struct {
-	Minutes      int     `json:"minutes"`
-	SurchargeUzs float64 `json:"surcharge_uzs"`
 }

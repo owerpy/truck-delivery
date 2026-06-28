@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 )
 
@@ -19,6 +19,15 @@ type OrderRepo struct {
 func NewOrderRepo(db *DB) *OrderRepo {
 	return &OrderRepo{db: db}
 }
+
+const orderColumns = `
+	id, customer_id, assigned_driver_id,
+	load_address, unload_address, cargo_description,
+	weight_kg, volume_m3, vehicle_type_req,
+	delivery_type, scheduled_at, status, total_cost,
+	waiting_started_at, waiting_minutes, waiting_surcharge_uzs,
+	created_at, updated_at
+`
 
 func (r *OrderRepo) Create(ctx context.Context, o *entity.Order) error {
 	q := `
@@ -42,14 +51,7 @@ func (r *OrderRepo) Create(ctx context.Context, o *entity.Order) error {
 }
 
 func (r *OrderRepo) GetByID(ctx context.Context, id uuid.UUID) (*entity.Order, error) {
-	q := `
-		SELECT id, customer_id, assigned_driver_id,
-		       load_address, unload_address, cargo_description,
-		       weight_kg, volume_m3, vehicle_type_req,
-		       delivery_type, scheduled_at, status, total_cost,
-		       created_at, updated_at
-		FROM orders WHERE id = $1
-	`
+	q := `SELECT ` + orderColumns + ` FROM orders WHERE id = $1`
 	row := r.db.Pool.QueryRow(ctx, q, id)
 	return scanOrder(row)
 }
@@ -57,10 +59,15 @@ func (r *OrderRepo) GetByID(ctx context.Context, id uuid.UUID) (*entity.Order, e
 func (r *OrderRepo) Update(ctx context.Context, o *entity.Order) error {
 	q := `
 		UPDATE orders
-		SET assigned_driver_id=$2, status=$3, total_cost=$4, updated_at=NOW()
+		SET assigned_driver_id=$2, status=$3, total_cost=$4,
+		    waiting_started_at=$5, waiting_minutes=$6, waiting_surcharge_uzs=$7,
+		    updated_at=NOW()
 		WHERE id=$1
 	`
-	_, err := r.db.Pool.Exec(ctx, q, o.ID, o.AssignedDriverID, o.Status, o.TotalCost)
+	_, err := r.db.Pool.Exec(ctx, q,
+		o.ID, o.AssignedDriverID, o.Status, o.TotalCost,
+		o.WaitingStartedAt, o.WaitingMinutes, o.WaitingSurchargeUzs,
+	)
 	if err != nil {
 		return fmt.Errorf("OrderRepo.Update: %w", err)
 	}
@@ -77,6 +84,14 @@ func (r *OrderRepo) LogStatusChange(ctx context.Context, orderID uuid.UUID, from
 	}
 	_, err := r.db.Pool.Exec(ctx, q, orderID, fromVal, to)
 	return err
+}
+
+func (r *OrderRepo) CountToday(ctx context.Context) (int64, error) {
+	var n int64
+	err := r.db.Pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM orders WHERE created_at::date = CURRENT_DATE`,
+	).Scan(&n)
+	return n, err
 }
 
 func (r *OrderRepo) List(ctx context.Context, f repository.OrderFilter) ([]*entity.Order, int64, error) {
@@ -111,12 +126,7 @@ func (r *OrderRepo) List(ctx context.Context, f repository.OrderFilter) ([]*enti
 	}
 
 	args = append(args, f.Limit, f.Offset)
-	dataQ := fmt.Sprintf(`
-		SELECT id, customer_id, assigned_driver_id,
-		       load_address, unload_address, cargo_description,
-		       weight_kg, volume_m3, vehicle_type_req,
-		       delivery_type, scheduled_at, status, total_cost,
-		       created_at, updated_at
+	dataQ := fmt.Sprintf(`SELECT `+orderColumns+`
 		FROM orders %s
 		ORDER BY created_at DESC
 		LIMIT $%d OFFSET $%d
@@ -146,6 +156,7 @@ func scanOrder(row pgx.Row) (*entity.Order, error) {
 		&o.LoadAddress, &o.UnloadAddress, &o.CargoDescription,
 		&o.WeightKg, &o.VolumeM3, &o.VehicleTypeReq,
 		&o.DeliveryType, &o.ScheduledAt, &o.Status, &o.TotalCost,
+		&o.WaitingStartedAt, &o.WaitingMinutes, &o.WaitingSurchargeUzs,
 		&o.CreatedAt, &o.UpdatedAt,
 	)
 	if err != nil {

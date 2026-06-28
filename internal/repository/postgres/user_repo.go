@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 )
 
@@ -20,15 +20,23 @@ func NewUserRepo(db *DB) *UserRepo {
 	return &UserRepo{db: db}
 }
 
+const userColumns = `id, phone, full_name, company_name, role, user_type, region,
+	status, is_verified, COALESCE(invite_code,''), fcm_token, created_at, updated_at`
+
 func (r *UserRepo) Create(ctx context.Context, u *entity.User) error {
+	var inviteCode interface{} = u.InviteCode
+	if u.InviteCode == "" {
+		inviteCode = nil
+	}
 	q := `
-		INSERT INTO users (id, phone, full_name, company_name, role, user_type, region, status, is_verified, created_at, updated_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
+		INSERT INTO users (id, phone, full_name, company_name, role, user_type, region,
+			status, is_verified, invite_code, fcm_token, created_at, updated_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 	`
 	_, err := r.db.Pool.Exec(ctx, q,
 		u.ID, u.Phone, u.FullName, u.CompanyName,
 		u.Role, u.UserType, u.Region,
-		u.Status, u.IsVerified,
+		u.Status, u.IsVerified, inviteCode, u.FCMToken,
 		u.CreatedAt, u.UpdatedAt,
 	)
 	if err != nil {
@@ -38,21 +46,13 @@ func (r *UserRepo) Create(ctx context.Context, u *entity.User) error {
 }
 
 func (r *UserRepo) GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
-	q := `
-		SELECT id, phone, full_name, company_name, role, user_type, region, status, is_verified, created_at, updated_at
-		FROM users WHERE id = $1
-	`
-	row := r.db.Pool.QueryRow(ctx, q, id)
-	return scanUser(row)
+	q := `SELECT ` + userColumns + ` FROM users WHERE id = $1`
+	return scanUser(r.db.Pool.QueryRow(ctx, q, id))
 }
 
 func (r *UserRepo) GetByPhone(ctx context.Context, phone string) (*entity.User, error) {
-	q := `
-		SELECT id, phone, full_name, company_name, role, user_type, region, status, is_verified, created_at, updated_at
-		FROM users WHERE phone = $1
-	`
-	row := r.db.Pool.QueryRow(ctx, q, phone)
-	return scanUser(row)
+	q := `SELECT ` + userColumns + ` FROM users WHERE phone = $1`
+	return scanUser(r.db.Pool.QueryRow(ctx, q, phone))
 }
 
 func (r *UserRepo) Update(ctx context.Context, u *entity.User) error {
@@ -88,17 +88,14 @@ func (r *UserRepo) List(ctx context.Context, f repository.UserFilter) ([]*entity
 		i++
 	}
 
-	// count
 	var total int64
 	countQ := "SELECT COUNT(*) FROM users " + where
 	if err := r.db.Pool.QueryRow(ctx, countQ, args...).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("UserRepo.List count: %w", err)
 	}
 
-	// data
 	args = append(args, f.Limit, f.Offset)
-	dataQ := fmt.Sprintf(`
-		SELECT id, phone, full_name, company_name, role, user_type, region, status, is_verified, created_at, updated_at
+	dataQ := fmt.Sprintf(`SELECT `+userColumns+`
 		FROM users %s
 		ORDER BY created_at DESC
 		LIMIT $%d OFFSET $%d
@@ -121,13 +118,18 @@ func (r *UserRepo) List(ctx context.Context, f repository.UserFilter) ([]*entity
 	return users, total, nil
 }
 
-// scanUser работает и с pgx.Row и с pgx.Rows
+func (r *UserRepo) GetByInviteCode(ctx context.Context, code string) (*entity.User, error) {
+	q := `SELECT ` + userColumns + ` FROM users WHERE UPPER(invite_code) = UPPER($1) LIMIT 1`
+	return scanUser(r.db.Pool.QueryRow(ctx, q, code))
+}
+
+// scanUser работает и с pgx.Row, и с pgx.Rows
 func scanUser(row pgx.Row) (*entity.User, error) {
 	var u entity.User
 	err := row.Scan(
 		&u.ID, &u.Phone, &u.FullName, &u.CompanyName,
 		&u.Role, &u.UserType, &u.Region,
-		&u.Status, &u.IsVerified,
+		&u.Status, &u.IsVerified, &u.InviteCode, &u.FCMToken,
 		&u.CreatedAt, &u.UpdatedAt,
 	)
 	if err != nil {
@@ -137,12 +139,4 @@ func scanUser(row pgx.Row) (*entity.User, error) {
 		return nil, fmt.Errorf("scanUser: %w", err)
 	}
 	return &u, nil
-}
-
-func (r *UserRepo) GetByInviteCode(ctx context.Context, code string) (*entity.User, error) {
-	const q = `SELECT id, phone, full_name, company_name, role, user_type, region,
-		status, is_verified, created_at, updated_at
-		FROM users WHERE UPPER(invite_code) = UPPER($1) LIMIT 1`
-	row := r.db.Pool.QueryRow(ctx, q, code)
-	return scanUser(row)
 }

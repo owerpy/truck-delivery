@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 )
 
 // ─── Fleet ────────────────────────────────────────────────────────────────────

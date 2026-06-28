@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 	"github.com/truck-delivery/platform/pkg/jwt"
 	"github.com/truck-delivery/platform/pkg/otp"
@@ -98,13 +98,14 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string) error {
 	_, err := uc.userRepo.GetByPhone(ctx, phone)
 	if err != nil {
 		newUser := &entity.User{
-			ID:        uuid.New(),
-			Phone:     phone,
-			Role:      entity.RoleCustomer,
-			UserType:  entity.UserTypeIndividual,
-			Status:    entity.UserStatusPending,
-			CreatedAt: time.Now(),
-			UpdatedAt: time.Now(),
+			ID:         uuid.New(),
+			Phone:      phone,
+			Role:       entity.RoleCustomer,
+			UserType:   entity.UserTypeIndividual,
+			Status:     entity.UserStatusPending,
+			InviteCode: entity.GenerateInviteCode(),
+			CreatedAt:  time.Now(),
+			UpdatedAt:  time.Now(),
 		}
 		if createErr := uc.userRepo.Create(ctx, newUser); createErr != nil {
 			return fmt.Errorf("SendOTP create user: %w", createErr)
@@ -143,6 +144,10 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 		return nil, fmt.Errorf("VerifyOTP get user: %w", err)
 	}
 
+	if user.Status == entity.UserStatusBlocked {
+		return nil, domainerrors.ErrForbidden
+	}
+
 	isRegistered := user.Status != entity.UserStatusPending
 	if isRegistered {
 		user.Activate()
@@ -159,7 +164,20 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 	return tp, nil
 }
 
+// otpVerified проверяет, что для номера недавно был успешно подтверждён OTP.
+// Защищает регистрацию: нельзя зарегистрировать номер без подтверждения владения.
+func (uc *authUseCase) otpVerified(ctx context.Context, phone string) bool {
+	o, err := uc.otpRepo.GetLatestByPhone(ctx, phone)
+	if err != nil {
+		return false
+	}
+	return o.IsUsed && time.Since(o.CreatedAt) < 15*time.Minute
+}
+
 func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error) {
+	if !uc.otpVerified(ctx, in.Phone) {
+		return nil, domainerrors.ErrUnauthorized
+	}
 	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
 	if gerr == nil && existing.Status == entity.UserStatusPending {
 		existing.FullName = in.FullName
@@ -186,6 +204,9 @@ func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomer
 }
 
 func (uc *authUseCase) RegisterDriver(ctx context.Context, in RegisterDriverInput) (*entity.User, error) {
+	if !uc.otpVerified(ctx, in.Phone) {
+		return nil, domainerrors.ErrUnauthorized
+	}
 	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
 	var user *entity.User
 	if gerr == nil && existing.Status == entity.UserStatusPending {
@@ -221,6 +242,9 @@ func (uc *authUseCase) RegisterDriver(ctx context.Context, in RegisterDriverInpu
 }
 
 func (uc *authUseCase) RegisterFleetOwner(ctx context.Context, in RegisterFleetOwnerInput) (*entity.User, error) {
+	if !uc.otpVerified(ctx, in.Phone) {
+		return nil, domainerrors.ErrUnauthorized
+	}
 	companyName := in.CompanyName
 	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
 	if gerr == nil && existing.Status == entity.UserStatusPending {

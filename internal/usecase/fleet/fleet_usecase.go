@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 )
 
@@ -34,10 +34,10 @@ type fleetUseCase struct {
 }
 
 func New(
-	fleetRepo  repository.FleetRepository,
+	fleetRepo repository.FleetRepository,
 	driverRepo repository.DriverRepository,
-	geoRepo    repository.GeoRepository,
-	userRepo   repository.UserRepository,
+	geoRepo repository.GeoRepository,
+	userRepo repository.UserRepository,
 ) UseCase {
 	return &fleetUseCase{
 		fleetRepo:  fleetRepo,
@@ -57,8 +57,8 @@ func (uc *fleetUseCase) AddDriver(ctx context.Context, ownerID, driverID uuid.UU
 		return domainerrors.ErrNotFound
 	}
 	member := &entity.FleetMember{
-		ID:      uuid.New(),
-		FleetID: fleet.ID,
+		ID:       uuid.New(),
+		FleetID:  fleet.ID,
 		DriverID: &driverID,
 	}
 	return uc.fleetRepo.AddDriver(ctx, member)

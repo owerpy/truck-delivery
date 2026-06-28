@@ -15,16 +15,24 @@ const (
 	CtxRole   = "role"
 )
 
-// Auth проверяет JWT и кладёт user_id + role в контекст
+// Auth проверяет JWT и кладёт user_id + role в контекст.
+// Токен берётся из заголовка Authorization: Bearer <token>, а для WebSocket —
+// дополнительно из query-параметра ?token=<token> (браузеры/клиенты не всегда
+// могут задать заголовок при апгрейде соединения).
 func Auth(jwtSvc *jwt.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {
+		var tokenStr string
 		header := c.GetHeader("Authorization")
-		if header == "" || !strings.HasPrefix(header, "Bearer ") {
+		if strings.HasPrefix(header, "Bearer ") {
+			tokenStr = strings.TrimPrefix(header, "Bearer ")
+		} else if q := c.Query("token"); q != "" {
+			tokenStr = q
+		}
+		if tokenStr == "" {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "missing token"})
 			return
 		}
 
-		tokenStr := strings.TrimPrefix(header, "Bearer ")
 		claims, err := jwtSvc.Parse(tokenStr)
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})

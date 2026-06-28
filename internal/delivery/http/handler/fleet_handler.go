@@ -2,11 +2,13 @@ package handler
 
 import (
 	"context"
+	"net/http"
 
-	"github.com/google/uuid"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
 	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
+	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 	fleetUC "github.com/truck-delivery/platform/internal/usecase/fleet"
 )
@@ -217,8 +219,44 @@ func (h *FleetHandler) AddDriver(c *gin.Context) {
 	dto.OK(c, gin.H{"message": "driver added"})
 }
 
+// AddVehicle — водитель регистрирует свой транспорт. ТС в схеме привязано к
+// driver_profiles (driver_id NOT NULL), поэтому добавляет именно водитель.
 func (h *FleetHandler) AddVehicle(c *gin.Context) {
-	dto.OK(c, gin.H{"message": "ok"})
+	role := middleware.MustRole(c)
+	if role != entity.RoleDriver {
+		dto.Fail(c, http.StatusBadRequest, "vehicle must be registered by its driver")
+		return
+	}
+	var req struct {
+		PlateNumber string  `json:"plate_number" binding:"required"`
+		Model       string  `json:"model"`
+		Type        string  `json:"type"        binding:"required"`
+		CapacityKg  float64 `json:"capacity_kg" binding:"required,gt=0"`
+		VolumeM3    float64 `json:"volume_m3"   binding:"required,gt=0"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	userID := middleware.MustUserID(c)
+	profile, err := h.driverRepo.GetByUserID(c.Request.Context(), userID)
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
+	v := entity.NewVehicle(profile.ID, req.PlateNumber, req.Model, entity.VehicleType(req.Type), req.CapacityKg, req.VolumeM3)
+	if err := h.vehicleRepo.Create(c.Request.Context(), v); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{
+		"id":           v.ID.String(),
+		"plate_number": v.PlateNumber,
+		"model":        v.Model,
+		"type":         string(v.Type),
+		"capacity_kg":  v.CapacityKg,
+		"volume_m3":    v.VolumeM3,
+	}})
 }
 
 func (h *FleetHandler) FindDriverByCode(c *gin.Context) {

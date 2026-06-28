@@ -9,24 +9,24 @@ import (
 type AssignmentStatus string
 
 const (
-	AssignmentStatusPending  AssignmentStatus = "pending"  // оферта отправлена водителю
+	AssignmentStatusPending  AssignmentStatus = "pending" // оферта отправлена водителю
 	AssignmentStatusAccepted AssignmentStatus = "accepted"
 	AssignmentStatusRejected AssignmentStatus = "rejected"
-	AssignmentStatusExpired  AssignmentStatus = "expired"  // таймаут истёк
+	AssignmentStatusExpired  AssignmentStatus = "expired" // таймаут истёк
 )
 
 // OfferTimeoutSeconds — сколько секунд водитель может принять заявку
 const OfferTimeoutSeconds = 60
 
 type Assignment struct {
-	ID         uuid.UUID
-	OrderID    uuid.UUID
-	DriverID   uuid.UUID
-	VehicleID  uuid.UUID
-	Status     AssignmentStatus
-	OfferedAt  time.Time
+	ID          uuid.UUID
+	OrderID     uuid.UUID
+	DriverID    uuid.UUID
+	VehicleID   uuid.UUID
+	Status      AssignmentStatus
+	OfferedAt   time.Time
 	RespondedAt *time.Time
-	CreatedAt  time.Time
+	CreatedAt   time.Time
 }
 
 func NewAssignment(orderID, driverID, vehicleID uuid.UUID) *Assignment {

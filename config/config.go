@@ -2,9 +2,8 @@ package config
 
 import (
 	"fmt"
-	"strings"
-
-	"github.com/spf13/viper"
+	"os"
+	"strconv"
 )
 
 type Config struct {
@@ -15,52 +14,88 @@ type Config struct {
 }
 
 type AppConfig struct {
-	Env  string `mapstructure:"env"`
-	Port int    `mapstructure:"port"`
+	Env  string
+	Port int
 }
 
 type PostgresConfig struct {
-	Host     string `mapstructure:"host"`
-	Port     int    `mapstructure:"port"`
-	User     string `mapstructure:"user"`
-	Password string `mapstructure:"password"`
-	DBName   string `mapstructure:"dbname"`
-	SSLMode  string `mapstructure:"sslmode"`
+	Host     string
+	Port     int
+	User     string
+	Password string
+	DBName   string
+	SSLMode  string
+	MaxConns int
+	MinConns int
 }
 
 type JWTConfig struct {
-	Secret string `mapstructure:"secret"`
+	Secret string
 }
 
 type SMSConfig struct {
-	Provider string `mapstructure:"provider"` // stub | eskiz
-	Email    string `mapstructure:"email"`
-	Password string `mapstructure:"password"`
+	Provider string // stub | eskiz
+	Email    string
+	Password string
 }
 
 func (c PostgresConfig) DSN() string {
+	maxConns := c.MaxConns
+	if maxConns <= 0 {
+		maxConns = 20
+	}
+	minConns := c.MinConns
+	if minConns < 0 {
+		minConns = 0
+	}
 	return fmt.Sprintf(
-		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s",
-		c.Host, c.Port, c.User, c.Password, c.DBName, c.SSLMode,
+		"host=%s port=%d user=%s password=%s dbname=%s sslmode=%s pool_max_conns=%d pool_min_conns=%d",
+		c.Host, c.Port, c.User, c.Password, c.DBName, c.SSLMode, maxConns, minConns,
 	)
 }
 
-func Load(path string) (*Config, error) {
-	v := viper.New()
-	v.SetConfigFile(path)
-	v.SetConfigType("yaml")
-
-	// Переменные окружения перекрывают файл: APP_PORT → app.port
-	v.AutomaticEnv()
-	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
-
-	if err := v.ReadInConfig(); err != nil {
-		return nil, fmt.Errorf("config.Load: %w", err)
+// Load читает конфигурацию из переменных окружения (единый источник правды,
+// согласованный с docker-compose). Файл config.yaml больше не используется.
+func Load(_ string) (*Config, error) {
+	cfg := &Config{
+		App: AppConfig{
+			Env:  getEnv("APP_ENV", "production"),
+			Port: getEnvInt("APP_PORT", 8080),
+		},
+		Postgres: PostgresConfig{
+			Host:     getEnv("POSTGRES_HOST", "localhost"),
+			Port:     getEnvInt("POSTGRES_PORT", 5432),
+			User:     getEnv("POSTGRES_USER", "truck"),
+			Password: getEnv("POSTGRES_PASSWORD", ""),
+			DBName:   getEnv("POSTGRES_DB", "truck_delivery"),
+			SSLMode:  getEnv("POSTGRES_SSLMODE", "disable"),
+			MaxConns: getEnvInt("POSTGRES_MAX_CONNS", 20),
+			MinConns: getEnvInt("POSTGRES_MIN_CONNS", 5),
+		},
+		JWT: JWTConfig{
+			Secret: getEnv("JWT_SECRET", ""),
+		},
+		SMS: SMSConfig{
+			Provider: getEnv("SMS_PROVIDER", "stub"),
+			Email:    getEnv("SMS_EMAIL", ""),
+			Password: getEnv("SMS_PASSWORD", ""),
+		},
 	}
+	return cfg, nil
+}
 
-	var cfg Config
-	if err := v.Unmarshal(&cfg); err != nil {
-		return nil, fmt.Errorf("config.Unmarshal: %w", err)
+func getEnv(key, def string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
 	}
-	return &cfg, nil
+	return def
+}
+
+func getEnvInt(key string, def int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return def
 }

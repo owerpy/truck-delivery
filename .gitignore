@@ -10,3 +10,7 @@ logs/
 
 # Docker
 .docker/
+
+bin/
+/api
+/api.exe

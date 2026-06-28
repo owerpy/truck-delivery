@@ -21,13 +21,13 @@ docker-down:
 	docker-compose down
 
 docker-logs:
-	docker-compose logs -f api
+	docker-compose logs -f backend
 
 docker-rebuild:
-	docker-compose up -d --build api
+	docker-compose up -d --build backend
 
 # ─── Миграции (без Docker) ────────────────────────────────────────────────────
-DB_URL ?= postgres://tduser:tdpass@localhost:5432/truck_delivery?sslmode=disable
+DB_URL ?= postgres://truck:$(POSTGRES_PASSWORD)@localhost:5432/truck_delivery?sslmode=disable
 
 migrate-up:
 	migrate -path ./migrations -database "$(DB_URL)" up

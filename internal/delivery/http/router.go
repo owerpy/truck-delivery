@@ -11,18 +11,18 @@ import (
 )
 
 type Router struct {
-	engine         *gin.Engine
-	jwtSvc         *jwt.Service
-	authHandler    *handler.AuthHandler
-	orderHandler   *handler.OrderHandler
-	ratingHandler  *handler.RatingHandler
-	geoHandler     *handler.GeoHandler
-	fleetHandler   *handler.FleetHandler
+	engine             *gin.Engine
+	jwtSvc             *jwt.Service
+	authHandler        *handler.AuthHandler
+	orderHandler       *handler.OrderHandler
+	ratingHandler      *handler.RatingHandler
+	geoHandler         *handler.GeoHandler
+	fleetHandler       *handler.FleetHandler
 	driverStatsHandler *handler.DriverStatsHandler
-	tariffHandler  *handler.TariffHandler
-	adminHandler   *handler.AdminHandler
-	swaggerHandler *handler.SwaggerHandler
-	fcmHandler     *handler.FCMHandler
+	tariffHandler      *handler.TariffHandler
+	adminHandler       *handler.AdminHandler
+	swaggerHandler     *handler.SwaggerHandler
+	fcmHandler         *handler.FCMHandler
 }
 
 func NewRouter(
@@ -39,18 +39,18 @@ func NewRouter(
 	fcmH *handler.FCMHandler,
 ) *Router {
 	return &Router{
-		engine:         gin.New(),
-		jwtSvc:         jwtSvc,
-		authHandler:    authH,
-		orderHandler:   orderH,
-		ratingHandler:  ratingH,
-		geoHandler:     geoH,
-		fleetHandler:   fleetH,
+		engine:             gin.New(),
+		jwtSvc:             jwtSvc,
+		authHandler:        authH,
+		orderHandler:       orderH,
+		ratingHandler:      ratingH,
+		geoHandler:         geoH,
+		fleetHandler:       fleetH,
 		driverStatsHandler: driverStatsH,
-		tariffHandler:  tariffH,
-		adminHandler:   adminH,
-		swaggerHandler: swaggerH,
-		fcmHandler:     fcmH,
+		tariffHandler:      tariffH,
+		adminHandler:       adminH,
+		swaggerHandler:     swaggerH,
+		fcmHandler:         fcmH,
 	}
 }
 
@@ -59,13 +59,10 @@ func (r *Router) Setup() *gin.Engine {
 
 	e.Use(gin.Recovery())
 	e.Use(middleware.Logger())
+	e.Use(middleware.CORS())
 
 	e.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
-	})
-
-	e.GET("/ws/v1/order/:id/location", func(c *gin.Context) {
-		c.JSON(200, gin.H{"data": nil})
 	})
 
 	r.swaggerHandler.Register(e)
@@ -82,12 +79,12 @@ func (r *Router) Setup() *gin.Engine {
 
 	auth := api.Group("/auth")
 	{
-		auth.POST("/send-otp",          r.authHandler.SendOTP)
-		auth.POST("/verify-otp",        r.authHandler.VerifyOTP)
+		auth.POST("/send-otp", r.authHandler.SendOTP)
+		auth.POST("/verify-otp", r.authHandler.VerifyOTP)
 		auth.POST("/register/customer", r.authHandler.RegisterCustomer)
-		auth.POST("/register/driver",   r.authHandler.RegisterDriver)
+		auth.POST("/register/driver", r.authHandler.RegisterDriver)
 		auth.POST("/register/fleet-owner", r.authHandler.RegisterFleetOwner)
-		auth.POST("/refresh",           r.authHandler.Refresh)
+		auth.POST("/refresh", r.authHandler.Refresh)
 	}
 
 	api.POST("/me/fcm-token", authMW, r.fcmHandler.SaveToken)
@@ -95,45 +92,50 @@ func (r *Router) Setup() *gin.Engine {
 	orders := api.Group("/orders")
 	orders.Use(authMW)
 	{
-		orders.GET("",    r.orderHandler.List)
-		orders.POST("",   middleware.RequireRole(entity.RoleCustomer), r.orderHandler.Create)
+		orders.GET("", r.orderHandler.List)
+		orders.POST("", middleware.RequireRole(entity.RoleCustomer), r.orderHandler.Create)
 		orders.GET("/:id", r.orderHandler.GetByID)
-		orders.PATCH("/:id/cancel",   middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin), r.orderHandler.Cancel)
-		orders.PATCH("/:id/accept",   middleware.RequireRole(entity.RoleDriver), r.orderHandler.Accept)
-		orders.PATCH("/:id/start",    middleware.RequireRole(entity.RoleDriver), r.orderHandler.Start)
+		orders.PATCH("/:id/cancel", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin), r.orderHandler.Cancel)
+		orders.PATCH("/:id/accept", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Accept)
+		orders.PATCH("/:id/start", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Start)
 		orders.PATCH("/:id/complete", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Complete)
-		orders.GET("/:id/location",   middleware.RequireRole(entity.RoleCustomer, entity.RoleDriver, entity.RoleFleetOwner, entity.RoleAdmin), r.geoHandler.GetOrderLocation)
+		orders.PATCH("/:id/waiting/start", middleware.RequireRole(entity.RoleDriver), r.orderHandler.StartWaiting)
+		orders.PATCH("/:id/waiting/stop", middleware.RequireRole(entity.RoleDriver), r.orderHandler.StopWaiting)
+		orders.GET("/:id/location", middleware.RequireRole(entity.RoleCustomer, entity.RoleDriver, entity.RoleFleetOwner, entity.RoleAdmin), r.geoHandler.GetOrderLocation)
 	}
 
-	api.POST("/ratings",           authMW, middleware.RequireRole(entity.RoleCustomer), r.ratingHandler.Rate)
-	api.GET("/ratings/my",         authMW, r.ratingHandler.GetMyRatings)
+	api.POST("/ratings", authMW, middleware.RequireRole(entity.RoleCustomer), r.ratingHandler.Rate)
+	api.GET("/ratings/my", authMW, r.ratingHandler.GetMyRatings)
 	api.GET("/drivers/:id/rating", authMW, r.ratingHandler.GetDriverRating)
 
-	api.GET("/drivers/me/stats",   authMW, middleware.RequireRole(entity.RoleDriver), r.driverStatsHandler.GetMyStats)
+	api.GET("/drivers/me/stats", authMW, middleware.RequireRole(entity.RoleDriver), r.driverStatsHandler.GetMyStats)
 
-	api.GET("/tariffs",            authMW, r.tariffHandler.List)
+	api.GET("/tariffs", authMW, r.tariffHandler.List)
 	api.POST("/tariffs/calculate", authMW, r.tariffHandler.Calculate)
-	api.POST("/tariffs",           authMW, middleware.RequireRole(entity.RoleAdmin), r.tariffHandler.Create)
+	api.POST("/tariffs", authMW, middleware.RequireRole(entity.RoleAdmin), r.tariffHandler.Create)
+	api.PUT("/tariffs/:id", authMW, middleware.RequireRole(entity.RoleAdmin), r.tariffHandler.Update)
 
 	fleet := api.Group("/fleet")
 	fleet.Use(authMW, middleware.RequireRole(entity.RoleFleetOwner))
 	{
-		fleet.GET("",          r.fleetHandler.GetMyFleet)
+		fleet.GET("", r.fleetHandler.GetMyFleet)
 		fleet.GET("/dashboard", r.fleetHandler.GetDashboard)
-		fleet.GET("/map",      r.fleetHandler.GetMap)
-		fleet.GET("/drivers",  r.fleetHandler.GetDrivers)
+		fleet.GET("/map", r.fleetHandler.GetMap)
+		fleet.GET("/drivers", r.fleetHandler.GetDrivers)
 		fleet.POST("/drivers", r.fleetHandler.AddDriver)
 		fleet.GET("/vehicles", r.fleetHandler.GetVehicles)
 	}
 
-	api.POST("/vehicles",             authMW, middleware.RequireRole(entity.RoleFleetOwner, entity.RoleDriver), r.fleetHandler.AddVehicle)
+	api.POST("/vehicles", authMW, middleware.RequireRole(entity.RoleFleetOwner, entity.RoleDriver), r.fleetHandler.AddVehicle)
 	api.GET("/drivers/by-code/:code", authMW, r.fleetHandler.FindDriverByCode)
 
 	admin := api.Group("/admin")
 	admin.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
 	{
-		admin.GET("/stats",  r.adminHandler.GetStats)
-		admin.GET("/users",  r.adminHandler.ListUsers)
+		admin.GET("/stats", r.adminHandler.GetStats)
+		admin.GET("/users", r.adminHandler.ListUsers)
+		admin.PATCH("/users/:id/block", r.adminHandler.BlockUser)
+		admin.PATCH("/users/:id/unblock", r.adminHandler.UnblockUser)
 		admin.GET("/orders", r.adminHandler.ListOrders)
 	}
 

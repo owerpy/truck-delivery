@@ -36,24 +36,24 @@ var validTransitions = map[OrderStatus][]OrderStatus{
 }
 
 type Order struct {
-	ID               uuid.UUID
-	CustomerID       uuid.UUID
-	AssignedDriverID *uuid.UUID
-	LoadAddress      string
-	UnloadAddress    string
-	CargoDescription string
-	WeightKg         float64
-	VolumeM3         float64
-	VehicleTypeReq   VehicleType
-	ScheduledAt      *time.Time   // nil для международных без даты
-	DeliveryType     DeliveryType
-	Status           OrderStatus
-	TotalCost            *float64
-	WaitingStartedAt     *time.Time
-	WaitingMinutes       int
-	WaitingSurchargeUzs  float64
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                  uuid.UUID
+	CustomerID          uuid.UUID
+	AssignedDriverID    *uuid.UUID
+	LoadAddress         string
+	UnloadAddress       string
+	CargoDescription    string
+	WeightKg            float64
+	VolumeM3            float64
+	VehicleTypeReq      VehicleType
+	ScheduledAt         *time.Time // nil для международных без даты
+	DeliveryType        DeliveryType
+	Status              OrderStatus
+	TotalCost           *float64
+	WaitingStartedAt    *time.Time
+	WaitingMinutes      int
+	WaitingSurchargeUzs float64
+	CreatedAt           time.Time
+	UpdatedAt           time.Time
 }
 
 func NewOrder(

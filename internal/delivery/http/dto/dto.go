@@ -4,6 +4,8 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/truck-delivery/platform/pkg/logger"
+	"go.uber.org/zap"
 )
 
 // ─── Generic response helpers ─────────────────────────────────────────────────
@@ -24,11 +26,21 @@ func Fail(c *gin.Context, status int, msg string) {
 	c.JSON(status, gin.H{"error": msg})
 }
 
-func BadRequest(c *gin.Context, msg string)  { Fail(c, http.StatusBadRequest, msg) }
-func Unauthorized(c *gin.Context)            { Fail(c, http.StatusUnauthorized, "unauthorized") }
-func Forbidden(c *gin.Context)               { Fail(c, http.StatusForbidden, "forbidden") }
-func NotFound(c *gin.Context)                { Fail(c, http.StatusNotFound, "not found") }
-func Internal(c *gin.Context, err error)     { Fail(c, http.StatusInternalServerError, err.Error()) }
+func BadRequest(c *gin.Context, msg string) { Fail(c, http.StatusBadRequest, msg) }
+func Unauthorized(c *gin.Context)           { Fail(c, http.StatusUnauthorized, "unauthorized") }
+func Forbidden(c *gin.Context)              { Fail(c, http.StatusForbidden, "forbidden") }
+func NotFound(c *gin.Context)               { Fail(c, http.StatusNotFound, "not found") }
+
+// Internal логирует детали внутрь и наружу отдаёт обобщённое сообщение
+// (без SQL/стека), чтобы не утекали внутренние детали.
+func Internal(c *gin.Context, err error) {
+	logger.Error("internal error",
+		zap.String("path", c.FullPath()),
+		zap.String("method", c.Request.Method),
+		zap.Error(err),
+	)
+	Fail(c, http.StatusInternalServerError, "internal server error")
+}
 
 // ─── Auth DTOs ────────────────────────────────────────────────────────────────
 
@@ -87,31 +99,43 @@ type CreateOrderRequest struct {
 	VolumeM3       float64 `json:"volume_m3"       binding:"required,gt=0"`
 	VehicleTypeReq string  `json:"vehicle_type"    binding:"required"`
 	DeliveryType   string  `json:"delivery_type"   binding:"required,oneof=local international"`
-	ScheduledAt    *string `json:"scheduled_at"`   // ISO8601, nil для международных без даты
+	ScheduledAt    *string `json:"scheduled_at"`
 }
 
 type OrderResponse struct {
-	ID             string  `json:"id"`
-	CustomerID     string  `json:"customer_id"`
-	LoadAddress    string  `json:"load_address"`
-	UnloadAddress  string  `json:"unload_address"`
-	CargoDesc      string  `json:"cargo_desc"`
-	WeightKg       float64 `json:"weight_kg"`
-	VolumeM3       float64 `json:"volume_m3"`
-	VehicleType    string  `json:"vehicle_type"`
-	DeliveryType   string  `json:"delivery_type"`
-	ScheduledAt    *string `json:"scheduled_at"`
-	Status         string  `json:"status"`
-	CreatedAt      string  `json:"created_at"`
+	ID                  string   `json:"id"`
+	CustomerID          string   `json:"customer_id"`
+	AssignedDriverID    *string  `json:"assigned_driver_id"`
+	LoadAddress         string   `json:"load_address"`
+	UnloadAddress       string   `json:"unload_address"`
+	CargoDesc           string   `json:"cargo_desc"`
+	WeightKg            float64  `json:"weight_kg"`
+	VolumeM3            float64  `json:"volume_m3"`
+	VehicleType         string   `json:"vehicle_type"`
+	DeliveryType        string   `json:"delivery_type"`
+	ScheduledAt         *string  `json:"scheduled_at"`
+	Status              string   `json:"status"`
+	TotalCost           *float64 `json:"total_cost"`
+	WaitingMinutes      int      `json:"waiting_minutes"`
+	WaitingSurchargeUzs float64  `json:"waiting_surcharge_uzs"`
+	CreatedAt           string   `json:"created_at"`
 }
 
 // ─── Rating DTOs ──────────────────────────────────────────────────────────────
 
 type RateDriverRequest struct {
-	OrderID  string `json:"order_id"  binding:"required,uuid"`
-	DriverID string `json:"driver_id" binding:"required,uuid"`
-	Score    int    `json:"score"     binding:"required,min=1,max=5"`
-	Comment  string `json:"comment"`
+	OrderID string `json:"order_id"  binding:"required,uuid"`
+	Score   int    `json:"score"     binding:"required,min=1,max=5"`
+	Comment string `json:"comment"`
+}
+
+type RatingResponse struct {
+	ID        string `json:"id"`
+	OrderID   string `json:"order_id"`
+	DriverID  string `json:"driver_id"`
+	Score     int    `json:"score"`
+	Comment   string `json:"comment"`
+	CreatedAt string `json:"created_at"`
 }
 
 type RatingSummaryResponse struct {

@@ -12,7 +12,7 @@ type Rating struct {
 	OrderID    uuid.UUID
 	DriverID   uuid.UUID
 	CustomerID uuid.UUID
-	Score      int    // 1–5
+	Score      int // 1–5
 	Comment    string
 	CreatedAt  time.Time
 }
@@ -33,7 +33,7 @@ func NewRating(orderID, driverID, customerID uuid.UUID, score int, comment strin
 }
 
 type DriverRatingSummary struct {
-	DriverID    uuid.UUID
-	Average     float64
+	DriverID     uuid.UUID
+	Average      float64
 	TotalRatings int
 }

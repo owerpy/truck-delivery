@@ -28,30 +28,22 @@ type geoMessage struct {
 	OrderID  *string `json:"order_id,omitempty"`
 }
 
-type GeoHandler struct{
+type GeoHandler struct {
 	geoRepo    repository.GeoRepository
 	driverRepo repository.DriverRepository
+	orderRepo  repository.OrderRepository
 }
 
-func NewGeoHandler(geoRepo repository.GeoRepository) *GeoHandler {
-	return &GeoHandler{geoRepo: geoRepo}
+func NewGeoHandlerWithDriver(geoRepo repository.GeoRepository, driverRepo repository.DriverRepository, orderRepo repository.OrderRepository) *GeoHandler {
+	return &GeoHandler{geoRepo: geoRepo, driverRepo: driverRepo, orderRepo: orderRepo}
 }
 
-func NewGeoHandlerWithDriver(geoRepo repository.GeoRepository, driverRepo repository.DriverRepository) *GeoHandler {
-	return &GeoHandler{geoRepo: geoRepo, driverRepo: driverRepo}
-}
-
-// DriverStream godoc
-// @Summary      WebSocket стрим геолокации водителя
-// @Description  Водитель подключается по WebSocket и шлёт координаты каждые ~5 секунд.\n\nФормат сообщения: `{"lat":41.29,"lng":69.24,"accuracy":10.5,"order_id":"uuid"}`
-// @Tags         Geo
-// @Security     BearerAuth
-// @Success      101  "WebSocket Upgrade"
-// @Failure      401  {object}  map[string]string
-// @Router       /ws/v1/driver/location [get]
 func (h *GeoHandler) DriverStream(c *gin.Context) {
 	conn, err := wsUpgrader.Upgrade(c.Writer, c.Request, nil)
-	if err != nil { logger.Error("ws upgrade", zap.Error(err)); return }
+	if err != nil {
+		logger.Error("ws upgrade", zap.Error(err))
+		return
+	}
 	defer conn.Close()
 	userID := middleware.MustUserID(c)
 
@@ -73,13 +65,31 @@ func (h *GeoHandler) DriverStream(c *gin.Context) {
 		defer close(done)
 		for {
 			_, msg, err := conn.ReadMessage()
-			if err != nil { return }
+			if err != nil {
+				return
+			}
 			var geoMsg geoMessage
-			if err := json.Unmarshal(msg, &geoMsg); err != nil { continue }
+			if err := json.Unmarshal(msg, &geoMsg); err != nil {
+				continue
+			}
+			// Игнорируем служебные/пустые сообщения (например, {"token":...}).
+			if geoMsg.Lat == 0 && geoMsg.Lng == 0 {
+				continue
+			}
 			var orderID *uuid.UUID
 			if geoMsg.OrderID != nil {
 				id, err := uuid.Parse(*geoMsg.OrderID)
-				if err == nil { orderID = &id }
+				if err == nil {
+					// Анти-спуфинг: пишем точку к заказу, только если он назначен этому водителю.
+					if h.orderRepo != nil {
+						if ord, oerr := h.orderRepo.GetByID(c.Request.Context(), id); oerr == nil &&
+							ord.AssignedDriverID != nil && *ord.AssignedDriverID == driverID {
+							orderID = &id
+						}
+					} else {
+						orderID = &id
+					}
+				}
 			}
 			snap := entity.NewLocationSnapshot(driverID, orderID, geoMsg.Lat, geoMsg.Lng, geoMsg.Accuracy)
 			if err := h.geoRepo.SaveSnapshot(c.Request.Context(), snap); err != nil {
@@ -91,35 +101,61 @@ func (h *GeoHandler) DriverStream(c *gin.Context) {
 	defer ticker.Stop()
 	for {
 		select {
-		case <-done: return
+		case <-done:
+			return
 		case <-ticker.C:
-			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil { return }
+			if err := conn.WriteMessage(websocket.PingMessage, nil); err != nil {
+				return
+			}
 		}
 	}
 }
 
-// GetOrderLocation godoc
-// @Summary      Текущие координаты трака по заявке
-// @Description  Возвращает последние GPS координаты водителя по заявке
-// @Tags         Geo
-// @Produce      json
-// @Security     BearerAuth
-// @Param        id  path  string  true  "UUID заявки"
-// @Success      200  {object}  map[string]interface{}
-// @Failure      404  {object}  map[string]string "Координаты ещё не доступны"
-// @Router       /api/v1/orders/{id}/location [get]
+// GetOrderLocation — последние координаты по заявке. Доступ только участникам заявки.
 func (h *GeoHandler) GetOrderLocation(c *gin.Context) {
 	orderID, err := uuid.Parse(c.Param("id"))
-	if err != nil { c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"}); return }
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
+		return
+	}
+
+	// Проверка принадлежности заявки запрашивающему.
+	requesterID := middleware.MustUserID(c)
+	role := middleware.MustRole(c)
+	if h.orderRepo != nil {
+		ord, oerr := h.orderRepo.GetByID(c.Request.Context(), orderID)
+		if oerr != nil {
+			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+			return
+		}
+		allowed := false
+		switch role {
+		case entity.RoleAdmin, entity.RoleDispatcher:
+			allowed = true
+		case entity.RoleCustomer:
+			allowed = ord.CustomerID == requesterID
+		case entity.RoleDriver:
+			if h.driverRepo != nil {
+				if p, perr := h.driverRepo.GetByUserID(c.Request.Context(), requesterID); perr == nil {
+					allowed = ord.AssignedDriverID != nil && *ord.AssignedDriverID == p.ID
+				}
+			}
+		}
+		if !allowed {
+			c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+			return
+		}
+	}
+
 	snap, err := h.geoRepo.GetLatestByOrderID(c.Request.Context(), orderID)
 	if err != nil {
-		// Координат ещё нет — возвращаем 200 с null (не 404)
+		// Координат ещё нет — отдаём 200 с null (клиент показывает «ожидаем»).
 		c.JSON(http.StatusOK, gin.H{"data": nil})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{
 		"lat": snap.Lat, "lng": snap.Lng,
-		"accuracy": snap.Accuracy,
+		"accuracy":   snap.Accuracy,
 		"updated_at": snap.CreatedAt.Format(time.RFC3339),
 	}})
 }

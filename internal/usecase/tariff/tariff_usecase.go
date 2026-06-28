@@ -41,7 +41,7 @@ type CalcInput struct {
 }
 
 type CalcResult struct {
-	BasePriceUZS  float64 `json:"base_price_uzs"`
+	BasePriceUZS     float64 `json:"base_price_uzs"`
 	DistancePriceUZS float64 `json:"distance_price_uzs"`
 	WeightSurcharge  float64 `json:"weight_surcharge_uzs"`
 	TotalUZS         float64 `json:"total_uzs"`
@@ -79,27 +79,27 @@ func (uc *tariffUseCase) Update(ctx context.Context, id uuid.UUID, in UpdateInpu
 	if err != nil {
 		return nil, err
 	}
-	t.BasePriceUZS  = in.BasePriceUZS
+	t.BasePriceUZS = in.BasePriceUZS
 	t.PricePerKmUZS = in.PricePerKmUZS
-	t.IsActive      = in.IsActive
+	t.IsActive = in.IsActive
 	return t, uc.tariffRepo.Update(ctx, t)
 }
 
 func (uc *tariffUseCase) Calculate(ctx context.Context, in CalcInput) (*CalcResult, error) {
 	// Ищем тариф по маршруту и типу ТС
 	tariff, err := uc.tariffRepo.GetByRoute(ctx, in.FromRegion, in.ToRegion, in.VehicleType)
-	
+
 	var base, perKm float64
 	if err != nil || tariff == nil {
 		// Дефолтные тарифы если нет в БД
-		base  = 150_000
+		base = 150_000
 		perKm = 1_500
 	} else {
-		base  = tariff.BasePriceUZS
+		base = tariff.BasePriceUZS
 		perKm = tariff.PricePerKmUZS
 	}
 
-	distPrice  := perKm * in.DistanceKm
+	distPrice := perKm * in.DistanceKm
 	// Надбавка за вес: +5% за каждые 5 тонн
 	weightTons := in.WeightKg / 1000
 	weightSurcharge := base * 0.05 * math.Floor(weightTons/5)

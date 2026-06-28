@@ -16,6 +16,7 @@ type OrderRepository interface {
 	Update(ctx context.Context, order *entity.Order) error
 	List(ctx context.Context, filter OrderFilter) ([]*entity.Order, int64, error)
 	LogStatusChange(ctx context.Context, orderID uuid.UUID, from, to entity.OrderStatus) error
+	CountToday(ctx context.Context) (int64, error)
 }
 
 type OrderFilter struct {
@@ -58,6 +59,7 @@ type RatingRepository interface {
 	GetSummaryByDriverID(ctx context.Context, driverID uuid.UUID) (*entity.DriverRatingSummary, error)
 	ExistsByOrderID(ctx context.Context, orderID uuid.UUID) (bool, error)
 	GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error)
+	GetByDriver(ctx context.Context, driverID uuid.UUID) ([]*entity.Rating, error)
 }
 
 // ─── Tariff ───────────────────────────────────────────────────────────────────

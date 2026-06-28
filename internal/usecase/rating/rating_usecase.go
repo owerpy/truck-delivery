@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 )
 
@@ -13,11 +13,11 @@ type UseCase interface {
 	Rate(ctx context.Context, in RateInput) error
 	GetDriverSummary(ctx context.Context, driverID uuid.UUID) (*entity.DriverRatingSummary, error)
 	GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error)
+	GetByDriver(ctx context.Context, driverID uuid.UUID) ([]*entity.Rating, error)
 }
 
 type RateInput struct {
 	OrderID    uuid.UUID
-	DriverID   uuid.UUID
 	CustomerID uuid.UUID
 	Score      int
 	Comment    string
@@ -33,7 +33,6 @@ func New(ratingRepo repository.RatingRepository, orderRepo repository.OrderRepos
 }
 
 func (uc *ratingUseCase) Rate(ctx context.Context, in RateInput) error {
-	// Проверяем что заказ завершён
 	order, err := uc.orderRepo.GetByID(ctx, in.OrderID)
 	if err != nil {
 		return err
@@ -44,8 +43,11 @@ func (uc *ratingUseCase) Rate(ctx context.Context, in RateInput) error {
 	if order.CustomerID != in.CustomerID {
 		return domainerrors.ErrForbidden
 	}
+	// driver_id берётся из заказа, а не из запроса (защита от подмены).
+	if order.AssignedDriverID == nil {
+		return domainerrors.ErrInvalidInput
+	}
 
-	// Проверяем что ещё не оценили
 	exists, err := uc.ratingRepo.ExistsByOrderID(ctx, in.OrderID)
 	if err != nil {
 		return err
@@ -54,7 +56,7 @@ func (uc *ratingUseCase) Rate(ctx context.Context, in RateInput) error {
 		return domainerrors.ErrRatingExists
 	}
 
-	r, err := entity.NewRating(in.OrderID, in.DriverID, in.CustomerID, in.Score, in.Comment)
+	r, err := entity.NewRating(in.OrderID, *order.AssignedDriverID, in.CustomerID, in.Score, in.Comment)
 	if err != nil {
 		return err
 	}
@@ -68,4 +70,8 @@ func (uc *ratingUseCase) GetDriverSummary(ctx context.Context, driverID uuid.UUI
 
 func (uc *ratingUseCase) GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error) {
 	return uc.ratingRepo.GetByCustomer(ctx, customerID)
+}
+
+func (uc *ratingUseCase) GetByDriver(ctx context.Context, driverID uuid.UUID) ([]*entity.Rating, error) {
+	return uc.ratingRepo.GetByDriver(ctx, driverID)
 }

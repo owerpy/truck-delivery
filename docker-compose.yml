@@ -21,6 +21,22 @@ services:
       retries: 5
       start_period: 10s
 
+  # ─── Migrations (one-shot) ────────────────────────────────────────────────
+  migrate:
+    image: migrate/migrate:4
+    container_name: truck_migrate
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./migrations:/migrations:ro
+    command:
+      - -path=/migrations
+      - -database=postgres://${POSTGRES_USER:-truck}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-truck_delivery}?sslmode=disable
+      - up
+    restart: on-failure
+    networks: [truck_net]
+
   # ─── Backend ──────────────────────────────────────────────────────────────
   backend:
     image: ghcr.io/${GITHUB_OWNER:-your-github-username}/truck-delivery:latest
@@ -29,6 +45,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     environment:
       APP_ENV:            production
       APP_PORT:           8080
@@ -46,8 +64,9 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       FCM_SERVER_KEY:     ${FCM_SERVER_KEY:-}
     networks: [truck_net]
-    ports:
-      - "8080:8080"
+    # Порт наружу не публикуется — доступ только через nginx (80/443).
+    # Для локальной отладки без nginx можно временно добавить:
+    #   ports: ["8080:8080"]
     logging:
       driver: "json-file"
       options:

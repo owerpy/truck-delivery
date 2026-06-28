@@ -3,10 +3,11 @@ package order
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 )
 
@@ -18,6 +19,8 @@ type UseCase interface {
 	AcceptOrder(ctx context.Context, orderID, driverID uuid.UUID) error
 	StartDelivery(ctx context.Context, orderID, driverID uuid.UUID) error
 	CompleteDelivery(ctx context.Context, orderID, driverID uuid.UUID) error
+	StartWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) error
+	StopWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) (*WaitingResult, error)
 }
 
 type CreateInput struct {
@@ -29,7 +32,7 @@ type CreateInput struct {
 	VolumeM3       float64
 	VehicleTypeReq entity.VehicleType
 	DeliveryType   entity.DeliveryType
-	ScheduledAt    *interface{} // *time.Time через interface для nullable
+	ScheduledAt    *time.Time
 }
 
 type orderUseCase struct {
@@ -45,6 +48,19 @@ func NewWithDriver(orderRepo repository.OrderRepository, driverRepo repository.D
 	return &orderUseCase{orderRepo: orderRepo, driverRepo: driverRepo}
 }
 
+// driverProfile резолвит driver_profile по user_id. Если driverRepo не задан —
+// возвращает синтетический профиль с ID = userID (fallback для упрощённых сборок).
+func (uc *orderUseCase) driverProfile(ctx context.Context, userID uuid.UUID) (*entity.DriverProfile, error) {
+	if uc.driverRepo == nil {
+		return &entity.DriverProfile{ID: userID, UserID: userID}, nil
+	}
+	p, err := uc.driverRepo.GetByUserID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("driver profile not found: %w", err)
+	}
+	return p, nil
+}
+
 func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Order, error) {
 	order := entity.NewOrder(
 		in.CustomerID,
@@ -53,14 +69,25 @@ func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Ord
 		in.WeightKg, in.VolumeM3,
 		in.VehicleTypeReq,
 		in.DeliveryType,
-		nil, // scheduledAt пробрасывается отдельно
+		in.ScheduledAt,
 	)
 
 	if err := uc.orderRepo.Create(ctx, order); err != nil {
 		return nil, fmt.Errorf("order.Create: %w", err)
 	}
+	if err := uc.orderRepo.LogStatusChange(ctx, order.ID, "", entity.OrderStatusCreated); err != nil {
+		return nil, err
+	}
 
-	if err := uc.orderRepo.LogStatusChange(ctx, order.ID, "", entity.OrderStatusCreated); err != nil { // from is empty = NULL in DB
+	// Сразу переводим заявку в поиск водителя (синхронно, без отдельного воркера).
+	prev := order.Status
+	if err := order.Transition(entity.OrderStatusSearching); err != nil {
+		return nil, err
+	}
+	if err := uc.orderRepo.Update(ctx, order); err != nil {
+		return nil, err
+	}
+	if err := uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusSearching); err != nil {
 		return nil, err
 	}
 
@@ -73,8 +100,23 @@ func (uc *orderUseCase) GetByID(ctx context.Context, id, requesterID uuid.UUID, 
 		return nil, err
 	}
 
-	// Проверка доступа: заказчик видит только свои заказы
-	if role == entity.RoleCustomer && order.CustomerID != requesterID {
+	switch role {
+	case entity.RoleAdmin, entity.RoleDispatcher:
+		// доступ ко всем заявкам
+	case entity.RoleCustomer:
+		if order.CustomerID != requesterID {
+			return nil, domainerrors.ErrForbidden
+		}
+	case entity.RoleDriver:
+		profile, perr := uc.driverProfile(ctx, requesterID)
+		if perr != nil {
+			return nil, domainerrors.ErrForbidden
+		}
+		if order.AssignedDriverID == nil || *order.AssignedDriverID != profile.ID {
+			return nil, domainerrors.ErrForbidden
+		}
+	default:
+		// fleet_owner и прочие роли используют профильные эндпоинты, а не /orders/:id
 		return nil, domainerrors.ErrForbidden
 	}
 
@@ -96,14 +138,20 @@ func (uc *orderUseCase) Cancel(ctx context.Context, orderID, requesterID uuid.UU
 	}
 
 	prev := order.Status
+	assignedDriver := order.AssignedDriverID
 	if err := order.Transition(entity.OrderStatusCancelled); err != nil {
 		return err
 	}
-
 	if err := uc.orderRepo.Update(ctx, order); err != nil {
 		return err
 	}
-
+	// Освобождаем водителя, если он был назначен.
+	if assignedDriver != nil && uc.driverRepo != nil {
+		if p, gerr := uc.driverRepo.GetByID(ctx, *assignedDriver); gerr == nil {
+			p.GoOnline()
+			_ = uc.driverRepo.Update(ctx, p)
+		}
+	}
 	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusCancelled)
 }
 
@@ -116,34 +164,35 @@ func (uc *orderUseCase) AcceptOrder(ctx context.Context, orderID, userID uuid.UU
 		return domainerrors.ErrInvalidTransition
 	}
 
-	// Получаем driver_profile.id по user_id (FK в orders идёт на driver_profiles)
-	var driverProfileID uuid.UUID
-	if uc.driverRepo != nil {
-		profile, err := uc.driverRepo.GetByUserID(ctx, userID)
-		if err != nil {
-			return fmt.Errorf("driver profile not found: %w", err)
-		}
-		driverProfileID = profile.ID
-	} else {
-		driverProfileID = userID // fallback
-	}
-
-	prev := order.Status
-	order.AssignedDriverID = &driverProfileID
-	order.Status = entity.OrderStatusDriverPicked
-	if err := uc.orderRepo.Update(ctx, order); err != nil {
-		return err
-	}
-	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusDriverPicked)
-}
-
-func (uc *orderUseCase) StartDelivery(ctx context.Context, orderID, driverID uuid.UUID) error {
-	order, err := uc.orderRepo.GetByID(ctx, orderID)
+	profile, err := uc.driverProfile(ctx, userID)
 	if err != nil {
 		return err
 	}
 
-	if order.AssignedDriverID == nil || *order.AssignedDriverID != driverID {
+	prev := order.Status
+	order.AssignedDriverID = &profile.ID
+	order.Status = entity.OrderStatusDriverPicked
+	if err := uc.orderRepo.Update(ctx, order); err != nil {
+		return err
+	}
+	// Помечаем водителя занятым, чтобы он не появлялся в поиске.
+	if uc.driverRepo != nil {
+		profile.SetBusy()
+		_ = uc.driverRepo.Update(ctx, profile)
+	}
+	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusDriverPicked)
+}
+
+func (uc *orderUseCase) StartDelivery(ctx context.Context, orderID, userID uuid.UUID) error {
+	order, err := uc.orderRepo.GetByID(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	profile, err := uc.driverProfile(ctx, userID)
+	if err != nil {
+		return domainerrors.ErrForbidden
+	}
+	if order.AssignedDriverID == nil || *order.AssignedDriverID != profile.ID {
 		return domainerrors.ErrForbidden
 	}
 
@@ -151,21 +200,22 @@ func (uc *orderUseCase) StartDelivery(ctx context.Context, orderID, driverID uui
 	if err := order.Transition(entity.OrderStatusInProgress); err != nil {
 		return err
 	}
-
 	if err := uc.orderRepo.Update(ctx, order); err != nil {
 		return err
 	}
-
 	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusInProgress)
 }
 
-func (uc *orderUseCase) CompleteDelivery(ctx context.Context, orderID, driverID uuid.UUID) error {
+func (uc *orderUseCase) CompleteDelivery(ctx context.Context, orderID, userID uuid.UUID) error {
 	order, err := uc.orderRepo.GetByID(ctx, orderID)
 	if err != nil {
 		return err
 	}
-
-	if order.AssignedDriverID == nil || *order.AssignedDriverID != driverID {
+	profile, err := uc.driverProfile(ctx, userID)
+	if err != nil {
+		return domainerrors.ErrForbidden
+	}
+	if order.AssignedDriverID == nil || *order.AssignedDriverID != profile.ID {
 		return domainerrors.ErrForbidden
 	}
 
@@ -173,10 +223,13 @@ func (uc *orderUseCase) CompleteDelivery(ctx context.Context, orderID, driverID 
 	if err := order.Transition(entity.OrderStatusCompleted); err != nil {
 		return err
 	}
-
 	if err := uc.orderRepo.Update(ctx, order); err != nil {
 		return err
 	}
-
+	// Освобождаем водителя.
+	if uc.driverRepo != nil {
+		profile.GoOnline()
+		_ = uc.driverRepo.Update(ctx, profile)
+	}
 	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusCompleted)
 }

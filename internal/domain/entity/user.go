@@ -28,25 +28,25 @@ const (
 type UserStatus string
 
 const (
-	UserStatusPending  UserStatus = "pending"
-	UserStatusActive   UserStatus = "active"
-	UserStatusBlocked  UserStatus = "blocked"
+	UserStatusPending UserStatus = "pending"
+	UserStatusActive  UserStatus = "active"
+	UserStatusBlocked UserStatus = "blocked"
 )
 
 type User struct {
-	ID         uuid.UUID
-	Phone      string
-	FullName   string
+	ID          uuid.UUID
+	Phone       string
+	FullName    string
 	CompanyName *string
-	Role       Role
-	UserType   UserType
-	Region     string
-	Status     UserStatus
-	IsVerified bool
-	InviteCode string
-	FCMToken   string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	Role        Role
+	UserType    UserType
+	Region      string
+	Status      UserStatus
+	IsVerified  bool
+	InviteCode  string
+	FCMToken    string
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
 }
 
 func NewUser(phone, fullName string, role Role, userType UserType, region string) *User {
@@ -54,7 +54,7 @@ func NewUser(phone, fullName string, role Role, userType UserType, region string
 	return &User{
 		ID:         uuid.New(),
 		Phone:      phone,
-		InviteCode: generateInviteCode(),
+		InviteCode: GenerateInviteCode(),
 		FullName:   fullName,
 		Role:       role,
 		UserType:   userType,
@@ -81,7 +81,7 @@ func (u *User) Activate() {
 	u.UpdatedAt = time.Now()
 }
 
-func generateInviteCode() string {
+func GenerateInviteCode() string {
 	b := make([]byte, 3)
 	_, _ = rand.Read(b)
 	return fmt.Sprintf("%06X", b)

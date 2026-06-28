@@ -8,8 +8,8 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 )
 
 // ─── Assignment ───────────────────────────────────────────────────────────────
@@ -136,9 +136,17 @@ func (r *RatingRepo) GetSummaryByDriverID(ctx context.Context, driverID uuid.UUI
 }
 
 func (r *RatingRepo) GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error) {
+	return r.listBy(ctx, "customer_id", customerID)
+}
+
+func (r *RatingRepo) GetByDriver(ctx context.Context, driverID uuid.UUID) ([]*entity.Rating, error) {
+	return r.listBy(ctx, "driver_id", driverID)
+}
+
+func (r *RatingRepo) listBy(ctx context.Context, column string, id uuid.UUID) ([]*entity.Rating, error) {
 	q := `SELECT id, order_id, driver_id, customer_id, score, comment, created_at
-		FROM ratings WHERE customer_id = $1 ORDER BY created_at DESC LIMIT 50`
-	rows, err := r.db.Pool.Query(ctx, q, customerID)
+		FROM ratings WHERE ` + column + ` = $1 ORDER BY created_at DESC LIMIT 50`
+	rows, err := r.db.Pool.Query(ctx, q, id)
 	if err != nil {
 		return nil, err
 	}

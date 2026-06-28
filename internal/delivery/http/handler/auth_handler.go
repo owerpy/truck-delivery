@@ -5,8 +5,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
 )
 
@@ -77,6 +77,10 @@ func (h *AuthHandler) RegisterCustomer(c *gin.Context) {
 			c.JSON(http.StatusConflict, gin.H{"error": "phone already registered"})
 			return
 		}
+		if domainerrors.Is(err, domainerrors.ErrUnauthorized) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "otp verification required"})
+			return
+		}
 		dto.Internal(c, err)
 		return
 	}
@@ -117,6 +121,10 @@ func (h *AuthHandler) RegisterDriver(c *gin.Context) {
 			c.JSON(http.StatusConflict, gin.H{"error": "phone already registered"})
 			return
 		}
+		if domainerrors.Is(err, domainerrors.ErrUnauthorized) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "otp verification required"})
+			return
+		}
 		dto.Internal(c, err)
 		return
 	}
@@ -150,6 +158,10 @@ func (h *AuthHandler) RegisterFleetOwner(c *gin.Context) {
 	if err != nil {
 		if domainerrors.Is(err, domainerrors.ErrAlreadyExists) {
 			c.JSON(http.StatusConflict, gin.H{"error": "phone already registered"})
+			return
+		}
+		if domainerrors.Is(err, domainerrors.ErrUnauthorized) {
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "otp verification required"})
 			return
 		}
 		dto.Internal(c, err)

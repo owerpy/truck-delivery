@@ -4,8 +4,8 @@ import (
 	"context"
 
 	"github.com/google/uuid"
-	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 )
 
@@ -18,11 +18,11 @@ type UseCase interface {
 }
 
 type Stats struct {
-	TotalUsers        int64
-	ActiveDrivers     int64
-	OrdersToday       int64
-	OrdersCompleted   int64
-	OrdersCancelled   int64
+	TotalUsers      int64 `json:"total_users"`
+	ActiveDrivers   int64 `json:"active_drivers"`
+	OrdersToday     int64 `json:"orders_today"`
+	OrdersCompleted int64 `json:"orders_completed"`
+	OrdersCancelled int64 `json:"orders_cancelled"`
 }
 
 type adminUseCase struct {
@@ -102,9 +102,15 @@ func (uc *adminUseCase) GetStats(ctx context.Context) (*Stats, error) {
 		return nil, err
 	}
 
+	ordersToday, err := uc.orderRepo.CountToday(ctx)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Stats{
 		TotalUsers:      totalUsers,
 		ActiveDrivers:   activeDrivers,
+		OrdersToday:     ordersToday,
 		OrdersCompleted: completedOrders,
 		OrdersCancelled: cancelledOrders,
 	}, nil
