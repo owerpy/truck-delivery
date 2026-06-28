@@ -112,7 +112,8 @@ func (uc *orderUseCase) GetByID(ctx context.Context, id, requesterID uuid.UUID, 
 		if perr != nil {
 			return nil, domainerrors.ErrForbidden
 		}
-		if order.AssignedDriverID == nil || *order.AssignedDriverID != profile.ID {
+		assigned := order.AssignedDriverID != nil && *order.AssignedDriverID == profile.ID
+		if !assigned && order.Status != entity.OrderStatusSearching {
 			return nil, domainerrors.ErrForbidden
 		}
 	default:
