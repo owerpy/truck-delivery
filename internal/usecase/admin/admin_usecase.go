@@ -92,7 +92,7 @@ func (uc *adminUseCase) GetStats(ctx context.Context) (*Stats, error) {
 		return nil, err
 	}
 
-	// Отменённые заказы
+	// Отменённые заказы ..
 	cancelledStatus := entity.OrderStatusCancelled
 	_, cancelledOrders, err := uc.orderRepo.List(ctx, repository.OrderFilter{
 		Status: &cancelledStatus,
