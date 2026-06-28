@@ -1,5 +1,5 @@
 -- Документы водителя
-CREATE TABLE IF NOT EXISTS driver_documents (
+CREATE TABLE IF NOT EXISTS  driver_documents (
     id          UUID PRIMARY KEY,
     driver_id   UUID NOT NULL REFERENCES driver_profiles(id) ON DELETE CASCADE,
     doc_type    VARCHAR(32)  NOT NULL,           -- license | tech_passport | insurance | other
@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS driver_documents (
 CREATE INDEX IF NOT EXISTS idx_driver_documents_driver ON driver_documents(driver_id);
 
 -- Обращения в поддержку
-CREATE TABLE IF NOT EXISTS support_tickets (
+CREATE TABLE IF NOT EXISTS  support_tickets (
     id          UUID PRIMARY KEY,
     user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     subject     VARCHAR(160) NOT NULL,
