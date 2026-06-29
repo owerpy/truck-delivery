@@ -94,6 +94,7 @@ func (r *Router) Setup() *gin.Engine {
 	}
 
 	api.POST("/me/fcm-token", authMW, r.fcmHandler.SaveToken)
+	api.GET("/me", authMW, r.authHandler.Me)
 
 	orders := api.Group("/orders")
 	orders.Use(authMW)

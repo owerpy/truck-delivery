@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
+	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
@@ -197,5 +198,28 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	dto.OK(c, dto.TokenResponse{
 		AccessToken:  tokens.AccessToken,
 		RefreshToken: tokens.RefreshToken,
+	})
+}
+
+// GET /api/v1/me — текущий пользователь (ФИО, телефон, роль и т.д.).
+func (h *AuthHandler) Me(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	u, err := h.uc.GetUserByID(c.Request.Context(), userID)
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
+	company := ""
+	if u.CompanyName != nil {
+		company = *u.CompanyName
+	}
+	dto.OK(c, gin.H{
+		"id":           u.ID.String(),
+		"full_name":    u.FullName,
+		"phone":        u.Phone,
+		"role":         string(u.Role),
+		"company_name": company,
+		"region":       u.Region,
+		"invite_code":  u.InviteCode,
 	})
 }
