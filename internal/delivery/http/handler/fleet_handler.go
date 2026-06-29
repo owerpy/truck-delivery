@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"context"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -247,6 +246,20 @@ func (h *FleetHandler) GetMap(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+
+	// Батч-загрузка пользователей и машин одним запросом вместо запроса на точку.
+	driverIDs := make([]uuid.UUID, 0, len(locations))
+	userIDs := make([]uuid.UUID, 0, len(locations))
+	for _, loc := range locations {
+		if loc.Driver == nil {
+			continue
+		}
+		driverIDs = append(driverIDs, loc.Driver.ID)
+		userIDs = append(userIDs, loc.Driver.UserID)
+	}
+	users, _ := h.userRepo.GetByIDs(ctx, userIDs)
+	vehicles, _ := h.vehicleRepo.GetByDriverIDs(ctx, driverIDs)
+
 	out := make([]fleetMapPointDTO, 0, len(locations))
 	for _, loc := range locations {
 		if loc.Driver == nil || loc.Location == nil {
@@ -258,11 +271,11 @@ func (h *FleetHandler) GetMap(c *gin.Context) {
 			Lng:      loc.Location.Lng,
 			HasOrder: loc.Location.OrderID != nil,
 		}
-		if u, uerr := h.userRepo.GetByID(ctx, loc.Driver.UserID); uerr == nil && u != nil {
+		if u := users[loc.Driver.UserID]; u != nil {
 			point.FullName = u.FullName
 			point.Phone = u.Phone
 		}
-		if vs, verr := h.vehicleRepo.GetByDriverID(ctx, loc.Driver.ID); verr == nil && len(vs) > 0 {
+		if vs := vehicles[loc.Driver.ID]; len(vs) > 0 {
 			point.PlateNumber = vs[0].PlateNumber
 			point.VehicleModel = vs[0].Model
 			point.VehicleType = string(vs[0].Type)
@@ -522,24 +535,6 @@ func (h *FleetHandler) LeaveFleet(c *gin.Context) {
 
 // activeOrderForDriver — текущая заявка водителя (в работе или назначенная),
 // nil если водитель свободен. Сначала ищем «в пути», затем «назначена».
-func (h *FleetHandler) activeOrderForDriver(ctx context.Context, driverID uuid.UUID) *entity.Order {
-	for _, st := range []entity.OrderStatus{
-		entity.OrderStatusInProgress,
-		entity.OrderStatusDriverPicked,
-	} {
-		s := st
-		orders, _, err := h.orderRepo.List(ctx, repository.OrderFilter{
-			DriverID: &driverID,
-			Status:   &s,
-			Limit:    1,
-		})
-		if err == nil && len(orders) > 0 {
-			return orders[0]
-		}
-	}
-	return nil
-}
-
 // orderTo — пункт назначения заявки для краткого показа.
 func orderTo(o *entity.Order) string {
 	if o.ToRegion != "" {
@@ -581,29 +576,4 @@ func orderRoute(o *entity.Order) []string {
 		out = append(out, t)
 	}
 	return out
-}
-
-// driverName — имя водителя по driverID (profile -> user.FullName). "" если не найдено.
-func (h *FleetHandler) driverName(ctx context.Context, driverID uuid.UUID) string {
-	d, err := h.driverRepo.GetByID(ctx, driverID)
-	if err != nil || d == nil {
-		return ""
-	}
-	u, uerr := h.userRepo.GetByID(ctx, d.UserID)
-	if uerr != nil || u == nil {
-		return ""
-	}
-	return u.FullName
-}
-
-func (h *FleetHandler) driverPhone(ctx context.Context, driverID uuid.UUID) string {
-	d, err := h.driverRepo.GetByID(ctx, driverID)
-	if err != nil || d == nil {
-		return ""
-	}
-	u, uerr := h.userRepo.GetByID(ctx, d.UserID)
-	if uerr != nil || u == nil {
-		return ""
-	}
-	return u.Phone
 }
