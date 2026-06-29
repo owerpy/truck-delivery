@@ -19,6 +19,7 @@ type DriverStatsHandler struct {
 	driverRepo repository.DriverRepository
 	ratingRepo repository.RatingRepository
 	userRepo   repository.UserRepository
+	fleetRepo  repository.FleetRepository
 }
 
 func NewDriverStatsHandler(
@@ -26,12 +27,14 @@ func NewDriverStatsHandler(
 	driverRepo repository.DriverRepository,
 	ratingRepo repository.RatingRepository,
 	userRepo repository.UserRepository,
+	fleetRepo repository.FleetRepository,
 ) *DriverStatsHandler {
 	return &DriverStatsHandler{
 		orderRepo:  orderRepo,
 		driverRepo: driverRepo,
 		ratingRepo: ratingRepo,
 		userRepo:   userRepo,
+		fleetRepo:  fleetRepo,
 	}
 }
 
@@ -88,12 +91,32 @@ func (h *DriverStatsHandler) GetMyStats(c *gin.Context) {
 		inviteCode = u.InviteCode
 	}
 
+	// Инфо об автопарке, если водитель в нём состоит.
+	fleetName := ""
+	fleetOwnerName := ""
+	fleetOwnerPhone := ""
+	if profile.FleetID != nil {
+		if fl, ferr := h.fleetRepo.GetByID(c.Request.Context(), *profile.FleetID); ferr == nil && fl != nil {
+			fleetName = fl.Name
+			if owner, oerr := h.userRepo.GetByID(c.Request.Context(), fl.OwnerID); oerr == nil && owner != nil {
+				fleetOwnerName = owner.FullName
+				fleetOwnerPhone = owner.Phone
+				if fleetName == "" && owner.CompanyName != nil {
+					fleetName = *owner.CompanyName
+				}
+			}
+		}
+	}
+
 	dto.OK(c, gin.H{
-		"total_trips":      total,
-		"trips_this_month": tripsThisMonth,
-		"avg_rating":       avgRating,
-		"total_ratings":    totalRatings,
-		"invite_code":      inviteCode,
-		"in_fleet":         profile.FleetID != nil,
+		"total_trips":       total,
+		"trips_this_month":  tripsThisMonth,
+		"avg_rating":        avgRating,
+		"total_ratings":     totalRatings,
+		"invite_code":       inviteCode,
+		"in_fleet":          profile.FleetID != nil,
+		"fleet_name":        fleetName,
+		"fleet_owner_name":  fleetOwnerName,
+		"fleet_owner_phone": fleetOwnerPhone,
 	})
 }
