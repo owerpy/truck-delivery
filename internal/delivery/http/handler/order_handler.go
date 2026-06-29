@@ -98,6 +98,11 @@ func (h *OrderHandler) Create(c *gin.Context) {
 		DeliveryType:   entity.DeliveryType(req.DeliveryType),
 		ScheduledAt:    scheduledAt,
 	}
+	for i, w := range req.Waypoints {
+		in.Waypoints = append(in.Waypoints, entity.OrderWaypoint{
+			Seq: i, Country: w.Country, Region: w.Region, Comment: w.Comment,
+		})
+	}
 	order, err := h.uc.Create(c.Request.Context(), in)
 	if err != nil {
 		dto.Internal(c, err)
@@ -322,9 +327,21 @@ func mapOrder(o *entity.Order) dto.OrderResponse {
 		s := o.AssignedDriverID.String()
 		assignedDriver = &s
 	}
+	wps := make([]dto.WaypointDTO, 0, len(o.Waypoints))
+	for _, w := range o.Waypoints {
+		wps = append(wps, dto.WaypointDTO{Country: w.Country, Region: w.Region, Comment: w.Comment})
+	}
+	if len(wps) == 0 {
+		// старые заявки без точек — показываем как 2 точки (откуда/куда)
+		wps = append(wps,
+			dto.WaypointDTO{Country: o.FromCountry, Region: o.FromRegion},
+			dto.WaypointDTO{Country: o.ToCountry, Region: o.ToRegion},
+		)
+	}
 	return dto.OrderResponse{
 		ID: o.ID.String(), OrderNumber: o.OrderNumber, CustomerID: o.CustomerID.String(),
 		AssignedDriverID: assignedDriver,
+		Waypoints:        wps,
 		FromCountry:      o.FromCountry, FromRegion: o.FromRegion,
 		ToCountry: o.ToCountry, ToRegion: o.ToRegion,
 		LoadAddress: o.LoadAddress, UnloadAddress: o.UnloadAddress,

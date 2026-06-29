@@ -58,8 +58,19 @@ type Order struct {
 	WaitingStartedAt    *time.Time
 	WaitingMinutes      int
 	WaitingSurchargeUzs float64
+	Waypoints           []OrderWaypoint
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
+}
+
+// OrderWaypoint — одна остановка маршрута заявки (по порядку seq).
+type OrderWaypoint struct {
+	ID      uuid.UUID
+	OrderID uuid.UUID
+	Seq     int
+	Country string
+	Region  string
+	Comment string
 }
 
 func NewOrder(

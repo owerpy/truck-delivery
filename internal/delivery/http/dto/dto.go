@@ -91,19 +91,27 @@ type RefreshRequest struct {
 
 // ─── Order DTOs ───────────────────────────────────────────────────────────────
 
+// WaypointDTO — одна остановка маршрута (страна + область + комментарий).
+type WaypointDTO struct {
+	Country string `json:"country"`
+	Region  string `json:"region"`
+	Comment string `json:"comment"`
+}
+
 type CreateOrderRequest struct {
-	LoadAddress    string  `json:"load_address"    binding:"required"`
-	UnloadAddress  string  `json:"unload_address"  binding:"required"`
-	FromCountry    string  `json:"from_country"`
-	FromRegion     string  `json:"from_region"`
-	ToCountry      string  `json:"to_country"`
-	ToRegion       string  `json:"to_region"`
-	CargoDesc      string  `json:"cargo_desc"`
-	WeightKg       float64 `json:"weight_kg"       binding:"required,gt=0"`
-	VolumeM3       float64 `json:"volume_m3"       binding:"required,gt=0"`
-	VehicleTypeReq string  `json:"vehicle_type"    binding:"required"`
-	DeliveryType   string  `json:"delivery_type"   binding:"required,oneof=local international"`
-	ScheduledAt    *string `json:"scheduled_at"`
+	LoadAddress    string        `json:"load_address"    binding:"required"`
+	UnloadAddress  string        `json:"unload_address"  binding:"required"`
+	FromCountry    string        `json:"from_country"`
+	FromRegion     string        `json:"from_region"`
+	ToCountry      string        `json:"to_country"`
+	ToRegion       string        `json:"to_region"`
+	Waypoints      []WaypointDTO `json:"waypoints"`
+	CargoDesc      string        `json:"cargo_desc"`
+	WeightKg       float64       `json:"weight_kg"       binding:"required,gt=0"`
+	VolumeM3       float64       `json:"volume_m3"       binding:"required,gt=0"`
+	VehicleTypeReq string        `json:"vehicle_type"    binding:"required"`
+	DeliveryType   string        `json:"delivery_type"   binding:"required,oneof=local international"`
+	ScheduledAt    *string       `json:"scheduled_at"`
 }
 
 type OrderResponse struct {
@@ -128,6 +136,7 @@ type OrderResponse struct {
 	WaitingMinutes      int                `json:"waiting_minutes"`
 	WaitingSurchargeUzs float64            `json:"waiting_surcharge_uzs"`
 	CreatedAt           string             `json:"created_at"`
+	Waypoints           []WaypointDTO      `json:"waypoints"`
 	Driver              *OrderDriverInfo   `json:"driver"`
 	Customer            *OrderCustomerInfo `json:"customer"`
 }

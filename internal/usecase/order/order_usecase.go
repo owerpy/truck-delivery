@@ -37,6 +37,7 @@ type CreateInput struct {
 	VehicleTypeReq entity.VehicleType
 	DeliveryType   entity.DeliveryType
 	ScheduledAt    *time.Time
+	Waypoints      []entity.OrderWaypoint
 }
 
 type orderUseCase struct {
@@ -76,6 +77,15 @@ func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Ord
 		in.ScheduledAt,
 		in.FromCountry, in.FromRegion, in.ToCountry, in.ToRegion,
 	)
+
+	// Мультиточечный маршрут: from/to = первая/последняя точка (совместимость).
+	if len(in.Waypoints) >= 2 {
+		order.Waypoints = in.Waypoints
+		first := in.Waypoints[0]
+		last := in.Waypoints[len(in.Waypoints)-1]
+		order.FromCountry, order.FromRegion = first.Country, first.Region
+		order.ToCountry, order.ToRegion = last.Country, last.Region
+	}
 
 	if err := uc.orderRepo.Create(ctx, order); err != nil {
 		return nil, fmt.Errorf("order.Create: %w", err)

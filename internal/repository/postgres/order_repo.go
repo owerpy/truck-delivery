@@ -50,13 +50,56 @@ func (r *OrderRepo) Create(ctx context.Context, o *entity.Order) error {
 	if err != nil {
 		return fmt.Errorf("OrderRepo.Create: %w", err)
 	}
+	for _, w := range o.Waypoints {
+		wid := w.ID
+		if wid == uuid.Nil {
+			wid = uuid.New()
+		}
+		if _, werr := r.db.Pool.Exec(ctx,
+			`INSERT INTO order_waypoints (id, order_id, seq, country, region, comment)
+			 VALUES ($1,$2,$3,$4,$5,$6)`,
+			wid, o.ID, w.Seq, w.Country, w.Region, w.Comment); werr != nil {
+			return fmt.Errorf("OrderRepo.Create waypoint: %w", werr)
+		}
+	}
 	return nil
+}
+
+// loadWaypoints батчем загружает точки маршрута для набора заявок.
+func (r *OrderRepo) loadWaypoints(ctx context.Context, orderIDs []uuid.UUID) (map[uuid.UUID][]entity.OrderWaypoint, error) {
+	out := make(map[uuid.UUID][]entity.OrderWaypoint)
+	if len(orderIDs) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.Pool.Query(ctx,
+		`SELECT id, order_id, seq, country, region, comment
+		 FROM order_waypoints WHERE order_id = ANY($1) ORDER BY order_id, seq`,
+		orderIDs)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var w entity.OrderWaypoint
+		if err := rows.Scan(&w.ID, &w.OrderID, &w.Seq, &w.Country, &w.Region, &w.Comment); err != nil {
+			return out, err
+		}
+		out[w.OrderID] = append(out[w.OrderID], w)
+	}
+	return out, nil
 }
 
 func (r *OrderRepo) GetByID(ctx context.Context, id uuid.UUID) (*entity.Order, error) {
 	q := `SELECT ` + orderColumns + ` FROM orders WHERE id = $1`
 	row := r.db.Pool.QueryRow(ctx, q, id)
-	return scanOrder(row)
+	o, err := scanOrder(row)
+	if err != nil {
+		return nil, err
+	}
+	if wps, werr := r.loadWaypoints(ctx, []uuid.UUID{o.ID}); werr == nil {
+		o.Waypoints = wps[o.ID]
+	}
+	return o, nil
 }
 
 func (r *OrderRepo) Update(ctx context.Context, o *entity.Order) error {
@@ -178,6 +221,15 @@ func (r *OrderRepo) List(ctx context.Context, f repository.OrderFilter) ([]*enti
 			return nil, 0, err
 		}
 		orders = append(orders, o)
+	}
+	ids := make([]uuid.UUID, 0, len(orders))
+	for _, o := range orders {
+		ids = append(ids, o.ID)
+	}
+	if wps, werr := r.loadWaypoints(ctx, ids); werr == nil {
+		for _, o := range orders {
+			o.Waypoints = wps[o.ID]
+		}
 	}
 	return orders, total, nil
 }
