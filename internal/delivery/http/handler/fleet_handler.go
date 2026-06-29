@@ -64,6 +64,7 @@ type fleetVehicleDTO struct {
 	VolumeM3    float64 `json:"volume_m3"`
 	IsAvailable bool    `json:"is_available"`
 	DriverName  string  `json:"driver_name"`
+	DriverPhone string  `json:"driver_phone"`
 }
 
 type fleetDriverDTO struct {
@@ -78,11 +79,16 @@ type fleetDriverDTO struct {
 }
 
 type fleetMapPointDTO struct {
-	DriverID string  `json:"driver_id"`
-	FullName string  `json:"full_name"`
-	Lat      float64 `json:"lat"`
-	Lng      float64 `json:"lng"`
-	HasOrder bool    `json:"has_order"`
+	DriverID     string  `json:"driver_id"`
+	FullName     string  `json:"full_name"`
+	Phone        string  `json:"phone"`
+	Lat          float64 `json:"lat"`
+	Lng          float64 `json:"lng"`
+	HasOrder     bool    `json:"has_order"`
+	PlateNumber  string  `json:"plate_number"`
+	VehicleModel string  `json:"vehicle_model"`
+	VehicleType  string  `json:"vehicle_type"`
+	IsAvailable  bool    `json:"is_available"`
 }
 
 // ---------- Handlers ----------
@@ -170,6 +176,7 @@ func (h *FleetHandler) GetVehicles(c *gin.Context) {
 			IsAvailable: v.IsAvailable,
 		}
 		item.DriverName = h.driverName(ctx, v.DriverID)
+		item.DriverPhone = h.driverPhone(ctx, v.DriverID)
 		out = append(out, item)
 	}
 	dto.OK(c, out)
@@ -197,6 +204,13 @@ func (h *FleetHandler) GetMap(c *gin.Context) {
 		}
 		if u, uerr := h.userRepo.GetByID(ctx, loc.Driver.UserID); uerr == nil && u != nil {
 			point.FullName = u.FullName
+			point.Phone = u.Phone
+		}
+		if vs, verr := h.vehicleRepo.GetByDriverID(ctx, loc.Driver.ID); verr == nil && len(vs) > 0 {
+			point.PlateNumber = vs[0].PlateNumber
+			point.VehicleModel = vs[0].Model
+			point.VehicleType = string(vs[0].Type)
+			point.IsAvailable = vs[0].IsAvailable
 		}
 		out = append(out, point)
 	}
@@ -307,4 +321,16 @@ func (h *FleetHandler) driverName(ctx context.Context, driverID uuid.UUID) strin
 		return ""
 	}
 	return u.FullName
+}
+
+func (h *FleetHandler) driverPhone(ctx context.Context, driverID uuid.UUID) string {
+	d, err := h.driverRepo.GetByID(ctx, driverID)
+	if err != nil || d == nil {
+		return ""
+	}
+	u, uerr := h.userRepo.GetByID(ctx, d.UserID)
+	if uerr != nil || u == nil {
+		return ""
+	}
+	return u.Phone
 }
