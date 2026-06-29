@@ -137,6 +137,7 @@ func (r *Router) Setup() *gin.Engine {
 
 	api.POST("/vehicles", authMW, middleware.RequireRole(entity.RoleFleetOwner, entity.RoleDriver), r.fleetHandler.AddVehicle)
 	api.GET("/vehicles/my", authMW, middleware.RequireRole(entity.RoleDriver), r.fleetHandler.GetMyVehicles)
+	api.PATCH("/vehicles/:id", authMW, middleware.RequireRole(entity.RoleDriver), r.fleetHandler.UpdateVehicle)
 	api.GET("/drivers/by-code/:code", authMW, r.fleetHandler.FindDriverByCode)
 
 	support := api.Group("/support")

@@ -300,6 +300,65 @@ func (h *FleetHandler) AddVehicle(c *gin.Context) {
 	}})
 }
 
+// UpdateVehicle — водитель редактирует данные своего трака (например, сменил машину).
+// PATCH /vehicles/:id  body: { plate_number, model, type, capacity_kg, volume_m3 }
+func (h *FleetHandler) UpdateVehicle(c *gin.Context) {
+	role := middleware.MustRole(c)
+	if role != entity.RoleDriver {
+		dto.Fail(c, http.StatusBadRequest, "vehicle can be edited only by its driver")
+		return
+	}
+	vehicleID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid vehicle id")
+		return
+	}
+	var req struct {
+		PlateNumber string  `json:"plate_number" binding:"required"`
+		Model       string  `json:"model"`
+		Type        string  `json:"type"        binding:"required"`
+		CapacityKg  float64 `json:"capacity_kg" binding:"required,gt=0"`
+		VolumeM3    float64 `json:"volume_m3"   binding:"required,gt=0"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	userID := middleware.MustUserID(c)
+	profile, err := h.driverRepo.GetByUserID(c.Request.Context(), userID)
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
+	v, err := h.vehicleRepo.GetByID(c.Request.Context(), vehicleID)
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
+	if v.DriverID != profile.ID {
+		dto.Fail(c, http.StatusForbidden, "vehicle does not belong to you")
+		return
+	}
+	v.PlateNumber = req.PlateNumber
+	v.Model = req.Model
+	v.Type = entity.VehicleType(req.Type)
+	v.CapacityKg = req.CapacityKg
+	v.VolumeM3 = req.VolumeM3
+	if err := h.vehicleRepo.Update(c.Request.Context(), v); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{
+		"id":           v.ID.String(),
+		"plate_number": v.PlateNumber,
+		"model":        v.Model,
+		"type":         string(v.Type),
+		"capacity_kg":  v.CapacityKg,
+		"volume_m3":    v.VolumeM3,
+		"is_available": v.IsAvailable,
+	})
+}
+
 func (h *FleetHandler) FindDriverByCode(c *gin.Context) {
 	code := c.Param("code")
 	driver, err := h.uc.FindDriverByCode(c.Request.Context(), code)
