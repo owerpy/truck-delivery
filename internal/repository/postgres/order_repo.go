@@ -21,7 +21,8 @@ func NewOrderRepo(db *DB) *OrderRepo {
 }
 
 const orderColumns = `
-	id, customer_id, assigned_driver_id,
+	id, COALESCE(order_number,'') AS order_number, customer_id, assigned_driver_id,
+	from_country, from_region, to_country, to_region,
 	load_address, unload_address, cargo_description,
 	weight_kg, volume_m3, vehicle_type_req,
 	delivery_type, scheduled_at, status, total_cost,
@@ -32,14 +33,16 @@ const orderColumns = `
 func (r *OrderRepo) Create(ctx context.Context, o *entity.Order) error {
 	q := `
 		INSERT INTO orders (
-			id, customer_id, load_address, unload_address,
+			id, order_number, customer_id, load_address, unload_address,
+			from_country, from_region, to_country, to_region,
 			cargo_description, weight_kg, volume_m3,
 			vehicle_type_req, delivery_type, scheduled_at,
 			status, created_at, updated_at
-		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+		) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
 	`
 	_, err := r.db.Pool.Exec(ctx, q,
-		o.ID, o.CustomerID, o.LoadAddress, o.UnloadAddress,
+		o.ID, o.OrderNumber, o.CustomerID, o.LoadAddress, o.UnloadAddress,
+		o.FromCountry, o.FromRegion, o.ToCountry, o.ToRegion,
 		o.CargoDescription, o.WeightKg, o.VolumeM3,
 		o.VehicleTypeReq, o.DeliveryType, o.ScheduledAt,
 		o.Status, o.CreatedAt, o.UpdatedAt,
@@ -119,6 +122,21 @@ func (r *OrderRepo) List(ctx context.Context, f repository.OrderFilter) ([]*enti
 		args = append(args, *f.Type)
 		i++
 	}
+	if f.FromRegion != nil && *f.FromRegion != "" {
+		where += fmt.Sprintf(" AND from_region=$%d", i)
+		args = append(args, *f.FromRegion)
+		i++
+	}
+	if f.VehicleType != nil {
+		where += fmt.Sprintf(" AND vehicle_type_req=$%d", i)
+		args = append(args, *f.VehicleType)
+		i++
+	}
+	if f.ScheduledDate != nil {
+		where += fmt.Sprintf(" AND scheduled_at::date = $%d::date", i)
+		args = append(args, *f.ScheduledDate)
+		i++
+	}
 
 	var total int64
 	if err := r.db.Pool.QueryRow(ctx, "SELECT COUNT(*) FROM orders "+where, args...).Scan(&total); err != nil {
@@ -152,7 +170,8 @@ func (r *OrderRepo) List(ctx context.Context, f repository.OrderFilter) ([]*enti
 func scanOrder(row pgx.Row) (*entity.Order, error) {
 	var o entity.Order
 	err := row.Scan(
-		&o.ID, &o.CustomerID, &o.AssignedDriverID,
+		&o.ID, &o.OrderNumber, &o.CustomerID, &o.AssignedDriverID,
+		&o.FromCountry, &o.FromRegion, &o.ToCountry, &o.ToRegion,
 		&o.LoadAddress, &o.UnloadAddress, &o.CargoDescription,
 		&o.WeightKg, &o.VolumeM3, &o.VehicleTypeReq,
 		&o.DeliveryType, &o.ScheduledAt, &o.Status, &o.TotalCost,

@@ -27,6 +27,10 @@ type CreateInput struct {
 	CustomerID     uuid.UUID
 	LoadAddress    string
 	UnloadAddress  string
+	FromCountry    string
+	FromRegion     string
+	ToCountry      string
+	ToRegion       string
 	CargoDesc      string
 	WeightKg       float64
 	VolumeM3       float64
@@ -70,6 +74,7 @@ func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Ord
 		in.VehicleTypeReq,
 		in.DeliveryType,
 		in.ScheduledAt,
+		in.FromCountry, in.FromRegion, in.ToCountry, in.ToRegion,
 	)
 
 	if err := uc.orderRepo.Create(ctx, order); err != nil {

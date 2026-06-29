@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"crypto/rand"
 	"errors"
 	"time"
 
@@ -37,8 +38,13 @@ var validTransitions = map[OrderStatus][]OrderStatus{
 
 type Order struct {
 	ID                  uuid.UUID
+	OrderNumber         string
 	CustomerID          uuid.UUID
 	AssignedDriverID    *uuid.UUID
+	FromCountry         string
+	FromRegion          string
+	ToCountry           string
+	ToRegion            string
 	LoadAddress         string
 	UnloadAddress       string
 	CargoDescription    string
@@ -64,10 +70,12 @@ func NewOrder(
 	vehicleTypeReq VehicleType,
 	deliveryType DeliveryType,
 	scheduledAt *time.Time,
+	fromCountry, fromRegion, toCountry, toRegion string,
 ) *Order {
 	now := time.Now()
 	return &Order{
 		ID:               uuid.New(),
+		OrderNumber:      GenerateOrderNumber(),
 		CustomerID:       customerID,
 		LoadAddress:      loadAddr,
 		UnloadAddress:    unloadAddr,
@@ -77,10 +85,27 @@ func NewOrder(
 		VehicleTypeReq:   vehicleTypeReq,
 		DeliveryType:     deliveryType,
 		ScheduledAt:      scheduledAt,
+		FromCountry:      fromCountry,
+		FromRegion:       fromRegion,
+		ToCountry:        toCountry,
+		ToRegion:         toRegion,
 		Status:           OrderStatusCreated,
 		CreatedAt:        now,
 		UpdatedAt:        now,
 	}
+}
+
+// GenerateOrderNumber — короткий читаемый номер заявки (для звонков),
+// 6 символов из алфавита без неоднозначных 0/O/1/I.
+func GenerateOrderNumber() string {
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	out := make([]byte, 6)
+	for i := range b {
+		out[i] = alphabet[int(b[i])%len(alphabet)]
+	}
+	return string(out)
 }
 
 // Transition выполняет переход статуса с проверкой допустимости

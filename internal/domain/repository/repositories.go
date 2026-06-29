@@ -20,12 +20,15 @@ type OrderRepository interface {
 }
 
 type OrderFilter struct {
-	CustomerID *uuid.UUID
-	DriverID   *uuid.UUID
-	Status     *entity.OrderStatus
-	Type       *entity.DeliveryType
-	Limit      int
-	Offset     int
+	CustomerID    *uuid.UUID
+	DriverID      *uuid.UUID
+	Status        *entity.OrderStatus
+	Type          *entity.DeliveryType
+	FromRegion    *string
+	VehicleType   *entity.VehicleType
+	ScheduledDate *time.Time
+	Limit         int
+	Offset        int
 }
 
 // ─── Assignment ───────────────────────────────────────────────────────────────

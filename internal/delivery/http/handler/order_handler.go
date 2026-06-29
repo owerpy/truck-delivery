@@ -87,6 +87,10 @@ func (h *OrderHandler) Create(c *gin.Context) {
 		CustomerID:     customerID,
 		LoadAddress:    req.LoadAddress,
 		UnloadAddress:  req.UnloadAddress,
+		FromCountry:    req.FromCountry,
+		FromRegion:     req.FromRegion,
+		ToCountry:      req.ToCountry,
+		ToRegion:       req.ToRegion,
 		CargoDesc:      req.CargoDesc,
 		WeightKg:       req.WeightKg,
 		VolumeM3:       req.VolumeM3,
@@ -130,6 +134,20 @@ func (h *OrderHandler) List(c *gin.Context) {
 			filter.Status = &searching
 		}
 	}
+	// Доп. фильтры (используются водителем в списке доступных заявок)
+	if region := c.Query("region"); region != "" {
+		filter.FromRegion = &region
+	}
+	if vt := c.Query("vehicle_type"); vt != "" {
+		v := entity.VehicleType(vt)
+		filter.VehicleType = &v
+	}
+	if d := c.Query("scheduled_date"); d != "" {
+		if t, perr := time.Parse("2006-01-02", d); perr == nil {
+			filter.ScheduledDate = &t
+		}
+	}
+
 	orders, total, err := h.uc.List(c.Request.Context(), filter)
 	if err != nil {
 		dto.Internal(c, err)
@@ -296,9 +314,11 @@ func mapOrder(o *entity.Order) dto.OrderResponse {
 		assignedDriver = &s
 	}
 	return dto.OrderResponse{
-		ID: o.ID.String(), CustomerID: o.CustomerID.String(),
+		ID: o.ID.String(), OrderNumber: o.OrderNumber, CustomerID: o.CustomerID.String(),
 		AssignedDriverID: assignedDriver,
-		LoadAddress:      o.LoadAddress, UnloadAddress: o.UnloadAddress,
+		FromCountry:      o.FromCountry, FromRegion: o.FromRegion,
+		ToCountry: o.ToCountry, ToRegion: o.ToRegion,
+		LoadAddress: o.LoadAddress, UnloadAddress: o.UnloadAddress,
 		CargoDesc: o.CargoDescription, WeightKg: o.WeightKg, VolumeM3: o.VolumeM3,
 		VehicleType: string(o.VehicleTypeReq), DeliveryType: string(o.DeliveryType),
 		ScheduledAt: scheduledAt, Status: string(o.Status),

@@ -94,6 +94,10 @@ type RefreshRequest struct {
 type CreateOrderRequest struct {
 	LoadAddress    string  `json:"load_address"    binding:"required"`
 	UnloadAddress  string  `json:"unload_address"  binding:"required"`
+	FromCountry    string  `json:"from_country"`
+	FromRegion     string  `json:"from_region"`
+	ToCountry      string  `json:"to_country"`
+	ToRegion       string  `json:"to_region"`
 	CargoDesc      string  `json:"cargo_desc"`
 	WeightKg       float64 `json:"weight_kg"       binding:"required,gt=0"`
 	VolumeM3       float64 `json:"volume_m3"       binding:"required,gt=0"`
@@ -104,8 +108,13 @@ type CreateOrderRequest struct {
 
 type OrderResponse struct {
 	ID                  string             `json:"id"`
+	OrderNumber         string             `json:"order_number"`
 	CustomerID          string             `json:"customer_id"`
 	AssignedDriverID    *string            `json:"assigned_driver_id"`
+	FromCountry         string             `json:"from_country"`
+	FromRegion          string             `json:"from_region"`
+	ToCountry           string             `json:"to_country"`
+	ToRegion            string             `json:"to_region"`
 	LoadAddress         string             `json:"load_address"`
 	UnloadAddress       string             `json:"unload_address"`
 	CargoDesc           string             `json:"cargo_desc"`
