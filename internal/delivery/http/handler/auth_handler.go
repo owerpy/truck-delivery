@@ -223,3 +223,40 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		"invite_code":  u.InviteCode,
 	})
 }
+
+// PATCH /api/v1/me — обновить свои данные (ФИО, компания, регион).
+func (h *AuthHandler) UpdateMe(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	var req struct {
+		FullName    string `json:"full_name"`
+		CompanyName string `json:"company_name"`
+		Region      string `json:"region"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	var company *string
+	if req.CompanyName != "" {
+		cn := req.CompanyName
+		company = &cn
+	}
+	u, err := h.uc.UpdateProfile(c.Request.Context(), userID, req.FullName, company, req.Region)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	companyOut := ""
+	if u.CompanyName != nil {
+		companyOut = *u.CompanyName
+	}
+	dto.OK(c, gin.H{
+		"id":           u.ID.String(),
+		"full_name":    u.FullName,
+		"phone":        u.Phone,
+		"role":         string(u.Role),
+		"company_name": companyOut,
+		"region":       u.Region,
+		"invite_code":  u.InviteCode,
+	})
+}

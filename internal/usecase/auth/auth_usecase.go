@@ -23,6 +23,7 @@ type UseCase interface {
 	RegisterFleetOwner(ctx context.Context, in RegisterFleetOwnerInput) (*entity.User, error)
 	RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
+	UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region string) (*entity.User, error)
 }
 
 type TokenPair struct {
@@ -301,6 +302,24 @@ func (uc *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*
 
 func (uc *authUseCase) GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
 	return uc.userRepo.GetByID(ctx, id)
+}
+
+func (uc *authUseCase) UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region string) (*entity.User, error) {
+	u, err := uc.userRepo.GetByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if fullName != "" {
+		u.FullName = fullName
+	}
+	u.CompanyName = companyName
+	if region != "" {
+		u.Region = region
+	}
+	if err := uc.userRepo.Update(ctx, u); err != nil {
+		return nil, err
+	}
+	return u, nil
 }
 
 func (uc *authUseCase) IssueTokens(ctx context.Context, user *entity.User) (*TokenPair, error) {
