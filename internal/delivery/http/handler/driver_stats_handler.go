@@ -18,17 +18,20 @@ type DriverStatsHandler struct {
 	orderRepo  repository.OrderRepository
 	driverRepo repository.DriverRepository
 	ratingRepo repository.RatingRepository
+	userRepo   repository.UserRepository
 }
 
 func NewDriverStatsHandler(
 	orderRepo repository.OrderRepository,
 	driverRepo repository.DriverRepository,
 	ratingRepo repository.RatingRepository,
+	userRepo repository.UserRepository,
 ) *DriverStatsHandler {
 	return &DriverStatsHandler{
 		orderRepo:  orderRepo,
 		driverRepo: driverRepo,
 		ratingRepo: ratingRepo,
+		userRepo:   userRepo,
 	}
 }
 
@@ -80,10 +83,16 @@ func (h *DriverStatsHandler) GetMyStats(c *gin.Context) {
 		totalRatings = summary.TotalRatings
 	}
 
+	inviteCode := ""
+	if u, uerr := h.userRepo.GetByID(c.Request.Context(), userID); uerr == nil && u != nil {
+		inviteCode = u.InviteCode
+	}
+
 	dto.OK(c, gin.H{
 		"total_trips":      total,
 		"trips_this_month": tripsThisMonth,
 		"avg_rating":       avgRating,
 		"total_ratings":    totalRatings,
+		"invite_code":      inviteCode,
 	})
 }
