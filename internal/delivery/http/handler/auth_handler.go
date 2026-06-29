@@ -260,3 +260,15 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 		"invite_code":  u.InviteCode,
 	})
 }
+
+// POST /api/v1/me/invite-code — сгенерировать новый код приглашения.
+// Членство в автопарке при этом НЕ меняется.
+func (h *AuthHandler) RefreshInviteCode(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	code, err := h.uc.RefreshInviteCode(c.Request.Context(), userID)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"invite_code": code})
+}

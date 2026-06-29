@@ -94,5 +94,6 @@ func (h *DriverStatsHandler) GetMyStats(c *gin.Context) {
 		"avg_rating":       avgRating,
 		"total_ratings":    totalRatings,
 		"invite_code":      inviteCode,
+		"in_fleet":         profile.FleetID != nil,
 	})
 }

@@ -24,6 +24,7 @@ type UseCase interface {
 	RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
 	UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region string) (*entity.User, error)
+	RefreshInviteCode(ctx context.Context, id uuid.UUID) (string, error)
 }
 
 type TokenPair struct {
@@ -302,6 +303,18 @@ func (uc *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*
 
 func (uc *authUseCase) GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
 	return uc.userRepo.GetByID(ctx, id)
+}
+
+func (uc *authUseCase) RefreshInviteCode(ctx context.Context, id uuid.UUID) (string, error) {
+	u, err := uc.userRepo.GetByID(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	u.InviteCode = entity.GenerateInviteCode()
+	if err := uc.userRepo.Update(ctx, u); err != nil {
+		return "", err
+	}
+	return u.InviteCode, nil
 }
 
 func (uc *authUseCase) UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region string) (*entity.User, error) {

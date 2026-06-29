@@ -56,32 +56,36 @@ type fleetDTO struct {
 }
 
 type fleetVehicleDTO struct {
-	ID                string  `json:"id"`
-	PlateNumber       string  `json:"plate_number"`
-	Model             string  `json:"model"`
-	Type              string  `json:"type"`
-	CapacityKg        float64 `json:"capacity_kg"`
-	VolumeM3          float64 `json:"volume_m3"`
-	IsAvailable       bool    `json:"is_available"`
-	DriverName        string  `json:"driver_name"`
-	DriverPhone       string  `json:"driver_phone"`
-	ActiveOrderNumber string  `json:"active_order_number"`
-	ActiveOrderTo     string  `json:"active_order_to"`
-	ActiveOrderStatus string  `json:"active_order_status"`
+	ID                string   `json:"id"`
+	PlateNumber       string   `json:"plate_number"`
+	Model             string   `json:"model"`
+	Type              string   `json:"type"`
+	CapacityKg        float64  `json:"capacity_kg"`
+	VolumeM3          float64  `json:"volume_m3"`
+	IsAvailable       bool     `json:"is_available"`
+	DriverName        string   `json:"driver_name"`
+	DriverPhone       string   `json:"driver_phone"`
+	ActiveOrderNumber string   `json:"active_order_number"`
+	ActiveOrderTo     string   `json:"active_order_to"`
+	ActiveOrderStatus string   `json:"active_order_status"`
+	ActiveOrderFrom   string   `json:"active_order_from"`
+	ActiveOrderRoute  []string `json:"active_order_route"`
 }
 
 type fleetDriverDTO struct {
-	ID                string  `json:"id"`
-	FullName          string  `json:"full_name"`
-	Phone             string  `json:"phone"`
-	Status            string  `json:"status"`
-	AvgRating         float64 `json:"avg_rating"`
-	TotalRatings      int     `json:"total_ratings"`
-	VehicleModel      string  `json:"vehicle_model"`
-	PlateNumber       string  `json:"plate_number"`
-	ActiveOrderNumber string  `json:"active_order_number"`
-	ActiveOrderTo     string  `json:"active_order_to"`
-	ActiveOrderStatus string  `json:"active_order_status"`
+	ID                string   `json:"id"`
+	FullName          string   `json:"full_name"`
+	Phone             string   `json:"phone"`
+	Status            string   `json:"status"`
+	AvgRating         float64  `json:"avg_rating"`
+	TotalRatings      int      `json:"total_ratings"`
+	VehicleModel      string   `json:"vehicle_model"`
+	PlateNumber       string   `json:"plate_number"`
+	ActiveOrderNumber string   `json:"active_order_number"`
+	ActiveOrderTo     string   `json:"active_order_to"`
+	ActiveOrderStatus string   `json:"active_order_status"`
+	ActiveOrderFrom   string   `json:"active_order_from"`
+	ActiveOrderRoute  []string `json:"active_order_route"`
 }
 
 type fleetMapPointDTO struct {
@@ -160,6 +164,8 @@ func (h *FleetHandler) GetDrivers(c *gin.Context) {
 			item.ActiveOrderNumber = o.OrderNumber
 			item.ActiveOrderTo = orderTo(o)
 			item.ActiveOrderStatus = string(o.Status)
+			item.ActiveOrderFrom = orderFrom(o)
+			item.ActiveOrderRoute = orderRoute(o)
 		}
 		out = append(out, item)
 	}
@@ -192,6 +198,8 @@ func (h *FleetHandler) GetVehicles(c *gin.Context) {
 			item.ActiveOrderNumber = o.OrderNumber
 			item.ActiveOrderTo = orderTo(o)
 			item.ActiveOrderStatus = string(o.Status)
+			item.ActiveOrderFrom = orderFrom(o)
+			item.ActiveOrderRoute = orderRoute(o)
 		}
 		out = append(out, item)
 	}
@@ -453,6 +461,33 @@ func (h *FleetHandler) AssignOrder(c *gin.Context) {
 	dto.OK(c, gin.H{"message": "order assigned"})
 }
 
+// RemoveDriver — владелец убирает водителя из автопарка.
+// DELETE /fleet/drivers/:id
+func (h *FleetHandler) RemoveDriver(c *gin.Context) {
+	ownerID := middleware.MustUserID(c)
+	driverID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid driver id")
+		return
+	}
+	if err := h.uc.RemoveDriver(c.Request.Context(), ownerID, driverID); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"message": "driver removed"})
+}
+
+// LeaveFleet — водитель сам выходит из автопарка.
+// DELETE /drivers/me/fleet
+func (h *FleetHandler) LeaveFleet(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	if err := h.uc.LeaveFleet(c.Request.Context(), userID); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"message": "left fleet"})
+}
+
 // activeOrderForDriver — текущая заявка водителя (в работе или назначенная),
 // nil если водитель свободен. Сначала ищем «в пути», затем «назначена».
 func (h *FleetHandler) activeOrderForDriver(ctx context.Context, driverID uuid.UUID) *entity.Order {
@@ -479,6 +514,41 @@ func orderTo(o *entity.Order) string {
 		return o.ToRegion
 	}
 	return o.ToCountry
+}
+
+// orderFrom — пункт отправления заявки.
+func orderFrom(o *entity.Order) string {
+	if o.FromRegion != "" {
+		return o.FromRegion
+	}
+	return o.FromCountry
+}
+
+// orderRoute — полный маршрут заявки по точкам (область, иначе страна), по порядку.
+func orderRoute(o *entity.Order) []string {
+	if len(o.Waypoints) > 0 {
+		pts := make([]string, 0, len(o.Waypoints))
+		for _, w := range o.Waypoints {
+			label := w.Region
+			if label == "" {
+				label = w.Country
+			}
+			if label != "" {
+				pts = append(pts, label)
+			}
+		}
+		if len(pts) > 0 {
+			return pts
+		}
+	}
+	out := make([]string, 0, 2)
+	if f := orderFrom(o); f != "" {
+		out = append(out, f)
+	}
+	if t := orderTo(o); t != "" {
+		out = append(out, t)
+	}
+	return out
 }
 
 // driverName — имя водителя по driverID (profile -> user.FullName). "" если не найдено.

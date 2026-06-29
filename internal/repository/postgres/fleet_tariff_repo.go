@@ -63,6 +63,25 @@ func (r *FleetRepo) AddVehicle(ctx context.Context, m *entity.FleetMember) error
 	return err
 }
 
+// RemoveDriver — убирает водителя из состава автопарка и снимает привязки
+// (его профиль и его машины становятся независимыми).
+func (r *FleetRepo) RemoveDriver(ctx context.Context, fleetID, driverID uuid.UUID) error {
+	if _, err := r.db.Pool.Exec(ctx,
+		`DELETE FROM fleet_members WHERE fleet_id=$1 AND driver_id=$2`,
+		fleetID, driverID); err != nil {
+		return err
+	}
+	if _, err := r.db.Pool.Exec(ctx,
+		`UPDATE driver_profiles SET fleet_id=NULL WHERE id=$1 AND fleet_id=$2`,
+		driverID, fleetID); err != nil {
+		return err
+	}
+	_, err := r.db.Pool.Exec(ctx,
+		`UPDATE vehicles SET fleet_id=NULL WHERE driver_id=$1 AND fleet_id=$2`,
+		driverID, fleetID)
+	return err
+}
+
 func (r *FleetRepo) GetDrivers(ctx context.Context, fleetID uuid.UUID) ([]*entity.DriverProfile, error) {
 	q := `SELECT dp.id, dp.user_id, dp.license_no, dp.status, dp.fleet_id, dp.created_at, dp.updated_at
 	      FROM driver_profiles dp

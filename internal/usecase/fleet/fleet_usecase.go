@@ -12,6 +12,8 @@ import (
 type UseCase interface {
 	GetMyFleet(ctx context.Context, ownerID uuid.UUID) (*entity.Fleet, error)
 	AddDriver(ctx context.Context, ownerID, driverID uuid.UUID) error
+	RemoveDriver(ctx context.Context, ownerID, driverID uuid.UUID) error
+	LeaveFleet(ctx context.Context, driverUserID uuid.UUID) error
 	AddVehicle(ctx context.Context, ownerID, vehicleID uuid.UUID) error
 	GetDrivers(ctx context.Context, ownerID uuid.UUID) ([]*entity.DriverProfile, error)
 	GetVehicles(ctx context.Context, ownerID uuid.UUID) ([]*entity.Vehicle, error)
@@ -62,6 +64,27 @@ func (uc *fleetUseCase) AddDriver(ctx context.Context, ownerID, driverID uuid.UU
 		DriverID: &driverID,
 	}
 	return uc.fleetRepo.AddDriver(ctx, member)
+}
+
+// RemoveDriver — владелец убирает водителя из своего автопарка.
+func (uc *fleetUseCase) RemoveDriver(ctx context.Context, ownerID, driverID uuid.UUID) error {
+	fleet, err := uc.fleetRepo.GetByOwnerID(ctx, ownerID)
+	if err != nil {
+		return domainerrors.ErrNotFound
+	}
+	return uc.fleetRepo.RemoveDriver(ctx, fleet.ID, driverID)
+}
+
+// LeaveFleet — водитель сам выходит из автопарка, в котором состоит.
+func (uc *fleetUseCase) LeaveFleet(ctx context.Context, driverUserID uuid.UUID) error {
+	profile, err := uc.driverRepo.GetByUserID(ctx, driverUserID)
+	if err != nil {
+		return domainerrors.ErrNotFound
+	}
+	if profile.FleetID == nil {
+		return nil // не состоит в автопарке — ничего не делаем
+	}
+	return uc.fleetRepo.RemoveDriver(ctx, *profile.FleetID, profile.ID)
 }
 
 func (uc *fleetUseCase) AddVehicle(ctx context.Context, ownerID, vehicleID uuid.UUID) error {

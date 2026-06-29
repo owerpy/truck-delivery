@@ -96,6 +96,7 @@ func (r *Router) Setup() *gin.Engine {
 	api.POST("/me/fcm-token", authMW, r.fcmHandler.SaveToken)
 	api.GET("/me", authMW, r.authHandler.Me)
 	api.PATCH("/me", authMW, r.authHandler.UpdateMe)
+	api.POST("/me/invite-code", authMW, r.authHandler.RefreshInviteCode)
 
 	orders := api.Group("/orders")
 	orders.Use(authMW)
@@ -119,6 +120,7 @@ func (r *Router) Setup() *gin.Engine {
 	api.GET("/drivers/me/stats", authMW, middleware.RequireRole(entity.RoleDriver), r.driverStatsHandler.GetMyStats)
 	api.GET("/drivers/me/documents", authMW, middleware.RequireRole(entity.RoleDriver), r.documentHandler.ListMy)
 	api.POST("/drivers/me/documents", authMW, middleware.RequireRole(entity.RoleDriver), r.documentHandler.AddMy)
+	api.DELETE("/drivers/me/fleet", authMW, middleware.RequireRole(entity.RoleDriver), r.fleetHandler.LeaveFleet)
 
 	api.GET("/tariffs", authMW, r.tariffHandler.List)
 	api.POST("/tariffs/calculate", authMW, r.tariffHandler.Calculate)
@@ -135,6 +137,7 @@ func (r *Router) Setup() *gin.Engine {
 		fleet.POST("/drivers", r.fleetHandler.AddDriver)
 		fleet.GET("/vehicles", r.fleetHandler.GetVehicles)
 		fleet.POST("/orders/:id/assign", r.fleetHandler.AssignOrder)
+		fleet.DELETE("/drivers/:id", r.fleetHandler.RemoveDriver)
 	}
 
 	api.POST("/vehicles", authMW, middleware.RequireRole(entity.RoleFleetOwner, entity.RoleDriver), r.fleetHandler.AddVehicle)

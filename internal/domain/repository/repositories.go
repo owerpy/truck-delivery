@@ -94,6 +94,7 @@ type FleetRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*entity.Fleet, error)
 	GetByOwnerID(ctx context.Context, ownerID uuid.UUID) (*entity.Fleet, error)
 	AddDriver(ctx context.Context, member *entity.FleetMember) error
+	RemoveDriver(ctx context.Context, fleetID, driverID uuid.UUID) error
 	AddVehicle(ctx context.Context, member *entity.FleetMember) error
 	GetDrivers(ctx context.Context, fleetID uuid.UUID) ([]*entity.DriverProfile, error)
 	GetVehicles(ctx context.Context, fleetID uuid.UUID) ([]*entity.Vehicle, error)
