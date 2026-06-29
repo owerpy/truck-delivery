@@ -55,6 +55,28 @@ func (r *UserRepo) GetByPhone(ctx context.Context, phone string) (*entity.User, 
 	return scanUser(r.db.Pool.QueryRow(ctx, q, phone))
 }
 
+// GetByIDs — пользователи по списку id ОДНИМ запросом (карта id→User).
+func (r *UserRepo) GetByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*entity.User, error) {
+	out := make(map[uuid.UUID]*entity.User)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	q := `SELECT ` + userColumns + ` FROM users WHERE id = ANY($1)`
+	rows, err := r.db.Pool.Query(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[u.ID] = u
+	}
+	return out, rows.Err()
+}
+
 func (r *UserRepo) Update(ctx context.Context, u *entity.User) error {
 	q := `
 		UPDATE users

@@ -15,6 +15,8 @@ type OrderRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*entity.Order, error)
 	Update(ctx context.Context, order *entity.Order) error
 	List(ctx context.Context, filter OrderFilter) ([]*entity.Order, int64, error)
+	ActiveByDriverIDs(ctx context.Context, driverIDs []uuid.UUID) (map[uuid.UUID]*entity.Order, error)
+	CompletedCountByDriverIDsInMonth(ctx context.Context, driverIDs []uuid.UUID, ref time.Time) (int, error)
 	LogStatusChange(ctx context.Context, orderID uuid.UUID, from, to entity.OrderStatus) error
 	CountToday(ctx context.Context) (int64, error)
 }
@@ -63,6 +65,7 @@ type RatingRepository interface {
 	Create(ctx context.Context, r *entity.Rating) error
 	GetByOrderID(ctx context.Context, orderID uuid.UUID) (*entity.Rating, error)
 	GetSummaryByDriverID(ctx context.Context, driverID uuid.UUID) (*entity.DriverRatingSummary, error)
+	GetSummariesByDriverIDs(ctx context.Context, driverIDs []uuid.UUID) (map[uuid.UUID]*entity.DriverRatingSummary, error)
 	ExistsByOrderID(ctx context.Context, orderID uuid.UUID) (bool, error)
 	GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error)
 	GetByDriver(ctx context.Context, driverID uuid.UUID) ([]*entity.Rating, error)
@@ -106,6 +109,7 @@ type VehicleRepository interface {
 	Create(ctx context.Context, v *entity.Vehicle) error
 	GetByID(ctx context.Context, id uuid.UUID) (*entity.Vehicle, error)
 	GetByDriverID(ctx context.Context, driverID uuid.UUID) ([]*entity.Vehicle, error)
+	GetByDriverIDs(ctx context.Context, driverIDs []uuid.UUID) (map[uuid.UUID][]*entity.Vehicle, error)
 	Update(ctx context.Context, v *entity.Vehicle) error
 }
 

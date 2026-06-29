@@ -135,6 +135,30 @@ func (r *RatingRepo) GetSummaryByDriverID(ctx context.Context, driverID uuid.UUI
 	return &s, nil
 }
 
+// GetSummariesByDriverIDs — сводки рейтинга для списка водителей ОДНИМ запросом.
+func (r *RatingRepo) GetSummariesByDriverIDs(ctx context.Context, driverIDs []uuid.UUID) (map[uuid.UUID]*entity.DriverRatingSummary, error) {
+	out := make(map[uuid.UUID]*entity.DriverRatingSummary)
+	if len(driverIDs) == 0 {
+		return out, nil
+	}
+	q := `SELECT driver_id, COUNT(*), COALESCE(AVG(score),0)
+	      FROM ratings WHERE driver_id = ANY($1) GROUP BY driver_id`
+	rows, err := r.db.Pool.Query(ctx, q, driverIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var s entity.DriverRatingSummary
+		if err := rows.Scan(&s.DriverID, &s.TotalRatings, &s.Average); err != nil {
+			return nil, err
+		}
+		sc := s
+		out[s.DriverID] = &sc
+	}
+	return out, rows.Err()
+}
+
 func (r *RatingRepo) GetByCustomer(ctx context.Context, customerID uuid.UUID) ([]*entity.Rating, error) {
 	return r.listBy(ctx, "customer_id", customerID)
 }

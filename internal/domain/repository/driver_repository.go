@@ -11,6 +11,7 @@ type DriverRepository interface {
 	Create(ctx context.Context, profile *entity.DriverProfile) error
 	GetByID(ctx context.Context, id uuid.UUID) (*entity.DriverProfile, error)
 	GetByUserID(ctx context.Context, userID uuid.UUID) (*entity.DriverProfile, error)
+	GetByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*entity.DriverProfile, error)
 	Update(ctx context.Context, profile *entity.DriverProfile) error
 
 	// FindAvailable возвращает доступных водителей отсортированных по расстоянию

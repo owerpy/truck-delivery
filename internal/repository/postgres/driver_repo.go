@@ -37,6 +37,29 @@ func (r *DriverRepo) GetByUserID(ctx context.Context, userID uuid.UUID) (*entity
 	return r.scan(r.db.Pool.QueryRow(ctx, q, userID))
 }
 
+// GetByIDs — профили водителей по списку id ОДНИМ запросом (карта id→Profile).
+func (r *DriverRepo) GetByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*entity.DriverProfile, error) {
+	out := make(map[uuid.UUID]*entity.DriverProfile)
+	if len(ids) == 0 {
+		return out, nil
+	}
+	q := `SELECT id, user_id, license_no, status, fleet_id, created_at, updated_at
+	      FROM driver_profiles WHERE id = ANY($1)`
+	rows, err := r.db.Pool.Query(ctx, q, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		d, err := r.scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[d.ID] = d
+	}
+	return out, rows.Err()
+}
+
 func (r *DriverRepo) Update(ctx context.Context, p *entity.DriverProfile) error {
 	q := `UPDATE driver_profiles SET status=$2, fleet_id=$3, updated_at=NOW() WHERE id=$1`
 	_, err := r.db.Pool.Exec(ctx, q, p.ID, p.Status, p.FleetID)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -232,6 +233,78 @@ func (r *OrderRepo) List(ctx context.Context, f repository.OrderFilter) ([]*enti
 		}
 	}
 	return orders, total, nil
+}
+
+// ActiveByDriverIDs — активные заявки (in_progress / driver_picked) для списка
+// водителей ОДНИМ запросом. Возвращает map[driverID]*Order, где для каждого
+// водителя берётся приоритетная заявка (in_progress важнее driver_picked).
+// Это убирает N+1: вместо запроса на каждого водителя — один на весь автопарк.
+func (r *OrderRepo) ActiveByDriverIDs(ctx context.Context, driverIDs []uuid.UUID) (map[uuid.UUID]*entity.Order, error) {
+	result := make(map[uuid.UUID]*entity.Order)
+	if len(driverIDs) == 0 {
+		return result, nil
+	}
+	q := `SELECT ` + orderColumns + `
+		FROM orders
+		WHERE assigned_driver_id = ANY($1)
+		  AND status IN ('in_progress','driver_picked')
+		ORDER BY (status='in_progress') DESC, created_at DESC`
+	rows, err := r.db.Pool.Query(ctx, q, driverIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orders []*entity.Order
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, err
+		}
+		orders = append(orders, o)
+	}
+	if rerr := rows.Err(); rerr != nil {
+		return nil, rerr
+	}
+
+	ids := make([]uuid.UUID, 0, len(orders))
+	for _, o := range orders {
+		ids = append(ids, o.ID)
+	}
+	if wps, werr := r.loadWaypoints(ctx, ids); werr == nil {
+		for _, o := range orders {
+			o.Waypoints = wps[o.ID]
+		}
+	}
+
+	// ORDER BY уже отсортировал приоритетные первыми — берём первую на водителя.
+	for _, o := range orders {
+		if o.AssignedDriverID == nil {
+			continue
+		}
+		did := *o.AssignedDriverID
+		if _, exists := result[did]; !exists {
+			result[did] = o
+		}
+	}
+	return result, nil
+}
+
+// CompletedCountByDriverIDsInMonth — кол-во завершённых заявок за месяц ref
+// для списка водителей ОДНИМ запросом (для дашборда автопарка).
+func (r *OrderRepo) CompletedCountByDriverIDsInMonth(ctx context.Context, driverIDs []uuid.UUID, ref time.Time) (int, error) {
+	if len(driverIDs) == 0 {
+		return 0, nil
+	}
+	q := `SELECT COUNT(*) FROM orders
+		WHERE assigned_driver_id = ANY($1)
+		  AND status='completed'
+		  AND date_trunc('month', created_at) = date_trunc('month', $2::timestamptz)`
+	var n int
+	if err := r.db.Pool.QueryRow(ctx, q, driverIDs, ref).Scan(&n); err != nil {
+		return 0, err
+	}
+	return n, nil
 }
 
 func scanOrder(row pgx.Row) (*entity.Order, error) {

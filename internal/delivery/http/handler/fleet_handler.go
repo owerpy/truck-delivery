@@ -142,25 +142,38 @@ func (h *FleetHandler) GetDrivers(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+
+	// Батч-загрузка связанных данных: по одному запросу на сущность вместо N.
+	driverIDs := make([]uuid.UUID, 0, len(drivers))
+	userIDs := make([]uuid.UUID, 0, len(drivers))
+	for _, d := range drivers {
+		driverIDs = append(driverIDs, d.ID)
+		userIDs = append(userIDs, d.UserID)
+	}
+	users, _ := h.userRepo.GetByIDs(ctx, userIDs)
+	ratings, _ := h.ratingRepo.GetSummariesByDriverIDs(ctx, driverIDs)
+	vehicles, _ := h.vehicleRepo.GetByDriverIDs(ctx, driverIDs)
+	active, _ := h.orderRepo.ActiveByDriverIDs(ctx, driverIDs)
+
 	out := make([]fleetDriverDTO, 0, len(drivers))
 	for _, d := range drivers {
 		item := fleetDriverDTO{
 			ID:     d.ID.String(),
 			Status: string(d.Status),
 		}
-		if u, uerr := h.userRepo.GetByID(ctx, d.UserID); uerr == nil && u != nil {
+		if u := users[d.UserID]; u != nil {
 			item.FullName = u.FullName
 			item.Phone = u.Phone
 		}
-		if sum, serr := h.ratingRepo.GetSummaryByDriverID(ctx, d.ID); serr == nil && sum != nil {
+		if sum := ratings[d.ID]; sum != nil {
 			item.AvgRating = sum.Average
 			item.TotalRatings = sum.TotalRatings
 		}
-		if vs, verr := h.vehicleRepo.GetByDriverID(ctx, d.ID); verr == nil && len(vs) > 0 {
+		if vs := vehicles[d.ID]; len(vs) > 0 {
 			item.VehicleModel = vs[0].Model
 			item.PlateNumber = vs[0].PlateNumber
 		}
-		if o := h.activeOrderForDriver(ctx, d.ID); o != nil {
+		if o := active[d.ID]; o != nil {
 			item.ActiveOrderNumber = o.OrderNumber
 			item.ActiveOrderTo = orderTo(o)
 			item.ActiveOrderStatus = string(o.Status)
@@ -181,6 +194,21 @@ func (h *FleetHandler) GetVehicles(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
+
+	// Батч-загрузка: профили водителей, их пользователи и активные заявки —
+	// по одному запросу на сущность вместо нескольких на каждую машину.
+	driverIDs := make([]uuid.UUID, 0, len(vehicles))
+	for _, v := range vehicles {
+		driverIDs = append(driverIDs, v.DriverID)
+	}
+	profiles, _ := h.driverRepo.GetByIDs(ctx, driverIDs)
+	userIDs := make([]uuid.UUID, 0, len(profiles))
+	for _, p := range profiles {
+		userIDs = append(userIDs, p.UserID)
+	}
+	users, _ := h.userRepo.GetByIDs(ctx, userIDs)
+	active, _ := h.orderRepo.ActiveByDriverIDs(ctx, driverIDs)
+
 	out := make([]fleetVehicleDTO, 0, len(vehicles))
 	for _, v := range vehicles {
 		item := fleetVehicleDTO{
@@ -192,9 +220,13 @@ func (h *FleetHandler) GetVehicles(c *gin.Context) {
 			VolumeM3:    v.VolumeM3,
 			IsAvailable: v.IsAvailable,
 		}
-		item.DriverName = h.driverName(ctx, v.DriverID)
-		item.DriverPhone = h.driverPhone(ctx, v.DriverID)
-		if o := h.activeOrderForDriver(ctx, v.DriverID); o != nil {
+		if p := profiles[v.DriverID]; p != nil {
+			if u := users[p.UserID]; u != nil {
+				item.DriverName = u.FullName
+				item.DriverPhone = u.Phone
+			}
+		}
+		if o := active[v.DriverID]; o != nil {
 			item.ActiveOrderNumber = o.OrderNumber
 			item.ActiveOrderTo = orderTo(o)
 			item.ActiveOrderStatus = string(o.Status)

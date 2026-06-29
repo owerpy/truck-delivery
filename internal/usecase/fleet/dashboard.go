@@ -42,36 +42,23 @@ func (uc *fleetUseCase) GetDashboard(ctx context.Context, ownerID uuid.UUID, ord
 		DriversTotal: len(drivers),
 	}
 
-	now := time.Now()
-	inProgress := entity.OrderStatusInProgress
-	completed := entity.OrderStatusCompleted
-
+	driverIDs := make([]uuid.UUID, 0, len(drivers))
 	for _, d := range drivers {
-		// В рейсе: есть активная заявка in_progress у водителя
-		activeFilter := repository.OrderFilter{
-			DriverID: &d.ID,
-			Status:   &inProgress,
-			Limit:    1,
-		}
-		_, activeCount, lerr := orderRepo.List(ctx, activeFilter)
-		if lerr == nil && activeCount > 0 {
-			stats.InTrip++
-		}
+		driverIDs = append(driverIDs, d.ID)
+	}
 
-		// Завершённые рейсы за месяц
-		doneFilter := repository.OrderFilter{
-			DriverID: &d.ID,
-			Status:   &completed,
-			Limit:    1000,
-		}
-		orders, _, derr := orderRepo.List(ctx, doneFilter)
-		if derr == nil {
-			for _, o := range orders {
-				if o.CreatedAt.Year() == now.Year() && o.CreatedAt.Month() == now.Month() {
-					stats.TripsThisMonth++
-				}
+	// В рейсе: активные заявки одним запросом вместо запроса на каждого водителя.
+	if active, aerr := orderRepo.ActiveByDriverIDs(ctx, driverIDs); aerr == nil {
+		for _, o := range active {
+			if o.Status == entity.OrderStatusInProgress {
+				stats.InTrip++
 			}
 		}
+	}
+
+	// Завершённые рейсы за текущий месяц — одним агрегатным запросом.
+	if n, cerr := orderRepo.CompletedCountByDriverIDsInMonth(ctx, driverIDs, time.Now()); cerr == nil {
+		stats.TripsThisMonth = n
 	}
 
 	stats.Free = stats.DriversTotal - stats.InTrip

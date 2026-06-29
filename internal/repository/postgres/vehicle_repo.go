@@ -52,6 +52,30 @@ func (r *VehicleRepo) GetByDriverID(ctx context.Context, driverID uuid.UUID) ([]
 	return list, nil
 }
 
+// GetByDriverIDs — машины по списку водителей ОДНИМ запросом
+// (карта driverID→[]Vehicle), чтобы не дёргать БД на каждого водителя.
+func (r *VehicleRepo) GetByDriverIDs(ctx context.Context, driverIDs []uuid.UUID) (map[uuid.UUID][]*entity.Vehicle, error) {
+	out := make(map[uuid.UUID][]*entity.Vehicle)
+	if len(driverIDs) == 0 {
+		return out, nil
+	}
+	q := `SELECT id, driver_id, fleet_id, plate_number, model, type, capacity_kg, volume_m3, is_available, created_at, updated_at
+	      FROM vehicles WHERE driver_id = ANY($1) ORDER BY created_at DESC`
+	rows, err := r.db.Pool.Query(ctx, q, driverIDs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		v, err := r.scan(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[v.DriverID] = append(out[v.DriverID], v)
+	}
+	return out, rows.Err()
+}
+
 func (r *VehicleRepo) Update(ctx context.Context, v *entity.Vehicle) error {
 	q := `UPDATE vehicles SET is_available=$2, fleet_id=$3, updated_at=NOW() WHERE id=$1`
 	_, err := r.db.Pool.Exec(ctx, q, v.ID, v.IsAvailable, v.FleetID)
