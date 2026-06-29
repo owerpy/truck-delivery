@@ -115,6 +115,8 @@ func (r *Router) Setup() *gin.Engine {
 	api.GET("/drivers/:id/rating", authMW, r.ratingHandler.GetDriverRating)
 
 	api.GET("/drivers/me/stats", authMW, middleware.RequireRole(entity.RoleDriver), r.driverStatsHandler.GetMyStats)
+	api.GET("/drivers/me/documents", authMW, middleware.RequireRole(entity.RoleDriver), r.documentHandler.ListMy)
+	api.POST("/drivers/me/documents", authMW, middleware.RequireRole(entity.RoleDriver), r.documentHandler.AddMy)
 
 	api.GET("/tariffs", authMW, r.tariffHandler.List)
 	api.POST("/tariffs/calculate", authMW, r.tariffHandler.Calculate)
@@ -133,6 +135,7 @@ func (r *Router) Setup() *gin.Engine {
 	}
 
 	api.POST("/vehicles", authMW, middleware.RequireRole(entity.RoleFleetOwner, entity.RoleDriver), r.fleetHandler.AddVehicle)
+	api.GET("/vehicles/my", authMW, middleware.RequireRole(entity.RoleDriver), r.fleetHandler.GetMyVehicles)
 	api.GET("/drivers/by-code/:code", authMW, r.fleetHandler.FindDriverByCode)
 
 	support := api.Group("/support")

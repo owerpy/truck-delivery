@@ -89,7 +89,7 @@ func (r *FleetRepo) GetVehicles(ctx context.Context, fleetID uuid.UUID) ([]*enti
 	q := `SELECT v.id, v.driver_id, v.fleet_id, v.plate_number, v.model,
 	             v.type, v.capacity_kg, v.volume_m3, v.is_available, v.created_at, v.updated_at
 	      FROM vehicles v
-	      JOIN fleet_members fm ON fm.vehicle_id = v.id
+	      JOIN fleet_members fm ON fm.driver_id = v.driver_id
 	      WHERE fm.fleet_id = $1`
 	rows, err := r.db.Pool.Query(ctx, q, fleetID)
 	if err != nil {
