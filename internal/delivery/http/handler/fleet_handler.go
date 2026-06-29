@@ -310,6 +310,74 @@ func (h *FleetHandler) FindDriverByCode(c *gin.Context) {
 	dto.OK(c, driver)
 }
 
+// AssignOrder — владелец парка назначает доступную заявку своему водителю.
+// POST /fleet/orders/:id/assign  body: { "driver_id": "<profile-uuid>" }
+func (h *FleetHandler) AssignOrder(c *gin.Context) {
+	ownerID := middleware.MustUserID(c)
+	orderID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	var req struct {
+		DriverID string `json:"driver_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	driverProfileID, err := uuid.Parse(req.DriverID)
+	if err != nil {
+		dto.BadRequest(c, "invalid driver id")
+		return
+	}
+
+	// Водитель должен принадлежать парку этого владельца.
+	drivers, err := h.uc.GetDrivers(c.Request.Context(), ownerID)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	inFleet := false
+	for _, d := range drivers {
+		if d.ID == driverProfileID {
+			inFleet = true
+			break
+		}
+	}
+	if !inFleet {
+		dto.Fail(c, http.StatusForbidden, "driver is not in your fleet")
+		return
+	}
+
+	order, err := h.orderRepo.GetByID(c.Request.Context(), orderID)
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
+	if order.Status != entity.OrderStatusSearching {
+		dto.Fail(c, http.StatusConflict, "order is no longer available")
+		return
+	}
+
+	prev := order.Status
+	order.AssignedDriverID = &driverProfileID
+	order.Status = entity.OrderStatusDriverPicked
+	if err := h.orderRepo.Update(c.Request.Context(), order); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+
+	// Помечаем водителя занятым, чтобы он не появлялся в поиске.
+	if profile, perr := h.driverRepo.GetByID(c.Request.Context(), driverProfileID); perr == nil && profile != nil {
+		profile.SetBusy()
+		_ = h.driverRepo.Update(c.Request.Context(), profile)
+	}
+
+	_ = h.orderRepo.LogStatusChange(c.Request.Context(), order.ID, prev, entity.OrderStatusDriverPicked)
+	dto.OK(c, gin.H{"message": "order assigned"})
+}
+
 // driverName — имя водителя по driverID (profile -> user.FullName). "" если не найдено.
 func (h *FleetHandler) driverName(ctx context.Context, driverID uuid.UUID) string {
 	d, err := h.driverRepo.GetByID(ctx, driverID)

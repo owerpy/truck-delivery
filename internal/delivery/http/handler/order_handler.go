@@ -138,6 +138,11 @@ func (h *OrderHandler) List(c *gin.Context) {
 			searching := entity.OrderStatusSearching
 			filter.Status = &searching
 		}
+	case entity.RoleFleetOwner:
+		// Владелец парка просматривает доступные заявки, чтобы назначить их
+		// своим водителям (фильтры — те же, что у водителя).
+		searching := entity.OrderStatusSearching
+		filter.Status = &searching
 	}
 	// Доп. фильтры (используются водителем в списке доступных заявок)
 	if fc := c.Query("from_country"); fc != "" {

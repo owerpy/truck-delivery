@@ -132,6 +132,7 @@ func (r *Router) Setup() *gin.Engine {
 		fleet.GET("/drivers", r.fleetHandler.GetDrivers)
 		fleet.POST("/drivers", r.fleetHandler.AddDriver)
 		fleet.GET("/vehicles", r.fleetHandler.GetVehicles)
+		fleet.POST("/orders/:id/assign", r.fleetHandler.AssignOrder)
 	}
 
 	api.POST("/vehicles", authMW, middleware.RequireRole(entity.RoleFleetOwner, entity.RoleDriver), r.fleetHandler.AddVehicle)
