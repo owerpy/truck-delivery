@@ -122,9 +122,24 @@ func (r *OrderRepo) List(ctx context.Context, f repository.OrderFilter) ([]*enti
 		args = append(args, *f.Type)
 		i++
 	}
+	if f.FromCountry != nil && *f.FromCountry != "" {
+		where += fmt.Sprintf(" AND from_country=$%d", i)
+		args = append(args, *f.FromCountry)
+		i++
+	}
 	if f.FromRegion != nil && *f.FromRegion != "" {
 		where += fmt.Sprintf(" AND from_region=$%d", i)
 		args = append(args, *f.FromRegion)
+		i++
+	}
+	if f.ToCountry != nil && *f.ToCountry != "" {
+		where += fmt.Sprintf(" AND to_country=$%d", i)
+		args = append(args, *f.ToCountry)
+		i++
+	}
+	if f.ToRegion != nil && *f.ToRegion != "" {
+		where += fmt.Sprintf(" AND to_region=$%d", i)
+		args = append(args, *f.ToRegion)
 		i++
 	}
 	if f.VehicleType != nil {

@@ -135,8 +135,17 @@ func (h *OrderHandler) List(c *gin.Context) {
 		}
 	}
 	// Доп. фильтры (используются водителем в списке доступных заявок)
+	if fc := c.Query("from_country"); fc != "" {
+		filter.FromCountry = &fc
+	}
 	if region := c.Query("region"); region != "" {
 		filter.FromRegion = &region
+	}
+	if tc := c.Query("to_country"); tc != "" {
+		filter.ToCountry = &tc
+	}
+	if tr := c.Query("to_region"); tr != "" {
+		filter.ToRegion = &tr
 	}
 	if vt := c.Query("vehicle_type"); vt != "" {
 		v := entity.VehicleType(vt)

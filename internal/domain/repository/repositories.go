@@ -24,7 +24,10 @@ type OrderFilter struct {
 	DriverID      *uuid.UUID
 	Status        *entity.OrderStatus
 	Type          *entity.DeliveryType
+	FromCountry   *string
 	FromRegion    *string
+	ToCountry     *string
+	ToRegion      *string
 	VehicleType   *entity.VehicleType
 	ScheduledDate *time.Time
 	Limit         int
