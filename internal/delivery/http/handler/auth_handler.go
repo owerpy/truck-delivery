@@ -231,6 +231,7 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 		FullName    string `json:"full_name"`
 		CompanyName string `json:"company_name"`
 		Region      string `json:"region"`
+		Phone       string `json:"phone"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		dto.BadRequest(c, err.Error())
@@ -241,8 +242,12 @@ func (h *AuthHandler) UpdateMe(c *gin.Context) {
 		cn := req.CompanyName
 		company = &cn
 	}
-	u, err := h.uc.UpdateProfile(c.Request.Context(), userID, req.FullName, company, req.Region)
+	u, err := h.uc.UpdateProfile(c.Request.Context(), userID, req.FullName, company, req.Region, req.Phone)
 	if err != nil {
+		if domainerrors.Is(err, domainerrors.ErrAlreadyExists) {
+			c.JSON(http.StatusConflict, gin.H{"error": "phone already registered"})
+			return
+		}
 		dto.Internal(c, err)
 		return
 	}

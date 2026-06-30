@@ -23,7 +23,7 @@ type UseCase interface {
 	RegisterFleetOwner(ctx context.Context, in RegisterFleetOwnerInput) (*entity.User, error)
 	RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error)
 	GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
-	UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region string) (*entity.User, error)
+	UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region, phone string) (*entity.User, error)
 	RefreshInviteCode(ctx context.Context, id uuid.UUID) (string, error)
 }
 
@@ -317,10 +317,17 @@ func (uc *authUseCase) RefreshInviteCode(ctx context.Context, id uuid.UUID) (str
 	return u.InviteCode, nil
 }
 
-func (uc *authUseCase) UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region string) (*entity.User, error) {
+func (uc *authUseCase) UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region, phone string) (*entity.User, error) {
 	u, err := uc.userRepo.GetByID(ctx, id)
 	if err != nil {
 		return nil, err
+	}
+	// Смена телефона — с проверкой уникальности.
+	if phone != "" && phone != u.Phone {
+		if existing, perr := uc.userRepo.GetByPhone(ctx, phone); perr == nil && existing != nil && existing.ID != id {
+			return nil, domainerrors.ErrAlreadyExists
+		}
+		u.Phone = phone
 	}
 	if fullName != "" {
 		u.FullName = fullName
