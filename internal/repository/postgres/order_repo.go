@@ -239,6 +239,44 @@ func (r *OrderRepo) List(ctx context.Context, f repository.OrderFilter) ([]*enti
 // водителей ОДНИМ запросом. Возвращает map[driverID]*Order, где для каждого
 // водителя берётся приоритетная заявка (in_progress важнее driver_picked).
 // Это убирает N+1: вместо запроса на каждого водителя — один на весь автопарк.
+// ActiveOrdersByDriverID — ВСЕ активные заявки одного водителя (для догруза:
+// новую заявку сверяем с каждой уже активной).
+func (r *OrderRepo) ActiveOrdersByDriverID(ctx context.Context, driverID uuid.UUID) ([]*entity.Order, error) {
+	q := `SELECT ` + orderColumns + `
+		FROM orders
+		WHERE assigned_driver_id = $1
+		  AND status IN ('in_progress','driver_picked')
+		ORDER BY created_at DESC`
+	rows, err := r.db.Pool.Query(ctx, q, driverID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orders []*entity.Order
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, err
+		}
+		orders = append(orders, o)
+	}
+	if rerr := rows.Err(); rerr != nil {
+		return nil, rerr
+	}
+
+	ids := make([]uuid.UUID, 0, len(orders))
+	for _, o := range orders {
+		ids = append(ids, o.ID)
+	}
+	if wps, werr := r.loadWaypoints(ctx, ids); werr == nil {
+		for _, o := range orders {
+			o.Waypoints = wps[o.ID]
+		}
+	}
+	return orders, nil
+}
+
 func (r *OrderRepo) ActiveByDriverIDs(ctx context.Context, driverIDs []uuid.UUID) (map[uuid.UUID]*entity.Order, error) {
 	result := make(map[uuid.UUID]*entity.Order)
 	if len(driverIDs) == 0 {

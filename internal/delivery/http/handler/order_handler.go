@@ -233,7 +233,7 @@ func (h *OrderHandler) Accept(c *gin.Context) {
 	if err := h.uc.AcceptOrder(c.Request.Context(), id, driverID); err != nil {
 		if domainerrors.Is(err, domainerrors.ErrDriverNotAvail) {
 			dto.Fail(c, http.StatusConflict,
-				"you already have an active order — finish it first")
+				"this order goes a different direction from your current trip")
 			return
 		}
 		if domainerrors.Is(err, domainerrors.ErrInvalidTransition) {

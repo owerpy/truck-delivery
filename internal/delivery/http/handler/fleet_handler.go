@@ -499,13 +499,16 @@ func (h *FleetHandler) AssignOrder(c *gin.Context) {
 		return
 	}
 
-	// Водитель не может вести две заявки одновременно (например, в Бухару и в Андижан).
-	active, aerr := h.orderRepo.ActiveByDriverIDs(c.Request.Context(), []uuid.UUID{driverProfileID})
+	// Догруз: назначить вторую заявку можно, только если она в ту же сторону,
+	// что и все уже активные у водителя.
+	active, aerr := h.orderRepo.ActiveOrdersByDriverID(c.Request.Context(), driverProfileID)
 	if aerr == nil {
-		if cur, busy := active[driverProfileID]; busy {
-			dto.Fail(c, http.StatusConflict,
-				"driver already has an active order: "+cur.OrderNumber)
-			return
+		for _, a := range active {
+			if !entity.OrdersSameDirection(a, order) {
+				dto.Fail(c, http.StatusConflict,
+					"driver already goes another direction: "+a.OrderNumber)
+				return
+			}
 		}
 	}
 

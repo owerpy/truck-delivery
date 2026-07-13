@@ -163,3 +163,49 @@ type InvalidTransitionError struct {
 func (e *InvalidTransitionError) Error() string {
 	return "invalid status transition from " + string(e.From) + " to " + string(e.To)
 }
+
+// ── Догруз: совместимость заявок по направлению ──────────────────────────────
+
+// orderCorridor — набор «точек» заявки (область, иначе страна): откуда, куда,
+// плюс все промежуточные точки маршрута.
+func orderCorridor(o *Order) map[string]bool {
+	m := map[string]bool{}
+	add := func(region, country string) {
+		if region != "" {
+			m[region] = true
+		} else if country != "" {
+			m[country] = true
+		}
+	}
+	add(o.FromRegion, o.FromCountry)
+	add(o.ToRegion, o.ToCountry)
+	for _, w := range o.Waypoints {
+		add(w.Region, w.Country)
+	}
+	return m
+}
+
+// destLabel — пункт назначения заявки (область, иначе страна).
+func destLabel(o *Order) string {
+	if o.ToRegion != "" {
+		return o.ToRegion
+	}
+	return o.ToCountry
+}
+
+// OrdersSameDirection — можно ли догрузить заявку b к заявке a.
+// Правило: совпадает область назначения ИЛИ пункт назначения одной заявки
+// лежит на маршруте другой (то есть водитель и так туда едет / мимо едет).
+func OrdersSameDirection(a, b *Order) bool {
+	corridorA := orderCorridor(a)
+	corridorB := orderCorridor(b)
+	da := destLabel(a)
+	db := destLabel(b)
+	if da != "" && corridorB[da] {
+		return true
+	}
+	if db != "" && corridorA[db] {
+		return true
+	}
+	return false
+}

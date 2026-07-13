@@ -187,11 +187,15 @@ func (uc *orderUseCase) AcceptOrder(ctx context.Context, orderID, userID uuid.UU
 		return err
 	}
 
-	// Один водитель — одна активная заявка. Иначе он «едет» одновременно,
-	// например, и в Бухару, и в Андижан.
-	active, aerr := uc.orderRepo.ActiveByDriverIDs(ctx, []uuid.UUID{profile.ID})
-	if aerr == nil && len(active) > 0 {
-		return domainerrors.ErrDriverNotAvail
+	// Догруз: вторую заявку можно взять, ТОЛЬКО если она в ту же сторону,
+	// что и все уже активные (иначе «еду и в Бухару, и в Андижан»).
+	active, aerr := uc.orderRepo.ActiveOrdersByDriverID(ctx, profile.ID)
+	if aerr == nil {
+		for _, a := range active {
+			if !entity.OrdersSameDirection(a, order) {
+				return domainerrors.ErrDriverNotAvail
+			}
+		}
 	}
 
 	prev := order.Status
