@@ -245,7 +245,7 @@ func (r *OrderRepo) ActiveOrdersByDriverID(ctx context.Context, driverID uuid.UU
 	q := `SELECT ` + orderColumns + `
 		FROM orders
 		WHERE assigned_driver_id = $1
-		  AND status IN ('in_progress','driver_picked')
+		  AND status IN ('in_progress','driver_picked','arrived_pickup','loading')
 		ORDER BY created_at DESC`
 	rows, err := r.db.Pool.Query(ctx, q, driverID)
 	if err != nil {
@@ -285,7 +285,7 @@ func (r *OrderRepo) ActiveByDriverIDs(ctx context.Context, driverIDs []uuid.UUID
 	q := `SELECT ` + orderColumns + `
 		FROM orders
 		WHERE assigned_driver_id = ANY($1)
-		  AND status IN ('in_progress','driver_picked')
+		  AND status IN ('in_progress','driver_picked','arrived_pickup','loading')
 		ORDER BY (status='in_progress') DESC, created_at DESC`
 	rows, err := r.db.Pool.Query(ctx, q, driverIDs)
 	if err != nil {

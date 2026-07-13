@@ -255,6 +255,44 @@ func (h *OrderHandler) Accept(c *gin.Context) {
 	dto.OK(c, gin.H{"message": "order accepted"})
 }
 
+// Arrived — водитель приехал к месту погрузки.
+func (h *OrderHandler) Arrived(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	driverID := middleware.MustUserID(c)
+	if err := h.uc.ArriveAtPickup(c.Request.Context(), id, driverID); err != nil {
+		if domainerrors.Is(err, domainerrors.ErrForbidden) {
+			dto.Forbidden(c)
+			return
+		}
+		dto.Fail(c, http.StatusConflict, "cannot change status")
+		return
+	}
+	dto.OK(c, gin.H{"message": "arrived at pickup"})
+}
+
+// Loading — водитель ожидает/начал погрузку.
+func (h *OrderHandler) Loading(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	driverID := middleware.MustUserID(c)
+	if err := h.uc.StartLoading(c.Request.Context(), id, driverID); err != nil {
+		if domainerrors.Is(err, domainerrors.ErrForbidden) {
+			dto.Forbidden(c)
+			return
+		}
+		dto.Fail(c, http.StatusConflict, "cannot change status")
+		return
+	}
+	dto.OK(c, gin.H{"message": "loading"})
+}
+
 func (h *OrderHandler) Start(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {

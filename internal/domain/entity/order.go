@@ -11,12 +11,14 @@ import (
 type OrderStatus string
 
 const (
-	OrderStatusCreated      OrderStatus = "created"
-	OrderStatusSearching    OrderStatus = "searching"
-	OrderStatusDriverPicked OrderStatus = "driver_picked"
-	OrderStatusInProgress   OrderStatus = "in_progress"
-	OrderStatusCompleted    OrderStatus = "completed"
-	OrderStatusCancelled    OrderStatus = "cancelled"
+	OrderStatusCreated       OrderStatus = "created"
+	OrderStatusSearching     OrderStatus = "searching"
+	OrderStatusDriverPicked  OrderStatus = "driver_picked"
+	OrderStatusArrivedPickup OrderStatus = "arrived_pickup"
+	OrderStatusLoading       OrderStatus = "loading"
+	OrderStatusInProgress    OrderStatus = "in_progress"
+	OrderStatusCompleted     OrderStatus = "completed"
+	OrderStatusCancelled     OrderStatus = "cancelled"
 )
 
 type DeliveryType string
@@ -28,12 +30,14 @@ const (
 
 // validTransitions описывает разрешённые переходы статусов
 var validTransitions = map[OrderStatus][]OrderStatus{
-	OrderStatusCreated:      {OrderStatusSearching, OrderStatusCancelled},
-	OrderStatusSearching:    {OrderStatusDriverPicked, OrderStatusCancelled},
-	OrderStatusDriverPicked: {OrderStatusInProgress, OrderStatusSearching, OrderStatusCancelled},
-	OrderStatusInProgress:   {OrderStatusCompleted},
-	OrderStatusCompleted:    {},
-	OrderStatusCancelled:    {},
+	OrderStatusCreated:       {OrderStatusSearching, OrderStatusCancelled},
+	OrderStatusSearching:     {OrderStatusDriverPicked, OrderStatusCancelled},
+	OrderStatusDriverPicked:  {OrderStatusArrivedPickup, OrderStatusInProgress, OrderStatusSearching, OrderStatusCancelled},
+	OrderStatusArrivedPickup: {OrderStatusLoading, OrderStatusInProgress, OrderStatusCancelled},
+	OrderStatusLoading:       {OrderStatusInProgress, OrderStatusCancelled},
+	OrderStatusInProgress:    {OrderStatusCompleted},
+	OrderStatusCompleted:     {},
+	OrderStatusCancelled:     {},
 }
 
 type Order struct {

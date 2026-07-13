@@ -17,6 +17,8 @@ type UseCase interface {
 	List(ctx context.Context, filter repository.OrderFilter) ([]*entity.Order, int64, error)
 	Cancel(ctx context.Context, orderID, requesterID uuid.UUID, role entity.Role) error
 	AcceptOrder(ctx context.Context, orderID, driverID uuid.UUID) error
+	ArriveAtPickup(ctx context.Context, orderID, driverID uuid.UUID) error
+	StartLoading(ctx context.Context, orderID, driverID uuid.UUID) error
 	StartDelivery(ctx context.Context, orderID, driverID uuid.UUID) error
 	CompleteDelivery(ctx context.Context, orderID, driverID uuid.UUID) error
 	StartWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) error
@@ -210,6 +212,40 @@ func (uc *orderUseCase) AcceptOrder(ctx context.Context, orderID, userID uuid.UU
 		_ = uc.driverRepo.Update(ctx, profile)
 	}
 	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusDriverPicked)
+}
+
+// transitionByDriver — общий помощник: проверяет, что заявка принадлежит
+// этому водителю, и переводит её в новый статус.
+func (uc *orderUseCase) transitionByDriver(ctx context.Context, orderID, userID uuid.UUID, to entity.OrderStatus) error {
+	order, err := uc.orderRepo.GetByID(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	profile, err := uc.driverProfile(ctx, userID)
+	if err != nil {
+		return domainerrors.ErrForbidden
+	}
+	if order.AssignedDriverID == nil || *order.AssignedDriverID != profile.ID {
+		return domainerrors.ErrForbidden
+	}
+	prev := order.Status
+	if err := order.Transition(to); err != nil {
+		return err
+	}
+	if err := uc.orderRepo.Update(ctx, order); err != nil {
+		return err
+	}
+	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, to)
+}
+
+// ArriveAtPickup — водитель приехал к месту погрузки.
+func (uc *orderUseCase) ArriveAtPickup(ctx context.Context, orderID, userID uuid.UUID) error {
+	return uc.transitionByDriver(ctx, orderID, userID, entity.OrderStatusArrivedPickup)
+}
+
+// StartLoading — водитель ожидает/начал погрузку.
+func (uc *orderUseCase) StartLoading(ctx context.Context, orderID, userID uuid.UUID) error {
+	return uc.transitionByDriver(ctx, orderID, userID, entity.OrderStatusLoading)
 }
 
 func (uc *orderUseCase) StartDelivery(ctx context.Context, orderID, userID uuid.UUID) error {
