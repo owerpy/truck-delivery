@@ -106,6 +106,7 @@ func (r *Router) Setup() *gin.Engine {
 		orders.GET("/:id", r.orderHandler.GetByID)
 		orders.PATCH("/:id/cancel", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin), r.orderHandler.Cancel)
 		orders.PATCH("/:id/accept", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Accept)
+		orders.PATCH("/:id/to-pickup", middleware.RequireRole(entity.RoleDriver), r.orderHandler.ToPickup)
 		orders.PATCH("/:id/arrived", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Arrived)
 		orders.PATCH("/:id/loading", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Loading)
 		orders.PATCH("/:id/start", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Start)

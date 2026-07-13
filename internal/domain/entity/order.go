@@ -14,9 +14,10 @@ const (
 	OrderStatusCreated       OrderStatus = "created"
 	OrderStatusSearching     OrderStatus = "searching"
 	OrderStatusDriverPicked  OrderStatus = "driver_picked"
-	OrderStatusArrivedPickup OrderStatus = "arrived_pickup"
-	OrderStatusLoading       OrderStatus = "loading"
-	OrderStatusInProgress    OrderStatus = "in_progress"
+	OrderStatusToPickup      OrderStatus = "to_pickup"      // выехал за грузом
+	OrderStatusArrivedPickup OrderStatus = "arrived_pickup" // на погрузке (приехал + ждёт)
+	OrderStatusLoading       OrderStatus = "loading"        // не используется (оставлен для БД)
+	OrderStatusInProgress    OrderStatus = "in_progress"    // едет доставлять
 	OrderStatusCompleted     OrderStatus = "completed"
 	OrderStatusCancelled     OrderStatus = "cancelled"
 )
@@ -32,8 +33,9 @@ const (
 var validTransitions = map[OrderStatus][]OrderStatus{
 	OrderStatusCreated:       {OrderStatusSearching, OrderStatusCancelled},
 	OrderStatusSearching:     {OrderStatusDriverPicked, OrderStatusCancelled},
-	OrderStatusDriverPicked:  {OrderStatusArrivedPickup, OrderStatusInProgress, OrderStatusSearching, OrderStatusCancelled},
-	OrderStatusArrivedPickup: {OrderStatusLoading, OrderStatusInProgress, OrderStatusCancelled},
+	OrderStatusDriverPicked:  {OrderStatusToPickup, OrderStatusInProgress, OrderStatusSearching, OrderStatusCancelled},
+	OrderStatusToPickup:      {OrderStatusArrivedPickup, OrderStatusInProgress, OrderStatusCancelled},
+	OrderStatusArrivedPickup: {OrderStatusInProgress, OrderStatusCancelled},
 	OrderStatusLoading:       {OrderStatusInProgress, OrderStatusCancelled},
 	OrderStatusInProgress:    {OrderStatusCompleted},
 	OrderStatusCompleted:     {},

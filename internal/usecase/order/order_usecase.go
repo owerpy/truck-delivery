@@ -17,6 +17,7 @@ type UseCase interface {
 	List(ctx context.Context, filter repository.OrderFilter) ([]*entity.Order, int64, error)
 	Cancel(ctx context.Context, orderID, requesterID uuid.UUID, role entity.Role) error
 	AcceptOrder(ctx context.Context, orderID, driverID uuid.UUID) error
+	DepartToPickup(ctx context.Context, orderID, driverID uuid.UUID) error
 	ArriveAtPickup(ctx context.Context, orderID, driverID uuid.UUID) error
 	StartLoading(ctx context.Context, orderID, driverID uuid.UUID) error
 	StartDelivery(ctx context.Context, orderID, driverID uuid.UUID) error
@@ -236,6 +237,11 @@ func (uc *orderUseCase) transitionByDriver(ctx context.Context, orderID, userID 
 		return err
 	}
 	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, to)
+}
+
+// DepartToPickup — водитель выехал за грузом (к месту погрузки).
+func (uc *orderUseCase) DepartToPickup(ctx context.Context, orderID, userID uuid.UUID) error {
+	return uc.transitionByDriver(ctx, orderID, userID, entity.OrderStatusToPickup)
 }
 
 // ArriveAtPickup — водитель приехал к месту погрузки.
