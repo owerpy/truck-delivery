@@ -187,6 +187,13 @@ func (uc *orderUseCase) AcceptOrder(ctx context.Context, orderID, userID uuid.UU
 		return err
 	}
 
+	// Один водитель — одна активная заявка. Иначе он «едет» одновременно,
+	// например, и в Бухару, и в Андижан.
+	active, aerr := uc.orderRepo.ActiveByDriverIDs(ctx, []uuid.UUID{profile.ID})
+	if aerr == nil && len(active) > 0 {
+		return domainerrors.ErrDriverNotAvail
+	}
+
 	prev := order.Status
 	order.AssignedDriverID = &profile.ID
 	order.Status = entity.OrderStatusDriverPicked

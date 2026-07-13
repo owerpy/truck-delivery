@@ -15,6 +15,7 @@ import (
 	"github.com/truck-delivery/platform/internal/repository/postgres"
 	adminUC "github.com/truck-delivery/platform/internal/usecase/admin"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
+	cleanupUC "github.com/truck-delivery/platform/internal/usecase/cleanup"
 	fleetUC "github.com/truck-delivery/platform/internal/usecase/fleet"
 	notifUC "github.com/truck-delivery/platform/internal/usecase/notification"
 	orderUC "github.com/truck-delivery/platform/internal/usecase/order"
@@ -111,6 +112,11 @@ func main() {
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
+
+	// Фоновая уборка устаревших данных (треки, просроченные OTP).
+	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
+	defer cleanupCancel()
+	cleanupUC.New(geoRepo, otpRepo, logger.L()).Start(cleanupCtx)
 
 	go func() {
 		fmt.Printf("🚛 Truck Delivery API on :%d\n", port)

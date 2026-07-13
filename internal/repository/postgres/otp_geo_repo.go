@@ -64,6 +64,12 @@ func (r *GeoRepo) SaveSnapshot(ctx context.Context, s *entity.LocationSnapshot) 
 	return err
 }
 
+// DeleteOlderThan — удаляет старые точки трека (гигиена БД: таблица растёт быстро).
+func (r *GeoRepo) DeleteOlderThan(ctx context.Context, before time.Time) error {
+	_, err := r.db.Pool.Exec(ctx, `DELETE FROM geo_snapshots WHERE created_at < $1`, before)
+	return err
+}
+
 func (r *GeoRepo) GetLatestByDriverID(ctx context.Context, driverID uuid.UUID) (*entity.LocationSnapshot, error) {
 	q := `SELECT id, driver_id, order_id, lat, lng, accuracy, created_at
 	      FROM geo_snapshots WHERE driver_id=$1 ORDER BY created_at DESC LIMIT 1`

@@ -231,6 +231,11 @@ func (h *OrderHandler) Accept(c *gin.Context) {
 	}
 	driverID := middleware.MustUserID(c)
 	if err := h.uc.AcceptOrder(c.Request.Context(), id, driverID); err != nil {
+		if domainerrors.Is(err, domainerrors.ErrDriverNotAvail) {
+			dto.Fail(c, http.StatusConflict,
+				"you already have an active order — finish it first")
+			return
+		}
 		if domainerrors.Is(err, domainerrors.ErrInvalidTransition) {
 			dto.Fail(c, http.StatusConflict, "order is no longer available")
 			return

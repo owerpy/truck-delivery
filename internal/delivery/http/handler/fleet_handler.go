@@ -2,6 +2,7 @@ package handler
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -98,6 +99,9 @@ type fleetMapPointDTO struct {
 	VehicleModel string  `json:"vehicle_model"`
 	VehicleType  string  `json:"vehicle_type"`
 	IsAvailable  bool    `json:"is_available"`
+	// Свежесть точки: когда водитель последний раз прислал координаты.
+	UpdatedAt    string `json:"updated_at"`
+	StaleSeconds int    `json:"stale_seconds"`
 }
 
 // ---------- Handlers ----------
@@ -270,6 +274,13 @@ func (h *FleetHandler) GetMap(c *gin.Context) {
 			Lat:      loc.Location.Lat,
 			Lng:      loc.Location.Lng,
 			HasOrder: loc.Location.OrderID != nil,
+		}
+		if !loc.Location.CreatedAt.IsZero() {
+			point.UpdatedAt = loc.Location.CreatedAt.UTC().Format(time.RFC3339)
+			point.StaleSeconds = int(time.Since(loc.Location.CreatedAt).Seconds())
+			if point.StaleSeconds < 0 {
+				point.StaleSeconds = 0
+			}
 		}
 		if u := users[loc.Driver.UserID]; u != nil {
 			point.FullName = u.FullName
@@ -486,6 +497,16 @@ func (h *FleetHandler) AssignOrder(c *gin.Context) {
 	if order.Status != entity.OrderStatusSearching {
 		dto.Fail(c, http.StatusConflict, "order is no longer available")
 		return
+	}
+
+	// Водитель не может вести две заявки одновременно (например, в Бухару и в Андижан).
+	active, aerr := h.orderRepo.ActiveByDriverIDs(c.Request.Context(), []uuid.UUID{driverProfileID})
+	if aerr == nil {
+		if cur, busy := active[driverProfileID]; busy {
+			dto.Fail(c, http.StatusConflict,
+				"driver already has an active order: "+cur.OrderNumber)
+			return
+		}
 	}
 
 	prev := order.Status
