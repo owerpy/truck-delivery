@@ -55,6 +55,13 @@ func (r *UserRepo) GetByPhone(ctx context.Context, phone string) (*entity.User, 
 	return scanUser(r.db.Pool.QueryRow(ctx, q, phone))
 }
 
+// GetByPhoneAndRole — аккаунт по паре (телефон, роль). Один номер может иметь
+// несколько аккаунтов с разными ролями (заказчик / водитель / владелец).
+func (r *UserRepo) GetByPhoneAndRole(ctx context.Context, phone string, role entity.Role) (*entity.User, error) {
+	q := `SELECT ` + userColumns + ` FROM users WHERE phone = $1 AND role = $2`
+	return scanUser(r.db.Pool.QueryRow(ctx, q, phone, string(role)))
+}
+
 // GetByIDs — пользователи по списку id ОДНИМ запросом (карта id→User).
 func (r *UserRepo) GetByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*entity.User, error) {
 	out := make(map[uuid.UUID]*entity.User)

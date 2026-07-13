@@ -12,6 +12,7 @@ type UserRepository interface {
 	GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
 	GetByIDs(ctx context.Context, ids []uuid.UUID) (map[uuid.UUID]*entity.User, error)
 	GetByPhone(ctx context.Context, phone string) (*entity.User, error)
+	GetByPhoneAndRole(ctx context.Context, phone string, role entity.Role) (*entity.User, error)
 	Update(ctx context.Context, user *entity.User) error
 	List(ctx context.Context, filter UserFilter) ([]*entity.User, int64, error)
 	GetByInviteCode(ctx context.Context, code string) (*entity.User, error)

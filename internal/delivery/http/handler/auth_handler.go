@@ -26,7 +26,7 @@ func (h *AuthHandler) SendOTP(c *gin.Context) {
 		dto.BadRequest(c, err.Error())
 		return
 	}
-	if err := h.uc.SendOTP(c.Request.Context(), req.Phone); err != nil {
+	if err := h.uc.SendOTP(c.Request.Context(), req.Phone, parseAuthRole(req.Role)); err != nil {
 		dto.Internal(c, err)
 		return
 	}
@@ -41,7 +41,7 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 		return
 	}
 
-	tokens, err := h.uc.VerifyOTP(c.Request.Context(), req.Phone, req.Code)
+	tokens, err := h.uc.VerifyOTP(c.Request.Context(), req.Phone, req.Code, parseAuthRole(req.Role))
 	if err != nil {
 		if domainerrors.Is(err, domainerrors.ErrOTPInvalid) {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired otp"})
@@ -276,4 +276,17 @@ func (h *AuthHandler) RefreshInviteCode(c *gin.Context) {
 		return
 	}
 	dto.OK(c, gin.H{"invite_code": code})
+}
+
+// parseAuthRole — валидирует роль из запроса входа. Пусто/неизвестное → заказчик.
+// Регистрироваться и входить можно только как заказчик, водитель или владелец.
+func parseAuthRole(raw string) entity.Role {
+	switch entity.Role(raw) {
+	case entity.RoleDriver:
+		return entity.RoleDriver
+	case entity.RoleFleetOwner:
+		return entity.RoleFleetOwner
+	default:
+		return entity.RoleCustomer
+	}
 }

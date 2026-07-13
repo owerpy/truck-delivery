@@ -46,11 +46,13 @@ func Internal(c *gin.Context, err error) {
 
 type SendOTPRequest struct {
 	Phone string `json:"phone" binding:"required,min=9,max=20"`
+	Role  string `json:"role"`
 }
 
 type VerifyOTPRequest struct {
 	Phone string `json:"phone" binding:"required"`
 	Code  string `json:"code"  binding:"required,len=6"`
+	Role  string `json:"role"`
 }
 
 type RegisterCustomerRequest struct {

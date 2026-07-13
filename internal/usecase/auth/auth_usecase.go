@@ -15,8 +15,8 @@ import (
 )
 
 type UseCase interface {
-	SendOTP(ctx context.Context, phone string) error
-	VerifyOTP(ctx context.Context, phone, code string) (*TokenPair, error)
+	SendOTP(ctx context.Context, phone string, role entity.Role) error
+	VerifyOTP(ctx context.Context, phone, code string, role entity.Role) (*TokenPair, error)
 	RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error)
 	IssueTokens(ctx context.Context, user *entity.User) (*TokenPair, error)
 	RegisterDriver(ctx context.Context, in RegisterDriverInput) (*entity.User, error)
@@ -96,13 +96,18 @@ func New(
 	}
 }
 
-func (uc *authUseCase) SendOTP(ctx context.Context, phone string) error {
-	_, err := uc.userRepo.GetByPhone(ctx, phone)
+func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Role) error {
+	if role == "" {
+		role = entity.RoleCustomer
+	}
+	_, err := uc.userRepo.GetByPhoneAndRole(ctx, phone, role)
 	if err != nil {
+		// Нет аккаунта под эту роль — создаём «черновой» (pending) именно для неё.
+		// Один номер может иметь отдельные аккаунты как заказчик, водитель, владелец.
 		newUser := &entity.User{
 			ID:         uuid.New(),
 			Phone:      phone,
-			Role:       entity.RoleCustomer,
+			Role:       role,
 			UserType:   entity.UserTypeIndividual,
 			Status:     entity.UserStatusPending,
 			InviteCode: entity.GenerateInviteCode(),
@@ -127,7 +132,7 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string) error {
 	return nil
 }
 
-func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*TokenPair, error) {
+func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string, role entity.Role) (*TokenPair, error) {
 	o, err := uc.otpRepo.GetLatestByPhone(ctx, phone)
 	if err != nil {
 		return nil, domainerrors.ErrOTPInvalid
@@ -141,7 +146,10 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string) (*Toke
 		return nil, fmt.Errorf("VerifyOTP mark used: %w", err)
 	}
 
-	user, err := uc.userRepo.GetByPhone(ctx, phone)
+	if role == "" {
+		role = entity.RoleCustomer
+	}
+	user, err := uc.userRepo.GetByPhoneAndRole(ctx, phone, role)
 	if err != nil {
 		return nil, fmt.Errorf("VerifyOTP get user: %w", err)
 	}
@@ -180,7 +188,7 @@ func (uc *authUseCase) RegisterCustomer(ctx context.Context, in RegisterCustomer
 	if !uc.otpVerified(ctx, in.Phone) {
 		return nil, domainerrors.ErrUnauthorized
 	}
-	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
+	existing, gerr := uc.userRepo.GetByPhoneAndRole(ctx, in.Phone, entity.RoleCustomer)
 	if gerr == nil && existing.Status == entity.UserStatusPending {
 		existing.FullName = in.FullName
 		existing.Role = entity.RoleCustomer
@@ -209,7 +217,7 @@ func (uc *authUseCase) RegisterDriver(ctx context.Context, in RegisterDriverInpu
 	if !uc.otpVerified(ctx, in.Phone) {
 		return nil, domainerrors.ErrUnauthorized
 	}
-	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
+	existing, gerr := uc.userRepo.GetByPhoneAndRole(ctx, in.Phone, entity.RoleDriver)
 	var user *entity.User
 	if gerr == nil && existing.Status == entity.UserStatusPending {
 		existing.FullName = in.FullName
@@ -248,7 +256,7 @@ func (uc *authUseCase) RegisterFleetOwner(ctx context.Context, in RegisterFleetO
 		return nil, domainerrors.ErrUnauthorized
 	}
 	companyName := in.CompanyName
-	existing, gerr := uc.userRepo.GetByPhone(ctx, in.Phone)
+	existing, gerr := uc.userRepo.GetByPhoneAndRole(ctx, in.Phone, entity.RoleFleetOwner)
 	if gerr == nil && existing.Status == entity.UserStatusPending {
 		existing.FullName = in.FullName
 		existing.Role = entity.RoleFleetOwner
@@ -324,7 +332,7 @@ func (uc *authUseCase) UpdateProfile(ctx context.Context, id uuid.UUID, fullName
 	}
 	// Смена телефона — с проверкой уникальности.
 	if phone != "" && phone != u.Phone {
-		if existing, perr := uc.userRepo.GetByPhone(ctx, phone); perr == nil && existing != nil && existing.ID != id {
+		if existing, perr := uc.userRepo.GetByPhoneAndRole(ctx, phone, u.Role); perr == nil && existing != nil && existing.ID != id {
 			return nil, domainerrors.ErrAlreadyExists
 		}
 		u.Phone = phone
