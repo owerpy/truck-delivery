@@ -116,6 +116,9 @@ func (r *Router) Setup() *gin.Engine {
 		orders.GET("/:id/location", middleware.RequireRole(entity.RoleCustomer, entity.RoleDriver, entity.RoleFleetOwner, entity.RoleAdmin), r.geoHandler.GetOrderLocation)
 	}
 
+	// Приём координат водителя обычным HTTP (надёжнее WS в фоне).
+	api.POST("/geo/location", authMW, middleware.RequireRole(entity.RoleDriver), r.geoHandler.PostLocation)
+
 	api.POST("/ratings", authMW, middleware.RequireRole(entity.RoleCustomer), r.ratingHandler.Rate)
 	api.GET("/ratings/my", authMW, r.ratingHandler.GetMyRatings)
 	api.GET("/drivers/:id/rating", authMW, r.ratingHandler.GetDriverRating)

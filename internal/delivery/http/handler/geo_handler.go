@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/gorilla/websocket"
+	"github.com/truck-delivery/platform/internal/delivery/http/dto"
 	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/internal/domain/repository"
@@ -36,6 +37,52 @@ type GeoHandler struct {
 
 func NewGeoHandlerWithDriver(geoRepo repository.GeoRepository, driverRepo repository.DriverRepository, orderRepo repository.OrderRepository) *GeoHandler {
 	return &GeoHandler{geoRepo: geoRepo, driverRepo: driverRepo, orderRepo: orderRepo}
+}
+
+// PostLocation — приём точки обычным HTTP POST (надёжно в фоне, в отличие от WS).
+// Тело: {lat, lng, accuracy, order_id?}
+func (h *GeoHandler) PostLocation(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+
+	// user_id → driver_profile.id (заявки ссылаются на профиль).
+	driverID := userID
+	if h.driverRepo != nil {
+		if profile, err := h.driverRepo.GetByUserID(c.Request.Context(), userID); err == nil {
+			driverID = profile.ID
+		}
+	}
+
+	var req geoMessage
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	if req.Lat == 0 && req.Lng == 0 {
+		dto.OK(c, gin.H{"message": "ignored"})
+		return
+	}
+
+	var orderID *uuid.UUID
+	if req.OrderID != nil {
+		if id, err := uuid.Parse(*req.OrderID); err == nil {
+			// Анти-спуфинг: привязываем к заказу, только если он назначен этому водителю.
+			if h.orderRepo != nil {
+				if ord, oerr := h.orderRepo.GetByID(c.Request.Context(), id); oerr == nil &&
+					ord.AssignedDriverID != nil && *ord.AssignedDriverID == driverID {
+					orderID = &id
+				}
+			} else {
+				orderID = &id
+			}
+		}
+	}
+
+	snap := entity.NewLocationSnapshot(driverID, orderID, req.Lat, req.Lng, req.Accuracy)
+	if err := h.geoRepo.SaveSnapshot(c.Request.Context(), snap); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"message": "saved"})
 }
 
 func (h *GeoHandler) DriverStream(c *gin.Context) {
