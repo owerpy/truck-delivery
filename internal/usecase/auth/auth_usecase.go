@@ -96,26 +96,43 @@ func New(
 	}
 }
 
-func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Role) error {
-	if role == "" {
-		role = entity.RoleCustomer
+// createPendingUser — создаёт «черновой» аккаунт (ожидает регистрации) для роли.
+func (uc *authUseCase) createPendingUser(ctx context.Context, phone string, role entity.Role) error {
+	newUser := &entity.User{
+		ID:         uuid.New(),
+		Phone:      phone,
+		Role:       role,
+		UserType:   entity.UserTypeIndividual,
+		Status:     entity.UserStatusPending,
+		InviteCode: entity.GenerateInviteCode(),
+		CreatedAt:  time.Now(),
+		UpdatedAt:  time.Now(),
 	}
-	_, err := uc.userRepo.GetByPhoneAndRole(ctx, phone, role)
-	if err != nil {
-		// Нет аккаунта под эту роль — создаём «черновой» (pending) именно для неё.
-		// Один номер может иметь отдельные аккаунты как заказчик, водитель, владелец.
-		newUser := &entity.User{
-			ID:         uuid.New(),
-			Phone:      phone,
-			Role:       role,
-			UserType:   entity.UserTypeIndividual,
-			Status:     entity.UserStatusPending,
-			InviteCode: entity.GenerateInviteCode(),
-			CreatedAt:  time.Now(),
-			UpdatedAt:  time.Now(),
+	if err := uc.userRepo.Create(ctx, newUser); err != nil {
+		return fmt.Errorf("create pending user: %w", err)
+	}
+	return nil
+}
+
+func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Role) error {
+	// Старое приложение роль не шлёт. Чтобы не ломать вход существующим
+	// водителям/владельцам и не плодить дубли — при пустой роли ищем по телефону.
+	if role == "" {
+		if _, err := uc.userRepo.GetByPhone(ctx, phone); err == nil {
+			// Аккаунт с таким телефоном уже есть — просто отправим код ниже.
+		} else {
+			// Совсем новый номер — заводим заказчика (как было раньше).
+			role = entity.RoleCustomer
+			if createErr := uc.createPendingUser(ctx, phone, role); createErr != nil {
+				return createErr
+			}
 		}
-		if createErr := uc.userRepo.Create(ctx, newUser); createErr != nil {
-			return fmt.Errorf("SendOTP create user: %w", createErr)
+	} else {
+		if _, err := uc.userRepo.GetByPhoneAndRole(ctx, phone, role); err != nil {
+			// Нет аккаунта под эту роль — создаём «черновой» именно для неё.
+			if createErr := uc.createPendingUser(ctx, phone, role); createErr != nil {
+				return createErr
+			}
 		}
 	}
 
@@ -146,10 +163,15 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string, role e
 		return nil, fmt.Errorf("VerifyOTP mark used: %w", err)
 	}
 
+	// Роль передаёт только новое приложение. Старое (уже установленное) роль
+	// не шлёт — тогда ищем аккаунт по телефону (обратная совместимость), иначе
+	// водители/владельцы на старой версии не смогли бы войти.
+	var user *entity.User
 	if role == "" {
-		role = entity.RoleCustomer
+		user, err = uc.userRepo.GetByPhone(ctx, phone)
+	} else {
+		user, err = uc.userRepo.GetByPhoneAndRole(ctx, phone, role)
 	}
-	user, err := uc.userRepo.GetByPhoneAndRole(ctx, phone, role)
 	if err != nil {
 		return nil, fmt.Errorf("VerifyOTP get user: %w", err)
 	}

@@ -241,6 +241,57 @@ func (h *FleetHandler) GetVehicles(c *gin.Context) {
 	dto.OK(c, out)
 }
 
+// AdminMap — все траки системы (для админа/диспетчера).
+func (h *FleetHandler) AdminMap(c *gin.Context) {
+	ctx := c.Request.Context()
+	locations, err := h.uc.GetAllDriversWithLocation(ctx)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	driverIDs := make([]uuid.UUID, 0, len(locations))
+	userIDs := make([]uuid.UUID, 0, len(locations))
+	for _, loc := range locations {
+		if loc.Driver == nil {
+			continue
+		}
+		driverIDs = append(driverIDs, loc.Driver.ID)
+		userIDs = append(userIDs, loc.Driver.UserID)
+	}
+	users, _ := h.userRepo.GetByIDs(ctx, userIDs)
+	vehicles, _ := h.vehicleRepo.GetByDriverIDs(ctx, driverIDs)
+	out := make([]fleetMapPointDTO, 0, len(locations))
+	for _, loc := range locations {
+		if loc.Driver == nil || loc.Location == nil {
+			continue
+		}
+		point := fleetMapPointDTO{
+			DriverID: loc.Driver.ID.String(),
+			Lat:      loc.Location.Lat,
+			Lng:      loc.Location.Lng,
+			HasOrder: loc.Location.OrderID != nil,
+		}
+		if !loc.Location.CreatedAt.IsZero() {
+			point.UpdatedAt = loc.Location.CreatedAt.UTC().Format(time.RFC3339)
+			point.StaleSeconds = int(time.Since(loc.Location.CreatedAt).Seconds())
+			if point.StaleSeconds < 0 {
+				point.StaleSeconds = 0
+			}
+		}
+		if u := users[loc.Driver.UserID]; u != nil {
+			point.FullName = u.FullName
+			point.Phone = u.Phone
+		}
+		if vs := vehicles[loc.Driver.ID]; len(vs) > 0 {
+			point.VehicleModel = vs[0].Model
+			point.PlateNumber = vs[0].PlateNumber
+			point.VehicleType = string(vs[0].Type)
+		}
+		out = append(out, point)
+	}
+	dto.OK(c, gin.H{"points": out})
+}
+
 func (h *FleetHandler) GetMap(c *gin.Context) {
 	ownerID := middleware.MustUserID(c)
 	locations, err := h.uc.GetDriversWithLocation(c.Request.Context(), ownerID)

@@ -162,6 +162,7 @@ func (r *Router) Setup() *gin.Engine {
 	admin.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
 	{
 		admin.GET("/stats", r.adminHandler.GetStats)
+		admin.GET("/map", r.fleetHandler.AdminMap)
 		admin.GET("/users", r.adminHandler.ListUsers)
 		admin.PATCH("/users/:id/block", r.adminHandler.BlockUser)
 		admin.PATCH("/users/:id/unblock", r.adminHandler.UnblockUser)

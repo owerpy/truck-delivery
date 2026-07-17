@@ -2,6 +2,7 @@ package fleet
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/truck-delivery/platform/internal/domain/entity"
@@ -18,6 +19,7 @@ type UseCase interface {
 	GetDrivers(ctx context.Context, ownerID uuid.UUID) ([]*entity.DriverProfile, error)
 	GetVehicles(ctx context.Context, ownerID uuid.UUID) ([]*entity.Vehicle, error)
 	GetDriversWithLocation(ctx context.Context, ownerID uuid.UUID) ([]*DriverLocation, error)
+	GetAllDriversWithLocation(ctx context.Context) ([]*DriverLocation, error)
 	AddDriverByCode(ctx context.Context, ownerID uuid.UUID, code string) error
 	FindDriverByCode(ctx context.Context, code string) (*entity.DriverProfile, error)
 	GetDashboard(ctx context.Context, ownerID uuid.UUID, orderRepo repository.OrderRepository) (*DashboardStats, error)
@@ -114,6 +116,30 @@ func (uc *fleetUseCase) GetVehicles(ctx context.Context, ownerID uuid.UUID) ([]*
 		return nil, err
 	}
 	return uc.fleetRepo.GetVehicles(ctx, fleet.ID)
+}
+
+// GetAllDriversWithLocation — все водители, кто недавно слал координаты (для админ-карты).
+func (uc *fleetUseCase) GetAllDriversWithLocation(ctx context.Context) ([]*DriverLocation, error) {
+	since := time.Now().Add(-15 * time.Minute)
+	snaps, err := uc.geoRepo.GetAllRecentLocations(ctx, since)
+	if err != nil {
+		return nil, err
+	}
+	ids := make([]uuid.UUID, 0, len(snaps))
+	for _, s := range snaps {
+		ids = append(ids, s.DriverID)
+	}
+	drivers, _ := uc.driverRepo.GetByIDs(ctx, ids)
+	result := make([]*DriverLocation, 0, len(snaps))
+	for _, s := range snaps {
+		d := drivers[s.DriverID]
+		if d == nil {
+			continue
+		}
+		snap := s
+		result = append(result, &DriverLocation{Driver: d, Location: snap})
+	}
+	return result, nil
 }
 
 func (uc *fleetUseCase) GetDriversWithLocation(ctx context.Context, ownerID uuid.UUID) ([]*DriverLocation, error) {

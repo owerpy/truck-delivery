@@ -70,6 +70,29 @@ func (r *GeoRepo) DeleteOlderThan(ctx context.Context, before time.Time) error {
 	return err
 }
 
+// GetAllRecentLocations — последняя точка КАЖДОГО водителя, кто слал координаты
+// после `since` (активные траки). Для карты всех машин у админа.
+func (r *GeoRepo) GetAllRecentLocations(ctx context.Context, since time.Time) ([]*entity.LocationSnapshot, error) {
+	q := `SELECT DISTINCT ON (driver_id) id, driver_id, order_id, lat, lng, accuracy, created_at
+	      FROM geo_snapshots
+	      WHERE created_at > $1
+	      ORDER BY driver_id, created_at DESC`
+	rows, err := r.db.Pool.Query(ctx, q, since)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*entity.LocationSnapshot
+	for rows.Next() {
+		s, err := r.scanSnapshot(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
 func (r *GeoRepo) GetLatestByDriverID(ctx context.Context, driverID uuid.UUID) (*entity.LocationSnapshot, error) {
 	q := `SELECT id, driver_id, order_id, lat, lng, accuracy, created_at
 	      FROM geo_snapshots WHERE driver_id=$1 ORDER BY created_at DESC LIMIT 1`

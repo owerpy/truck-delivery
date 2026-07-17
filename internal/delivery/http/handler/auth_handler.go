@@ -286,7 +286,11 @@ func parseAuthRole(raw string) entity.Role {
 		return entity.RoleDriver
 	case entity.RoleFleetOwner:
 		return entity.RoleFleetOwner
-	default:
+	case entity.RoleCustomer:
 		return entity.RoleCustomer
+	default:
+		// Пусто/неизвестно (старое приложение) — вернём пустую роль,
+		// usecase найдёт аккаунт по телефону (обратная совместимость).
+		return ""
 	}
 }
