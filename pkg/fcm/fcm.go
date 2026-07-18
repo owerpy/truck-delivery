@@ -189,7 +189,15 @@ type v1Notif struct {
 }
 
 type v1Android struct {
-	Priority string `json:"priority"`
+	Priority     string          `json:"priority"`
+	Notification *v1AndroidNotif `json:"notification,omitempty"`
+}
+
+// v1AndroidNotif — Android-специфика: канал со звуком (тот же id, что в приложении),
+// чтобы уведомления в фоне приходили со звуком и вибрацией.
+type v1AndroidNotif struct {
+	ChannelID string `json:"channel_id,omitempty"`
+	Sound     string `json:"sound,omitempty"`
 }
 
 // Send отправляет одно уведомление на устройство по его FCM-токену.
@@ -205,7 +213,13 @@ func (s *Sender) Send(ctx context.Context, token, title, body string, data map[s
 		Token:        token,
 		Notification: v1Notif{Title: title, Body: body},
 		Data:         data,
-		Android:      v1Android{Priority: "high"},
+		Android: v1Android{
+			Priority: "high",
+			Notification: &v1AndroidNotif{
+				ChannelID: "high_importance_channel",
+				Sound:     "default",
+			},
+		},
 	}}
 	b, _ := json.Marshal(msg)
 

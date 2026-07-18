@@ -9,7 +9,7 @@ import (
 type AssignmentStatus string
 
 const (
-	AssignmentStatusPending  AssignmentStatus = "pending" // оферта отправлена водителю +
+	AssignmentStatusPending  AssignmentStatus = "pending" // оферта отправлена водителю
 	AssignmentStatusAccepted AssignmentStatus = "accepted"
 	AssignmentStatusRejected AssignmentStatus = "rejected"
 	AssignmentStatusExpired  AssignmentStatus = "expired" // таймаут истёк
