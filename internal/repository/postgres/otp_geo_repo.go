@@ -70,6 +70,38 @@ func (r *GeoRepo) DeleteOlderThan(ctx context.Context, before time.Time) error {
 	return err
 }
 
+// GetStaleActiveDrivers — водители с активным рейсом, от которых нет точек
+// дольше staleAfter (для воркера пробуждения). Только с непустым FCM-токеном.
+func (r *GeoRepo) GetStaleActiveDrivers(ctx context.Context, staleAfter time.Duration) ([]entity.StaleDriver, error) {
+	q := `
+	SELECT o.id, dp.user_id, u.fcm_token
+	FROM orders o
+	JOIN driver_profiles dp ON dp.id = o.assigned_driver_id
+	JOIN users u ON u.id = dp.user_id
+	LEFT JOIN LATERAL (
+		SELECT created_at FROM geo_snapshots gs
+		WHERE gs.driver_id = dp.id
+		ORDER BY created_at DESC LIMIT 1
+	) lg ON true
+	WHERE o.status IN ('driver_picked','to_pickup','arrived_pickup','loading','in_progress')
+	  AND u.fcm_token <> ''
+	  AND (lg.created_at IS NULL OR lg.created_at < $1)`
+	rows, err := r.db.Pool.Query(ctx, q, time.Now().Add(-staleAfter))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []entity.StaleDriver
+	for rows.Next() {
+		var d entity.StaleDriver
+		if err := rows.Scan(&d.OrderID, &d.UserID, &d.FCMToken); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
 // GetAllRecentLocations — последняя точка КАЖДОГО водителя, кто слал координаты
 // после `since` (активные траки). Для карты всех машин у админа.
 func (r *GeoRepo) GetAllRecentLocations(ctx context.Context, since time.Time) ([]*entity.LocationSnapshot, error) {

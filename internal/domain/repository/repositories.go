@@ -59,6 +59,7 @@ type GeoRepository interface {
 	GetLatestByDriverID(ctx context.Context, driverID uuid.UUID) (*entity.LocationSnapshot, error)
 	GetLatestByOrderID(ctx context.Context, orderID uuid.UUID) (*entity.LocationSnapshot, error)
 	GetAllRecentLocations(ctx context.Context, since time.Time) ([]*entity.LocationSnapshot, error)
+	GetStaleActiveDrivers(ctx context.Context, staleAfter time.Duration) ([]entity.StaleDriver, error)
 	DeleteOlderThan(ctx context.Context, before time.Time) error
 }
 

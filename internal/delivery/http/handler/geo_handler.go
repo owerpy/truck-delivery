@@ -200,9 +200,14 @@ func (h *GeoHandler) GetOrderLocation(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"data": nil})
 		return
 	}
+	staleSeconds := int(time.Since(snap.CreatedAt).Seconds())
+	if staleSeconds < 0 {
+		staleSeconds = 0
+	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{
 		"lat": snap.Lat, "lng": snap.Lng,
-		"accuracy":   snap.Accuracy,
-		"updated_at": snap.CreatedAt.Format(time.RFC3339),
+		"accuracy":      snap.Accuracy,
+		"updated_at":    snap.CreatedAt.Format(time.RFC3339),
+		"stale_seconds": staleSeconds,
 	}})
 }

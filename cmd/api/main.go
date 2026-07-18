@@ -21,6 +21,7 @@ import (
 	orderUC "github.com/truck-delivery/platform/internal/usecase/order"
 	ratingUC "github.com/truck-delivery/platform/internal/usecase/rating"
 	tariffUC "github.com/truck-delivery/platform/internal/usecase/tariff"
+	wakeUC "github.com/truck-delivery/platform/internal/usecase/wake"
 	"github.com/truck-delivery/platform/pkg/fcm"
 	"github.com/truck-delivery/platform/pkg/jwt"
 	"github.com/truck-delivery/platform/pkg/logger"
@@ -83,7 +84,7 @@ func main() {
 	orderHandler := handler.NewOrderHandlerWithDriver(orderUseCase, driverRepo, userRepo, vehicleRepo, ratingRepo, notifUseCase)
 	ratingHandler := handler.NewRatingHandler(ratingUseCase, driverRepo)
 	geoHandler := handler.NewGeoHandlerWithDriver(geoRepo, driverRepo, orderRepo)
-	fleetHandler := handler.NewFleetHandlerFull(fleetUseCase, orderRepo, userRepo, driverRepo, vehicleRepo, ratingRepo)
+	fleetHandler := handler.NewFleetHandlerFull(fleetUseCase, orderRepo, userRepo, driverRepo, vehicleRepo, ratingRepo, notifUseCase)
 	driverStatsHandler := handler.NewDriverStatsHandler(orderRepo, driverRepo, ratingRepo, userRepo, fleetRepo)
 	tariffHandler := handler.NewTariffHandler(tariffUseCase)
 	adminHandler := handler.NewAdminHandler(adminUseCase)
@@ -117,6 +118,9 @@ func main() {
 	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
 	defer cleanupCancel()
 	cleanupUC.New(geoRepo, otpRepo, logger.L()).Start(cleanupCtx)
+
+	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
+	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)
 
 	go func() {
 		fmt.Printf("🚛 Truck Delivery API on :%d\n", port)

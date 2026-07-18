@@ -206,19 +206,46 @@ func (h *OrderHandler) GetByID(c *gin.Context) {
 	dto.OK(c, h.enrichOrder(c, order))
 }
 
+// notifyCustomerByOrder шлёт push заказчику заявки (если уведомления включены).
+func (h *OrderHandler) notifyCustomerByOrder(id uuid.UUID, title, body, typ string) {
+	if h.notifUC == nil {
+		return
+	}
+	order, _ := h.uc.GetByID(context.Background(), id, uuid.Nil, entity.RoleAdmin)
+	if order == nil {
+		return
+	}
+	go h.notifUC.NotifyUser(context.Background(), order.CustomerID, title, body,
+		map[string]string{"order_id": id.String(), "type": typ})
+}
+
 func (h *OrderHandler) Cancel(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		dto.BadRequest(c, "invalid order id")
 		return
 	}
-	if err := h.uc.Cancel(c.Request.Context(), id, middleware.MustUserID(c), middleware.MustRole(c)); err != nil {
+	role := middleware.MustRole(c)
+	// Запоминаем назначенного водителя ДО отмены, чтобы уведомить его.
+	var driverUserID uuid.UUID
+	if pre, _ := h.uc.GetByID(context.Background(), id, uuid.Nil, entity.RoleAdmin); pre != nil && pre.AssignedDriverID != nil {
+		if prof, derr := h.driverRepo.GetByID(context.Background(), *pre.AssignedDriverID); derr == nil && prof != nil {
+			driverUserID = prof.UserID
+		}
+	}
+	if err := h.uc.Cancel(c.Request.Context(), id, middleware.MustUserID(c), role); err != nil {
 		if domainerrors.Is(err, domainerrors.ErrForbidden) {
 			dto.Forbidden(c)
 			return
 		}
 		dto.Internal(c, err)
 		return
+	}
+	// Отменил заказчик, а водитель уже был назначен — предупредим водителя.
+	if role == entity.RoleCustomer && driverUserID != uuid.Nil && h.notifUC != nil {
+		go h.notifUC.NotifyUser(context.Background(), driverUserID,
+			"Заявка отменена ❌", "Заказчик отменил заявку",
+			map[string]string{"order_id": id.String(), "type": "order_cancelled"})
 	}
 	dto.NoContent(c)
 }
@@ -271,6 +298,7 @@ func (h *OrderHandler) ToPickup(c *gin.Context) {
 		dto.Fail(c, http.StatusConflict, "cannot change status")
 		return
 	}
+	h.notifyCustomerByOrder(id, "Водитель выехал за грузом 🚚", "Водитель направляется на погрузку", "to_pickup")
 	dto.OK(c, gin.H{"message": "departed to pickup"})
 }
 
@@ -290,6 +318,7 @@ func (h *OrderHandler) Arrived(c *gin.Context) {
 		dto.Fail(c, http.StatusConflict, "cannot change status")
 		return
 	}
+	h.notifyCustomerByOrder(id, "Водитель на погрузке 📦", "Водитель прибыл на место погрузки", "arrived_pickup")
 	dto.OK(c, gin.H{"message": "arrived at pickup"})
 }
 
@@ -353,6 +382,7 @@ func (h *OrderHandler) Complete(c *gin.Context) {
 		dto.Internal(c, err)
 		return
 	}
+	h.notifyCustomerByOrder(id, "Груз доставлен ✅", "Ваш груз успешно доставлен", "completed")
 	dto.OK(c, gin.H{"message": "delivery completed"})
 }
 

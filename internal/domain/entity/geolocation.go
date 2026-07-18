@@ -36,3 +36,11 @@ func NewLocationSnapshot(driverID uuid.UUID, orderID *uuid.UUID, lat, lng, accur
 func (l *LocationSnapshot) ToGeoPoint() GeoPoint {
 	return GeoPoint{Lat: l.Lat, Lng: l.Lng}
 }
+
+// StaleDriver — водитель с активным рейсом, от которого давно нет координат.
+// Используется воркером пробуждения для отправки wake-push.
+type StaleDriver struct {
+	OrderID  uuid.UUID
+	UserID   uuid.UUID
+	FCMToken string
+}

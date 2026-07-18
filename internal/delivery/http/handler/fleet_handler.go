@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"context"
+	notifUC "github.com/truck-delivery/platform/internal/usecase/notification"
 	"net/http"
 	"time"
 
@@ -20,6 +22,7 @@ type FleetHandler struct {
 	driverRepo  repository.DriverRepository
 	vehicleRepo repository.VehicleRepository
 	ratingRepo  repository.RatingRepository
+	notifUC     *notifUC.UseCase
 }
 
 func NewFleetHandler(uc fleetUC.UseCase) *FleetHandler {
@@ -34,6 +37,7 @@ func NewFleetHandlerFull(
 	driverRepo repository.DriverRepository,
 	vehicleRepo repository.VehicleRepository,
 	ratingRepo repository.RatingRepository,
+	notif *notifUC.UseCase,
 ) *FleetHandler {
 	return &FleetHandler{
 		uc:          uc,
@@ -42,6 +46,7 @@ func NewFleetHandlerFull(
 		driverRepo:  driverRepo,
 		vehicleRepo: vehicleRepo,
 		ratingRepo:  ratingRepo,
+		notifUC:     notif,
 	}
 }
 
@@ -575,6 +580,12 @@ func (h *FleetHandler) AssignOrder(c *gin.Context) {
 	if profile, perr := h.driverRepo.GetByID(c.Request.Context(), driverProfileID); perr == nil && profile != nil {
 		profile.SetBusy()
 		_ = h.driverRepo.Update(c.Request.Context(), profile)
+		// Уведомляем водителя о назначенной заявке.
+		if h.notifUC != nil {
+			go h.notifUC.NotifyUser(context.Background(), profile.UserID,
+				"Вам назначена заявка 📋", "Владелец автопарка назначил вам заявку № "+order.OrderNumber,
+				map[string]string{"order_id": order.ID.String(), "type": "order_assigned"})
+		}
 	}
 
 	_ = h.orderRepo.LogStatusChange(c.Request.Context(), order.ID, prev, entity.OrderStatusDriverPicked)
