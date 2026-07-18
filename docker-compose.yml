@@ -63,6 +63,9 @@ services:
       JWT_REFRESH_TTL_DAYS:  30
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       FCM_SERVER_KEY:     ${FCM_SERVER_KEY:-}
+      FCM_CREDENTIALS_FILE: /app/fcm-key.json
+    volumes:
+      - ./fcm-key.json:/app/fcm-key.json:ro
     networks: [truck_net]
     # Порт наружу не публикуется — доступ только через nginx (80/443).
     # Для локальной отладки без nginx можно временно добавить:
