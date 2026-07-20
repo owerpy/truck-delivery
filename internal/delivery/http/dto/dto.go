@@ -31,7 +31,7 @@ func Unauthorized(c *gin.Context)           { Fail(c, http.StatusUnauthorized, "
 func Forbidden(c *gin.Context)              { Fail(c, http.StatusForbidden, "forbidden") }
 func NotFound(c *gin.Context)               { Fail(c, http.StatusNotFound, "not found") }
 
-// Internal логирует детали внутрь и наружу отдаёт ообобщённое сообщение
+// Internal логирует детали внутрь и наружу отдаёт обобщённое сообщение
 // (без SQL/стека), чтобы не утекали внутренние детали.
 func Internal(c *gin.Context, err error) {
 	logger.Error("internal error",

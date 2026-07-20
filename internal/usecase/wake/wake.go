@@ -22,7 +22,7 @@ const (
 
 // Pusher — минимальный интерфейс отправителя FCM (реализует pkg/fcm.Sender).
 type Pusher interface {
-	Send(ctx context.Context, token, title, body string, data map[string]string) error
+	SendData(ctx context.Context, token string, data map[string]string) error
 	Enabled() bool
 }
 
@@ -86,11 +86,8 @@ func (w *Worker) runOnce(ctx context.Context) {
 			"type":     "resume_tracking",
 			"order_id": d.OrderID.String(),
 		}
-		// Тихий wake: заголовок/тело короткие (некоторые ОС требуют notification,
-		// чтобы доставить high-priority сообщение убитому приложению).
-		if err := w.push.Send(ctx, d.FCMToken,
-			"Отслеживание рейса", "Приложение возобновляет передачу местоположения",
-			data); err != nil {
+		// Тихий wake — только данные, без уведомления в шторке.
+		if err := w.push.SendData(ctx, d.FCMToken, data); err != nil {
 			if w.log != nil {
 				w.log.Warn("wake worker: push failed",
 					zap.String("user", d.UserID.String()), zap.Error(err))

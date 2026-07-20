@@ -205,10 +205,6 @@ func (s *Sender) Send(ctx context.Context, token, title, body string, data map[s
 	if !s.Enabled() || token == "" {
 		return nil
 	}
-	at, err := s.getAccessToken(ctx)
-	if err != nil {
-		return err
-	}
 	msg := v1Message{Message: v1Inner{
 		Token:        token,
 		Notification: v1Notif{Title: title, Body: body},
@@ -221,6 +217,28 @@ func (s *Sender) Send(ctx context.Context, token, title, body string, data map[s
 			},
 		},
 	}}
+	return s.doSend(ctx, msg)
+}
+
+// SendData — ТИХИЙ push только с данными (без notification). Пробуждает
+// приложение в фоне, но НЕ показывает уведомление в шторке. Для wake-push.
+func (s *Sender) SendData(ctx context.Context, token string, data map[string]string) error {
+	if !s.Enabled() || token == "" {
+		return nil
+	}
+	msg := v1Message{Message: v1Inner{
+		Token:   token,
+		Data:    data,
+		Android: v1Android{Priority: "high"},
+	}}
+	return s.doSend(ctx, msg)
+}
+
+func (s *Sender) doSend(ctx context.Context, msg v1Message) error {
+	at, err := s.getAccessToken(ctx)
+	if err != nil {
+		return err
+	}
 	b, _ := json.Marshal(msg)
 
 	endpoint := fmt.Sprintf("https://fcm.googleapis.com/v1/projects/%s/messages:send", s.sa.ProjectID)
