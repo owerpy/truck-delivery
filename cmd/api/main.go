@@ -13,6 +13,7 @@ import (
 	"github.com/truck-delivery/platform/config"
 	deliveryHTTP "github.com/truck-delivery/platform/internal/delivery/http"
 	"github.com/truck-delivery/platform/internal/delivery/http/handler"
+	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/repository/postgres"
 	adminUC "github.com/truck-delivery/platform/internal/usecase/admin"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
@@ -114,7 +115,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", port),
-		Handler:      engineWithWebapp(router),
+		Handler:      engineWithWebapp(router, jwtSvc, telegramRepo, tgBot),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -154,8 +155,25 @@ func main() {
 }
 
 // engineWithWebapp дорегистрирует встроенный Telegram Mini App поверх основного роутера.
-func engineWithWebapp(r *deliveryHTTP.Router) *gin.Engine {
+func engineWithWebapp(r *deliveryHTTP.Router, jwtSvc *jwt.Service,
+	tgRepo *postgres.TelegramRepo, bot *tgbot.Bot) *gin.Engine {
 	e := r.Setup()
 	webapp.Register(e, os.Getenv("TELEGRAM_BOT_USERNAME"))
+	// Кнопка «фоновая трансляция» в мини-аппе: бот присылает пошаговую подсказку в чат.
+	e.POST("/api/v1/telegram/live-hint", middleware.Auth(jwtSvc), func(c *gin.Context) {
+		uid := middleware.MustUserID(c)
+		tgID, ok := tgRepo.GetTelegramIDByUserID(c.Request.Context(), uid)
+		if ok && bot.Enabled() {
+			go bot.SendMessage(context.Background(), tgID,
+				"📍 Фоновая трансляция геопозиции\n\n"+
+					"Чтобы заказчик видел вас при закрытой мини-аппе:\n"+
+					"1) Нажмите 📎 (скрепку) внизу\n"+
+					"2) Выберите «Геопозиция»\n"+
+					"3) «Транслировать геопозицию» → 8 часов\n"+
+					"4) Отправить\n\n"+
+					"Когда завершите рейс — остановите трансляцию.")
+		}
+		c.JSON(200, gin.H{"data": gin.H{"sent": ok}})
+	})
 	return e
 }
