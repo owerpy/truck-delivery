@@ -84,6 +84,7 @@ func (r *Router) Setup() *gin.Engine {
 	api := e.Group("/api/v1")
 
 	auth := api.Group("/auth")
+	auth.POST("/telegram", r.authHandler.TelegramAuth)
 	{
 		auth.POST("/send-otp", r.authHandler.SendOTP)
 		auth.POST("/verify-otp", r.authHandler.VerifyOTP)

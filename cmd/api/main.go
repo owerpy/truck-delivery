@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"github.com/gin-gonic/gin"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,11 +22,14 @@ import (
 	orderUC "github.com/truck-delivery/platform/internal/usecase/order"
 	ratingUC "github.com/truck-delivery/platform/internal/usecase/rating"
 	tariffUC "github.com/truck-delivery/platform/internal/usecase/tariff"
+	"github.com/truck-delivery/platform/internal/usecase/tgbridge"
 	wakeUC "github.com/truck-delivery/platform/internal/usecase/wake"
 	"github.com/truck-delivery/platform/pkg/fcm"
 	"github.com/truck-delivery/platform/pkg/jwt"
 	"github.com/truck-delivery/platform/pkg/logger"
 	"github.com/truck-delivery/platform/pkg/sms"
+	"github.com/truck-delivery/platform/pkg/tgbot"
+	"github.com/truck-delivery/platform/webapp"
 )
 
 func main() {
@@ -57,6 +61,7 @@ func main() {
 	defer db.Pool.Close()
 
 	userRepo := postgres.NewUserRepo(db)
+	telegramRepo := postgres.NewTelegramRepo(db)
 	orderRepo := postgres.NewOrderRepo(db)
 	driverRepo := postgres.NewDriverRepo(db)
 	vehicleRepo := postgres.NewVehicleRepo(db)
@@ -72,15 +77,16 @@ func main() {
 	smsSender := sms.NewStubSender()
 	fcmSender := fcm.New()
 
-	authUseCase := authUC.New(userRepo, driverRepo, vehicleRepo, otpRepo, fleetRepo, jwtSvc, smsSender)
+	authUseCase := authUC.New(userRepo, driverRepo, vehicleRepo, otpRepo, fleetRepo, jwtSvc, smsSender, telegramRepo)
 	orderUseCase := orderUC.NewWithDriver(orderRepo, driverRepo)
 	ratingUseCase := ratingUC.New(ratingRepo, orderRepo)
 	fleetUseCase := fleetUC.New(fleetRepo, driverRepo, geoRepo, userRepo)
 	tariffUseCase := tariffUC.New(tariffRepo)
 	adminUseCase := adminUC.New(userRepo, orderRepo)
-	notifUseCase := notifUC.New(userRepo, fcmSender)
+	tgBot := tgbot.New(os.Getenv("TELEGRAM_BOT_TOKEN"), os.Getenv("TG_WEBAPP_URL"), logger.L())
+	notifUseCase := notifUC.New(userRepo, fcmSender, telegramRepo, tgBot)
 
-	authHandler := handler.NewAuthHandler(authUseCase)
+	authHandler := handler.NewAuthHandler(authUseCase, os.Getenv("TELEGRAM_BOT_TOKEN"))
 	orderHandler := handler.NewOrderHandlerWithDriver(orderUseCase, driverRepo, userRepo, vehicleRepo, ratingRepo, notifUseCase)
 	ratingHandler := handler.NewRatingHandler(ratingUseCase, driverRepo)
 	geoHandler := handler.NewGeoHandlerWithDriver(geoRepo, driverRepo, orderRepo)
@@ -108,7 +114,7 @@ func main() {
 
 	srv := &http.Server{
 		Addr:         fmt.Sprintf(":%d", port),
-		Handler:      router.Setup(),
+		Handler:      engineWithWebapp(router),
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 30 * time.Second,
 		IdleTimeout:  60 * time.Second,
@@ -121,6 +127,14 @@ func main() {
 
 	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
 	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)
+
+	// Telegram-бот: контакты для входа + Live Location водителей + уведомления.
+	tgBridge := tgbridge.New(telegramRepo, driverRepo, orderRepo, geoRepo, logger.L())
+	tgBot.OnContact = func(ctx context.Context, tgID int64, phone string) {
+		_ = telegramRepo.UpsertContact(ctx, tgID, phone)
+	}
+	tgBot.OnLocation = tgBridge.HandleLocation
+	tgBot.Start(cleanupCtx)
 
 	go func() {
 		fmt.Printf("🚛 Truck Delivery API on :%d\n", port)
@@ -137,4 +151,11 @@ func main() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	srv.Shutdown(ctx)
+}
+
+// engineWithWebapp дорегистрирует встроенный Telegram Mini App поверх основного роутера.
+func engineWithWebapp(r *deliveryHTTP.Router) *gin.Engine {
+	e := r.Setup()
+	webapp.Register(e, os.Getenv("TELEGRAM_BOT_USERNAME"))
+	return e
 }

@@ -1,7 +1,11 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
+	"time"
+
+	"github.com/truck-delivery/platform/pkg/tgauth"
 
 	"github.com/gin-gonic/gin"
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
@@ -12,11 +16,12 @@ import (
 )
 
 type AuthHandler struct {
-	uc authUC.UseCase
+	uc         authUC.UseCase
+	tgBotToken string
 }
 
-func NewAuthHandler(uc authUC.UseCase) *AuthHandler {
-	return &AuthHandler{uc: uc}
+func NewAuthHandler(uc authUC.UseCase, telegramBotToken string) *AuthHandler {
+	return &AuthHandler{uc: uc, tgBotToken: telegramBotToken}
 }
 
 // POST /api/v1/auth/send-otp
@@ -293,4 +298,34 @@ func parseAuthRole(raw string) entity.Role {
 		// usecase найдёт аккаунт по телефону (обратная совместимость).
 		return ""
 	}
+}
+
+// POST /api/v1/auth/telegram — вход из Telegram Mini App по initData.
+func (h *AuthHandler) TelegramAuth(c *gin.Context) {
+	var req struct {
+		InitData string `json:"init_data" binding:"required"`
+		Role     string `json:"role"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, "init_data is required")
+		return
+	}
+	tgID, err := tgauth.ValidateInitData(req.InitData, h.tgBotToken, 24*time.Hour)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid telegram init data"})
+		return
+	}
+	tokens, err := h.uc.TelegramAuth(c.Request.Context(), tgID, parseAuthRole(req.Role))
+	if err != nil {
+		if errors.Is(err, authUC.ErrContactNotShared) {
+			c.JSON(http.StatusConflict, gin.H{"error": "share_contact_required"})
+			return
+		}
+		dto.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{
+		"access_token":  tokens.AccessToken,
+		"refresh_token": tokens.RefreshToken,
+	}})
 }

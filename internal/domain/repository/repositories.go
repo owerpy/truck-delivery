@@ -11,6 +11,7 @@ import (
 // ─── Order ───────────────────────────────────────────────────────────────────
 
 type OrderRepository interface {
+	GetActiveIDByDriver(ctx context.Context, driverProfileID uuid.UUID) (*uuid.UUID, error)
 	Create(ctx context.Context, order *entity.Order) error
 	GetByID(ctx context.Context, id uuid.UUID) (*entity.Order, error)
 	Update(ctx context.Context, order *entity.Order) error
@@ -130,4 +131,13 @@ type SupportRepository interface {
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]*entity.SupportTicket, error)
 	ListAll(ctx context.Context, limit, offset int) ([]*entity.SupportTicket, error)
 	Update(ctx context.Context, t *entity.SupportTicket) error
+}
+
+// TelegramRepository — контакты из бота и привязка telegram_id.
+type TelegramRepository interface {
+	UpsertContact(ctx context.Context, telegramID int64, phone string) error
+	GetPhoneByTelegramID(ctx context.Context, telegramID int64) (string, error)
+	SetUserTelegramID(ctx context.Context, userID uuid.UUID, telegramID int64) error
+	GetUserByTelegramAndRole(ctx context.Context, telegramID int64, role entity.Role) (*entity.User, error)
+	GetTelegramIDByUserID(ctx context.Context, userID uuid.UUID) (int64, bool)
 }

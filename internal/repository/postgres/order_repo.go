@@ -364,3 +364,17 @@ func scanOrder(row pgx.Row) (*entity.Order, error) {
 	}
 	return &o, nil
 }
+
+// GetActiveIDByDriver — id активной заявки водителя (для привязки точек из Telegram).
+func (r *OrderRepo) GetActiveIDByDriver(ctx context.Context, driverProfileID uuid.UUID) (*uuid.UUID, error) {
+	var id uuid.UUID
+	err := r.db.Pool.QueryRow(ctx, `
+		SELECT id FROM orders
+		WHERE assigned_driver_id = $1
+		  AND status IN ('in_progress','driver_picked','to_pickup','arrived_pickup','loading')
+		ORDER BY created_at DESC LIMIT 1`, driverProfileID).Scan(&id)
+	if err != nil {
+		return nil, err
+	}
+	return &id, nil
+}

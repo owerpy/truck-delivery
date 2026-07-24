@@ -25,6 +25,7 @@ type UseCase interface {
 	GetUserByID(ctx context.Context, id uuid.UUID) (*entity.User, error)
 	UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region, phone string) (*entity.User, error)
 	RefreshInviteCode(ctx context.Context, id uuid.UUID) (string, error)
+	TelegramAuth(ctx context.Context, telegramID int64, role entity.Role) (*TokenPair, error)
 }
 
 type TokenPair struct {
@@ -65,14 +66,15 @@ type RegisterFleetOwnerInput struct {
 // ─── Implementation ───────────────────────────────────────────────────────────
 
 type authUseCase struct {
-	userRepo    repository.UserRepository
-	driverRepo  repository.DriverRepository
-	vehicleRepo repository.VehicleRepository
-	otpRepo     repository.OTPRepository
-	fleetRepo   repository.FleetRepository
-	jwtSvc      *jwt.Service
-	smsSvc      sms.Sender
-	otpGen      *otp.Generator
+	userRepo     repository.UserRepository
+	driverRepo   repository.DriverRepository
+	vehicleRepo  repository.VehicleRepository
+	otpRepo      repository.OTPRepository
+	fleetRepo    repository.FleetRepository
+	jwtSvc       *jwt.Service
+	smsSvc       sms.Sender
+	otpGen       *otp.Generator
+	telegramRepo repository.TelegramRepository
 }
 
 func New(
@@ -83,16 +85,18 @@ func New(
 	fleetRepo repository.FleetRepository,
 	jwtSvc *jwt.Service,
 	smsSvc sms.Sender,
+	telegramRepo repository.TelegramRepository,
 ) UseCase {
 	return &authUseCase{
-		userRepo:    userRepo,
-		driverRepo:  driverRepo,
-		vehicleRepo: vehicleRepo,
-		otpRepo:     otpRepo,
-		fleetRepo:   fleetRepo,
-		jwtSvc:      jwtSvc,
-		smsSvc:      smsSvc,
-		otpGen:      otp.NewGenerator(),
+		userRepo:     userRepo,
+		driverRepo:   driverRepo,
+		vehicleRepo:  vehicleRepo,
+		otpRepo:      otpRepo,
+		fleetRepo:    fleetRepo,
+		jwtSvc:       jwtSvc,
+		smsSvc:       smsSvc,
+		otpGen:       otp.NewGenerator(),
+		telegramRepo: telegramRepo,
 	}
 }
 
@@ -386,4 +390,31 @@ func (uc *authUseCase) issueTokens(user *entity.User) (*TokenPair, error) {
 		return nil, err
 	}
 	return &TokenPair{AccessToken: access, RefreshToken: refresh}, nil
+}
+
+// ErrContactNotShared — пользователь ещё не поделился номером с ботом.
+var ErrContactNotShared = fmt.Errorf("telegram contact not shared")
+
+// TelegramAuth — вход через Telegram Mini App: телефон берётся из контакта,
+// которым пользователь поделился с ботом. SMS не требуется.
+func (uc *authUseCase) TelegramAuth(ctx context.Context, telegramID int64, role entity.Role) (*TokenPair, error) {
+	phone, err := uc.telegramRepo.GetPhoneByTelegramID(ctx, telegramID)
+	if err != nil || phone == "" {
+		return nil, ErrContactNotShared
+	}
+	if role == "" {
+		role = entity.RoleCustomer
+	}
+	user, err := uc.userRepo.GetByPhoneAndRole(ctx, phone, role)
+	if err != nil {
+		if createErr := uc.createPendingUser(ctx, phone, role); createErr != nil {
+			return nil, createErr
+		}
+		user, err = uc.userRepo.GetByPhoneAndRole(ctx, phone, role)
+		if err != nil {
+			return nil, err
+		}
+	}
+	_ = uc.telegramRepo.SetUserTelegramID(ctx, user.ID, telegramID)
+	return uc.issueTokens(user)
 }
