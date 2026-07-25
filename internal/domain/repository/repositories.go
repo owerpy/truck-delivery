@@ -137,6 +137,7 @@ type SupportRepository interface {
 type TelegramRepository interface {
 	UpsertContact(ctx context.Context, telegramID int64, phone string) error
 	GetPhoneByTelegramID(ctx context.Context, telegramID int64) (string, error)
+	HasContactByPhone(ctx context.Context, phone string) bool
 	SetUserTelegramID(ctx context.Context, userID uuid.UUID, telegramID int64) error
 	GetUserByTelegramAndRole(ctx context.Context, telegramID int64, role entity.Role) (*entity.User, error)
 	GetTelegramIDByUserID(ctx context.Context, userID uuid.UUID) (int64, bool)

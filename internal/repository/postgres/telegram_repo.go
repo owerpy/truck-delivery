@@ -49,3 +49,11 @@ func (r *TelegramRepo) GetTelegramIDByUserID(ctx context.Context, userID uuid.UU
 	}
 	return *tg, true
 }
+
+// HasContactByPhone — телефон подтверждён через Telegram (пользователь делился контактом с ботом).
+func (r *TelegramRepo) HasContactByPhone(ctx context.Context, phone string) bool {
+	var exists bool
+	err := r.db.Pool.QueryRow(ctx,
+		`SELECT EXISTS(SELECT 1 FROM telegram_contacts WHERE phone = $1)`, phone).Scan(&exists)
+	return err == nil && exists
+}

@@ -108,6 +108,7 @@ func (uc *authUseCase) createPendingUser(ctx context.Context, phone string, role
 		Role:       role,
 		UserType:   entity.UserTypeIndividual,
 		Status:     entity.UserStatusPending,
+		IsVerified: true, // номер подтверждён Telegram — OTP не нужен
 		InviteCode: entity.GenerateInviteCode(),
 		CreatedAt:  time.Now(),
 		UpdatedAt:  time.Now(),
@@ -203,6 +204,11 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string, role e
 // otpVerified проверяет, что для номера недавно был успешно подтверждён OTP.
 // Защищает регистрацию: нельзя зарегистрировать номер без подтверждения владения.
 func (uc *authUseCase) otpVerified(ctx context.Context, phone string) bool {
+	// Телефон, подтверждённый через Telegram (контакт у бота), не требует OTP:
+	// Telegram уже гарантировал владение номером.
+	if uc.telegramRepo != nil && uc.telegramRepo.HasContactByPhone(ctx, phone) {
+		return true
+	}
 	o, err := uc.otpRepo.GetLatestByPhone(ctx, phone)
 	if err != nil {
 		return false
