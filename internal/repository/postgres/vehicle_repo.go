@@ -86,11 +86,11 @@ func (r *VehicleRepo) GetByDriverIDs(ctx context.Context, driverIDs []uuid.UUID)
 }
 
 func (r *VehicleRepo) Update(ctx context.Context, v *entity.Vehicle) error {
-	q := `UPDATE vehicles SET driver_id=$2, fleet_id=$3, model=$4, type=$5,
-	             capacity_kg=$6, volume_m3=$7, is_available=$8, updated_at=NOW()
+	q := `UPDATE vehicles SET driver_id=$2, fleet_id=$3, plate_number=$4, model=$5, type=$6,
+	             capacity_kg=$7, volume_m3=$8, is_available=$9, updated_at=NOW()
 	      WHERE id=$1`
 	_, err := r.db.Pool.Exec(ctx, q,
-		v.ID, v.DriverID, v.FleetID, v.Model, v.Type,
+		v.ID, v.DriverID, v.FleetID, v.PlateNumber, v.Model, v.Type,
 		v.CapacityKg, v.VolumeM3, v.IsAvailable)
 	return err
 }
