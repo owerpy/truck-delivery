@@ -16,6 +16,12 @@ type UseCase interface {
 	RemoveDriver(ctx context.Context, ownerID, driverID uuid.UUID) error
 	LeaveFleet(ctx context.Context, driverUserID uuid.UUID) error
 	AddVehicle(ctx context.Context, ownerID, vehicleID uuid.UUID) error
+	// AddFleetVehicle — владелец добавляет машину и сразу закрепляет её за
+	// водителем своего парка. Машина попадает в парк через членство водителя.
+	AddFleetVehicle(ctx context.Context, ownerID, driverID uuid.UUID, plate, model, vType string, capacityKg, volumeM3 float64) (*entity.Vehicle, error)
+	// ReassignVehicle — сменить водителя у машины парка (машина остаётся в парке,
+	// пока новый водитель — тоже член этого парка).
+	ReassignVehicle(ctx context.Context, ownerID, vehicleID, newDriverID uuid.UUID) error
 	GetDrivers(ctx context.Context, ownerID uuid.UUID) ([]*entity.DriverProfile, error)
 	GetVehicles(ctx context.Context, ownerID uuid.UUID) ([]*entity.Vehicle, error)
 	GetDriversWithLocation(ctx context.Context, ownerID uuid.UUID) ([]*DriverLocation, error)
@@ -31,10 +37,11 @@ type DriverLocation struct {
 }
 
 type fleetUseCase struct {
-	fleetRepo  repository.FleetRepository
-	driverRepo repository.DriverRepository
-	geoRepo    repository.GeoRepository
-	userRepo   repository.UserRepository
+	fleetRepo   repository.FleetRepository
+	driverRepo  repository.DriverRepository
+	geoRepo     repository.GeoRepository
+	userRepo    repository.UserRepository
+	vehicleRepo repository.VehicleRepository
 }
 
 func New(
@@ -42,13 +49,60 @@ func New(
 	driverRepo repository.DriverRepository,
 	geoRepo repository.GeoRepository,
 	userRepo repository.UserRepository,
+	vehicleRepo repository.VehicleRepository,
 ) UseCase {
 	return &fleetUseCase{
-		fleetRepo:  fleetRepo,
-		driverRepo: driverRepo,
-		geoRepo:    geoRepo,
-		userRepo:   userRepo,
+		fleetRepo:   fleetRepo,
+		driverRepo:  driverRepo,
+		geoRepo:     geoRepo,
+		userRepo:    userRepo,
+		vehicleRepo: vehicleRepo,
 	}
+}
+
+// driverInFleet проверяет, что водитель — член парка этого владельца.
+func (uc *fleetUseCase) driverInFleet(ctx context.Context, ownerID, driverID uuid.UUID) (*entity.Fleet, error) {
+	fleet, err := uc.fleetRepo.GetByOwnerID(ctx, ownerID)
+	if err != nil {
+		return nil, domainerrors.ErrNotFound
+	}
+	drivers, err := uc.fleetRepo.GetDrivers(ctx, fleet.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range drivers {
+		if d.ID == driverID {
+			return fleet, nil
+		}
+	}
+	return nil, domainerrors.ErrForbidden
+}
+
+func (uc *fleetUseCase) AddFleetVehicle(ctx context.Context, ownerID, driverID uuid.UUID, plate, model, vType string, capacityKg, volumeM3 float64) (*entity.Vehicle, error) {
+	fleet, err := uc.driverInFleet(ctx, ownerID, driverID)
+	if err != nil {
+		return nil, err
+	}
+	v := entity.NewVehicle(driverID, plate, model, entity.VehicleType(vType), capacityKg, volumeM3)
+	fleetID := fleet.ID
+	v.FleetID = &fleetID
+	if err := uc.vehicleRepo.Create(ctx, v); err != nil {
+		return nil, err
+	}
+	return v, nil
+}
+
+func (uc *fleetUseCase) ReassignVehicle(ctx context.Context, ownerID, vehicleID, newDriverID uuid.UUID) error {
+	// новый водитель должен быть членом парка владельца
+	if _, err := uc.driverInFleet(ctx, ownerID, newDriverID); err != nil {
+		return err
+	}
+	v, err := uc.vehicleRepo.GetByID(ctx, vehicleID)
+	if err != nil {
+		return domainerrors.ErrNotFound
+	}
+	v.DriverID = newDriverID
+	return uc.vehicleRepo.Update(ctx, v)
 }
 
 func (uc *fleetUseCase) GetMyFleet(ctx context.Context, ownerID uuid.UUID) (*entity.Fleet, error) {

@@ -369,6 +369,72 @@ func (h *FleetHandler) AddDriver(c *gin.Context) {
 	dto.OK(c, gin.H{"message": "driver added"})
 }
 
+// AddFleetVehicle — владелец добавляет машину и закрепляет за водителем своего парка.
+// POST /fleet/vehicles  body: { driver_id, plate_number, model, type, capacity_kg, volume_m3 }
+func (h *FleetHandler) AddFleetVehicle(c *gin.Context) {
+	var req struct {
+		DriverID    string  `json:"driver_id"    binding:"required"`
+		PlateNumber string  `json:"plate_number" binding:"required"`
+		Model       string  `json:"model"`
+		Type        string  `json:"type"         binding:"required"`
+		CapacityKg  float64 `json:"capacity_kg"  binding:"required,gt=0"`
+		VolumeM3    float64 `json:"volume_m3"    binding:"required,gt=0"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	driverID, err := uuid.Parse(req.DriverID)
+	if err != nil {
+		dto.BadRequest(c, "invalid driver id")
+		return
+	}
+	ownerID := middleware.MustUserID(c)
+	v, err := h.uc.AddFleetVehicle(c.Request.Context(), ownerID, driverID,
+		req.PlateNumber, req.Model, req.Type, req.CapacityKg, req.VolumeM3)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{
+		"id":           v.ID.String(),
+		"driver_id":    v.DriverID.String(),
+		"plate_number": v.PlateNumber,
+		"model":        v.Model,
+		"type":         string(v.Type),
+		"capacity_kg":  v.CapacityKg,
+		"volume_m3":    v.VolumeM3,
+	}})
+}
+
+// ReassignVehicle — владелец меняет водителя у машины парка.
+// PATCH /fleet/vehicles/:id/driver  body: { driver_id }
+func (h *FleetHandler) ReassignVehicle(c *gin.Context) {
+	vehicleID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid vehicle id")
+		return
+	}
+	var req struct {
+		DriverID string `json:"driver_id" binding:"required"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	driverID, err := uuid.Parse(req.DriverID)
+	if err != nil {
+		dto.BadRequest(c, "invalid driver id")
+		return
+	}
+	ownerID := middleware.MustUserID(c)
+	if err := h.uc.ReassignVehicle(c.Request.Context(), ownerID, vehicleID, driverID); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"message": "vehicle reassigned"})
+}
+
 // GetMyVehicles — транспорт текущего водителя (для экрана «Мой трак»).
 func (h *FleetHandler) GetMyVehicles(c *gin.Context) {
 	profile, err := h.driverRepo.GetByUserID(c.Request.Context(), middleware.MustUserID(c))

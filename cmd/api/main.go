@@ -81,7 +81,7 @@ func main() {
 	authUseCase := authUC.New(userRepo, driverRepo, vehicleRepo, otpRepo, fleetRepo, jwtSvc, smsSender, telegramRepo)
 	orderUseCase := orderUC.NewWithDriver(orderRepo, driverRepo)
 	ratingUseCase := ratingUC.New(ratingRepo, orderRepo)
-	fleetUseCase := fleetUC.New(fleetRepo, driverRepo, geoRepo, userRepo)
+	fleetUseCase := fleetUC.New(fleetRepo, driverRepo, geoRepo, userRepo, vehicleRepo)
 	tariffUseCase := tariffUC.New(tariffRepo)
 	adminUseCase := adminUC.New(userRepo, orderRepo)
 	tgBot := tgbot.New(os.Getenv("TELEGRAM_BOT_TOKEN"), os.Getenv("TG_WEBAPP_URL"), logger.L())

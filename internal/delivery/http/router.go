@@ -143,6 +143,8 @@ func (r *Router) Setup() *gin.Engine {
 		fleet.GET("/drivers", r.fleetHandler.GetDrivers)
 		fleet.POST("/drivers", r.fleetHandler.AddDriver)
 		fleet.GET("/vehicles", r.fleetHandler.GetVehicles)
+		fleet.POST("/vehicles", r.fleetHandler.AddFleetVehicle)
+		fleet.PATCH("/vehicles/:id/driver", r.fleetHandler.ReassignVehicle)
 		fleet.POST("/orders/:id/assign", r.fleetHandler.AssignOrder)
 		fleet.DELETE("/drivers/:id", r.fleetHandler.RemoveDriver)
 	}
