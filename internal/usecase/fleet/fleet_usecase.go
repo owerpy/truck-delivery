@@ -26,6 +26,9 @@ type UseCase interface {
 	AddFleetVehicleByPlate(ctx context.Context, ownerID uuid.UUID, plate string, details *VehicleDetails) (*entity.Vehicle, error)
 	// ReassignVehicle — сменить водителя у машины парка.
 	ReassignVehicle(ctx context.Context, ownerID, vehicleID, newDriverID uuid.UUID) error
+	// RemoveVehicle — владелец удаляет машину из парка. Если у машины есть
+	// водитель — он тоже убирается из парка (машина и водитель связаны).
+	RemoveVehicle(ctx context.Context, ownerID, vehicleID uuid.UUID) error
 	GetDrivers(ctx context.Context, ownerID uuid.UUID) ([]*entity.DriverProfile, error)
 	GetVehicles(ctx context.Context, ownerID uuid.UUID) ([]*entity.Vehicle, error)
 	GetDriversWithLocation(ctx context.Context, ownerID uuid.UUID) ([]*DriverLocation, error)
@@ -150,6 +153,28 @@ func (uc *fleetUseCase) ReassignVehicle(ctx context.Context, ownerID, vehicleID,
 		return domainerrors.ErrNotFound
 	}
 	v.DriverID = &newDriverID
+	return uc.vehicleRepo.Update(ctx, v)
+}
+
+func (uc *fleetUseCase) RemoveVehicle(ctx context.Context, ownerID, vehicleID uuid.UUID) error {
+	fleet, err := uc.fleetRepo.GetByOwnerID(ctx, ownerID)
+	if err != nil {
+		return domainerrors.ErrNotFound
+	}
+	v, err := uc.vehicleRepo.GetByID(ctx, vehicleID)
+	if err != nil {
+		return domainerrors.ErrNotFound
+	}
+	// машина должна принадлежать этому парку
+	if v.FleetID == nil || *v.FleetID != fleet.ID {
+		return domainerrors.ErrForbidden
+	}
+	// если у машины есть водитель — убираем его из парка (машина и водитель связаны)
+	if v.DriverID != nil {
+		_ = uc.fleetRepo.RemoveDriver(ctx, fleet.ID, *v.DriverID)
+	}
+	// отвязываем машину от парка (сама машина остаётся у водителя, если он есть)
+	v.FleetID = nil
 	return uc.vehicleRepo.Update(ctx, v)
 }
 

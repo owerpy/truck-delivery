@@ -497,6 +497,22 @@ func (h *FleetHandler) ReassignVehicle(c *gin.Context) {
 	dto.OK(c, gin.H{"message": "vehicle reassigned"})
 }
 
+// RemoveVehicle — владелец удаляет машину из парка.
+// DELETE /fleet/vehicles/:id
+func (h *FleetHandler) RemoveVehicle(c *gin.Context) {
+	vehicleID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid vehicle id")
+		return
+	}
+	ownerID := middleware.MustUserID(c)
+	if err := h.uc.RemoveVehicle(c.Request.Context(), ownerID, vehicleID); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"message": "vehicle removed"})
+}
+
 // GetMyVehicles — транспорт текущего водителя (для экрана «Мой трак»).
 func (h *FleetHandler) GetMyVehicles(c *gin.Context) {
 	profile, err := h.driverRepo.GetByUserID(c.Request.Context(), middleware.MustUserID(c))
