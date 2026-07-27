@@ -32,6 +32,13 @@ func (r *VehicleRepo) GetByID(ctx context.Context, id uuid.UUID) (*entity.Vehicl
 	return r.scan(r.db.Pool.QueryRow(ctx, q, id))
 }
 
+// GetByPlate — поиск машины по гос-номеру (ключ связывания владелец↔водитель).
+func (r *VehicleRepo) GetByPlate(ctx context.Context, plate string) (*entity.Vehicle, error) {
+	q := `SELECT id, driver_id, fleet_id, plate_number, model, type, capacity_kg, volume_m3, is_available, created_at, updated_at
+	      FROM vehicles WHERE plate_number=$1`
+	return r.scan(r.db.Pool.QueryRow(ctx, q, plate))
+}
+
 func (r *VehicleRepo) GetByDriverID(ctx context.Context, driverID uuid.UUID) ([]*entity.Vehicle, error) {
 	q := `SELECT id, driver_id, fleet_id, plate_number, model, type, capacity_kg, volume_m3, is_available, created_at, updated_at
 	      FROM vehicles WHERE driver_id=$1 ORDER BY created_at DESC`
@@ -71,14 +78,20 @@ func (r *VehicleRepo) GetByDriverIDs(ctx context.Context, driverIDs []uuid.UUID)
 		if err != nil {
 			return nil, err
 		}
-		out[v.DriverID] = append(out[v.DriverID], v)
+		if v.DriverID != nil {
+			out[*v.DriverID] = append(out[*v.DriverID], v)
+		}
 	}
 	return out, rows.Err()
 }
 
 func (r *VehicleRepo) Update(ctx context.Context, v *entity.Vehicle) error {
-	q := `UPDATE vehicles SET is_available=$2, fleet_id=$3, updated_at=NOW() WHERE id=$1`
-	_, err := r.db.Pool.Exec(ctx, q, v.ID, v.IsAvailable, v.FleetID)
+	q := `UPDATE vehicles SET driver_id=$2, fleet_id=$3, model=$4, type=$5,
+	             capacity_kg=$6, volume_m3=$7, is_available=$8, updated_at=NOW()
+	      WHERE id=$1`
+	_, err := r.db.Pool.Exec(ctx, q,
+		v.ID, v.DriverID, v.FleetID, v.Model, v.Type,
+		v.CapacityKg, v.VolumeM3, v.IsAvailable)
 	return err
 }
 

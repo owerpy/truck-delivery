@@ -113,6 +113,7 @@ type FleetRepository interface {
 type VehicleRepository interface {
 	Create(ctx context.Context, v *entity.Vehicle) error
 	GetByID(ctx context.Context, id uuid.UUID) (*entity.Vehicle, error)
+	GetByPlate(ctx context.Context, plate string) (*entity.Vehicle, error)
 	GetByDriverID(ctx context.Context, driverID uuid.UUID) ([]*entity.Vehicle, error)
 	GetByDriverIDs(ctx context.Context, driverIDs []uuid.UUID) (map[uuid.UUID][]*entity.Vehicle, error)
 	Update(ctx context.Context, v *entity.Vehicle) error

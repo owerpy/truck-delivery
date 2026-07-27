@@ -68,6 +68,7 @@ type fleetVehicleDTO struct {
 	CapacityKg        float64  `json:"capacity_kg"`
 	VolumeM3          float64  `json:"volume_m3"`
 	IsAvailable       bool     `json:"is_available"`
+	HasDriver         bool     `json:"has_driver"`
 	DriverName        string   `json:"driver_name"`
 	DriverPhone       string   `json:"driver_phone"`
 	ActiveOrderNumber string   `json:"active_order_number"`
@@ -207,7 +208,9 @@ func (h *FleetHandler) GetVehicles(c *gin.Context) {
 	// по одному запросу на сущность вместо нескольких на каждую машину.
 	driverIDs := make([]uuid.UUID, 0, len(vehicles))
 	for _, v := range vehicles {
-		driverIDs = append(driverIDs, v.DriverID)
+		if v.DriverID != nil {
+			driverIDs = append(driverIDs, *v.DriverID)
+		}
 	}
 	profiles, _ := h.driverRepo.GetByIDs(ctx, driverIDs)
 	userIDs := make([]uuid.UUID, 0, len(profiles))
@@ -227,19 +230,22 @@ func (h *FleetHandler) GetVehicles(c *gin.Context) {
 			CapacityKg:  v.CapacityKg,
 			VolumeM3:    v.VolumeM3,
 			IsAvailable: v.IsAvailable,
+			HasDriver:   v.DriverID != nil,
 		}
-		if p := profiles[v.DriverID]; p != nil {
-			if u := users[p.UserID]; u != nil {
-				item.DriverName = u.FullName
-				item.DriverPhone = u.Phone
+		if v.DriverID != nil {
+			if p := profiles[*v.DriverID]; p != nil {
+				if u := users[p.UserID]; u != nil {
+					item.DriverName = u.FullName
+					item.DriverPhone = u.Phone
+				}
 			}
-		}
-		if o := active[v.DriverID]; o != nil {
-			item.ActiveOrderNumber = o.OrderNumber
-			item.ActiveOrderTo = orderTo(o)
-			item.ActiveOrderStatus = string(o.Status)
-			item.ActiveOrderFrom = orderFrom(o)
-			item.ActiveOrderRoute = orderRoute(o)
+			if o := active[*v.DriverID]; o != nil {
+				item.ActiveOrderNumber = o.OrderNumber
+				item.ActiveOrderTo = orderTo(o)
+				item.ActiveOrderStatus = string(o.Status)
+				item.ActiveOrderFrom = orderFrom(o)
+				item.ActiveOrderRoute = orderRoute(o)
+			}
 		}
 		out = append(out, item)
 	}
@@ -369,41 +375,97 @@ func (h *FleetHandler) AddDriver(c *gin.Context) {
 	dto.OK(c, gin.H{"message": "driver added"})
 }
 
-// AddFleetVehicle — владелец добавляет машину и закрепляет за водителем своего парка.
-// POST /fleet/vehicles  body: { driver_id, plate_number, model, type, capacity_kg, volume_m3 }
+// LookupVehicle — поиск машины по номеру (перед добавлением владельцем).
+// GET /fleet/vehicles/lookup?plate=XXX
+// Возвращает {found:true, vehicle:{...}} если машина есть, иначе {found:false}.
+func (h *FleetHandler) LookupVehicle(c *gin.Context) {
+	plate := c.Query("plate")
+	if plate == "" {
+		dto.BadRequest(c, "plate is required")
+		return
+	}
+	v, err := h.uc.LookupVehicleByPlate(c.Request.Context(), plate)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	if v == nil {
+		dto.OK(c, gin.H{"found": false})
+		return
+	}
+	driverName := ""
+	if v.DriverID != nil {
+		if p, e := h.driverRepo.GetByID(c.Request.Context(), *v.DriverID); e == nil {
+			if u, e2 := h.userRepo.GetByID(c.Request.Context(), p.UserID); e2 == nil {
+				driverName = u.FullName
+			}
+		}
+	}
+	dto.OK(c, gin.H{"found": true, "vehicle": gin.H{
+		"plate_number": v.PlateNumber,
+		"model":        v.Model,
+		"type":         string(v.Type),
+		"capacity_kg":  v.CapacityKg,
+		"volume_m3":    v.VolumeM3,
+		"has_driver":   v.DriverID != nil,
+		"driver_name":  driverName,
+	}})
+}
+
+// AddFleetVehicle — владелец добавляет машину по номеру.
+// POST /fleet/vehicles  body: { plate_number, [model, type, capacity_kg, volume_m3] }
+// Если машина уже есть — данные и водитель подтягиваются автоматически.
+// Если нет — обязательны model/type/capacity_kg/volume_m3 (владелец вводит вручную).
 func (h *FleetHandler) AddFleetVehicle(c *gin.Context) {
 	var req struct {
-		DriverID    string  `json:"driver_id"    binding:"required"`
 		PlateNumber string  `json:"plate_number" binding:"required"`
 		Model       string  `json:"model"`
-		Type        string  `json:"type"         binding:"required"`
-		CapacityKg  float64 `json:"capacity_kg"  binding:"required,gt=0"`
-		VolumeM3    float64 `json:"volume_m3"    binding:"required,gt=0"`
+		Type        string  `json:"type"`
+		CapacityKg  float64 `json:"capacity_kg"`
+		VolumeM3    float64 `json:"volume_m3"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		dto.BadRequest(c, err.Error())
 		return
 	}
-	driverID, err := uuid.Parse(req.DriverID)
+	ownerID := middleware.MustUserID(c)
+
+	// есть ли уже такая машина
+	existing, err := h.uc.LookupVehicleByPlate(c.Request.Context(), req.PlateNumber)
 	if err != nil {
-		dto.BadRequest(c, "invalid driver id")
+		dto.Internal(c, err)
 		return
 	}
-	ownerID := middleware.MustUserID(c)
-	v, err := h.uc.AddFleetVehicle(c.Request.Context(), ownerID, driverID,
-		req.PlateNumber, req.Model, req.Type, req.CapacityKg, req.VolumeM3)
+
+	var details *fleetUC.VehicleDetails
+	if existing == nil {
+		// машины нет — нужны данные от владельца
+		if req.Type == "" || req.CapacityKg <= 0 || req.VolumeM3 <= 0 {
+			// сигнализируем клиенту, что нужны доп. данные
+			c.JSON(http.StatusOK, gin.H{"data": gin.H{"need_details": true}})
+			return
+		}
+		details = &fleetUC.VehicleDetails{
+			Model:      req.Model,
+			Type:       req.Type,
+			CapacityKg: req.CapacityKg,
+			VolumeM3:   req.VolumeM3,
+		}
+	}
+
+	v, err := h.uc.AddFleetVehicleByPlate(c.Request.Context(), ownerID, req.PlateNumber, details)
 	if err != nil {
 		dto.Internal(c, err)
 		return
 	}
 	c.JSON(http.StatusCreated, gin.H{"data": gin.H{
 		"id":           v.ID.String(),
-		"driver_id":    v.DriverID.String(),
 		"plate_number": v.PlateNumber,
 		"model":        v.Model,
 		"type":         string(v.Type),
 		"capacity_kg":  v.CapacityKg,
 		"volume_m3":    v.VolumeM3,
+		"has_driver":   v.DriverID != nil,
 	}})
 }
 
@@ -487,6 +549,36 @@ func (h *FleetHandler) AddVehicle(c *gin.Context) {
 		dto.NotFound(c)
 		return
 	}
+
+	// Если машина с таким номером уже есть (владелец добавил её без водителя) —
+	// привязываем водителя к ней, а не создаём дубль. Данные водителя имеют
+	// приоритет (он «хозяин» машины), но fleet_id сохраняется.
+	if existing, e := h.vehicleRepo.GetByPlate(c.Request.Context(), req.PlateNumber); e == nil && existing != nil {
+		if existing.DriverID != nil && *existing.DriverID != profile.ID {
+			dto.Fail(c, http.StatusConflict, "vehicle with this plate already belongs to another driver")
+			return
+		}
+		did := profile.ID
+		existing.DriverID = &did
+		existing.Model = req.Model
+		existing.Type = entity.VehicleType(req.Type)
+		existing.CapacityKg = req.CapacityKg
+		existing.VolumeM3 = req.VolumeM3
+		if err := h.vehicleRepo.Update(c.Request.Context(), existing); err != nil {
+			dto.Internal(c, err)
+			return
+		}
+		c.JSON(http.StatusCreated, gin.H{"data": gin.H{
+			"id":           existing.ID.String(),
+			"plate_number": existing.PlateNumber,
+			"model":        existing.Model,
+			"type":         string(existing.Type),
+			"capacity_kg":  existing.CapacityKg,
+			"volume_m3":    existing.VolumeM3,
+		}})
+		return
+	}
+
 	v := entity.NewVehicle(profile.ID, req.PlateNumber, req.Model, entity.VehicleType(req.Type), req.CapacityKg, req.VolumeM3)
 	if err := h.vehicleRepo.Create(c.Request.Context(), v); err != nil {
 		dto.Internal(c, err)

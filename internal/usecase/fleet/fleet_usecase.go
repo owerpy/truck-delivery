@@ -16,11 +16,15 @@ type UseCase interface {
 	RemoveDriver(ctx context.Context, ownerID, driverID uuid.UUID) error
 	LeaveFleet(ctx context.Context, driverUserID uuid.UUID) error
 	AddVehicle(ctx context.Context, ownerID, vehicleID uuid.UUID) error
-	// AddFleetVehicle — владелец добавляет машину и сразу закрепляет её за
-	// водителем своего парка. Машина попадает в парк через членство водителя.
-	AddFleetVehicle(ctx context.Context, ownerID, driverID uuid.UUID, plate, model, vType string, capacityKg, volumeM3 float64) (*entity.Vehicle, error)
-	// ReassignVehicle — сменить водителя у машины парка (машина остаётся в парке,
-	// пока новый водитель — тоже член этого парка).
+	// LookupVehicleByPlate — поиск машины по номеру: возвращает найденную машину
+	// (с данными и водителем) либо nil, если такой ещё нет.
+	LookupVehicleByPlate(ctx context.Context, plate string) (*entity.Vehicle, error)
+	// AddFleetVehicleByPlate — владелец добавляет машину по номеру.
+	// Если машина уже есть (зарегистрирована водителем) — она и её водитель
+	// подтягиваются в парк. Если нет — создаётся машина без водителя по данным
+	// от владельца (details). Возвращает итоговую машину.
+	AddFleetVehicleByPlate(ctx context.Context, ownerID uuid.UUID, plate string, details *VehicleDetails) (*entity.Vehicle, error)
+	// ReassignVehicle — сменить водителя у машины парка.
 	ReassignVehicle(ctx context.Context, ownerID, vehicleID, newDriverID uuid.UUID) error
 	GetDrivers(ctx context.Context, ownerID uuid.UUID) ([]*entity.DriverProfile, error)
 	GetVehicles(ctx context.Context, ownerID uuid.UUID) ([]*entity.Vehicle, error)
@@ -78,14 +82,58 @@ func (uc *fleetUseCase) driverInFleet(ctx context.Context, ownerID, driverID uui
 	return nil, domainerrors.ErrForbidden
 }
 
-func (uc *fleetUseCase) AddFleetVehicle(ctx context.Context, ownerID, driverID uuid.UUID, plate, model, vType string, capacityKg, volumeM3 float64) (*entity.Vehicle, error) {
-	fleet, err := uc.driverInFleet(ctx, ownerID, driverID)
+// VehicleDetails — данные машины, вводимые владельцем, когда машины ещё нет в базе.
+type VehicleDetails struct {
+	Model      string
+	Type       string
+	CapacityKg float64
+	VolumeM3   float64
+}
+
+func (uc *fleetUseCase) LookupVehicleByPlate(ctx context.Context, plate string) (*entity.Vehicle, error) {
+	v, err := uc.vehicleRepo.GetByPlate(ctx, plate)
 	if err != nil {
+		if err == domainerrors.ErrNotFound {
+			return nil, nil // нет такой машины — не ошибка
+		}
 		return nil, err
 	}
-	v := entity.NewVehicle(driverID, plate, model, entity.VehicleType(vType), capacityKg, volumeM3)
-	fleetID := fleet.ID
-	v.FleetID = &fleetID
+	return v, nil
+}
+
+func (uc *fleetUseCase) AddFleetVehicleByPlate(ctx context.Context, ownerID uuid.UUID, plate string, details *VehicleDetails) (*entity.Vehicle, error) {
+	fleet, err := uc.fleetRepo.GetByOwnerID(ctx, ownerID)
+	if err != nil {
+		return nil, domainerrors.ErrNotFound
+	}
+
+	existing, err := uc.vehicleRepo.GetByPlate(ctx, plate)
+	if err != nil && err != domainerrors.ErrNotFound {
+		return nil, err
+	}
+
+	if existing != nil {
+		// Машина уже есть (её зарегистрировал водитель). Привязываем к парку
+		// и, если у неё есть водитель, добавляем его в парк — он появится в
+		// разделе «Водители» автоматически.
+		fleetID := fleet.ID
+		existing.FleetID = &fleetID
+		if err := uc.vehicleRepo.Update(ctx, existing); err != nil {
+			return nil, err
+		}
+		if existing.DriverID != nil {
+			// добавить водителя в парк (идемпотентно — AddDriver обновляет членство)
+			_ = uc.AddDriver(ctx, ownerID, *existing.DriverID)
+		}
+		return existing, nil
+	}
+
+	// Машины нет — владелец добавляет по номеру с введёнными данными, без водителя.
+	if details == nil {
+		return nil, domainerrors.ErrNotFound // сигнал клиенту: нужны доп. данные
+	}
+	v := entity.NewFleetVehicle(fleet.ID, plate, details.Model,
+		entity.VehicleType(details.Type), details.CapacityKg, details.VolumeM3)
 	if err := uc.vehicleRepo.Create(ctx, v); err != nil {
 		return nil, err
 	}
@@ -101,7 +149,7 @@ func (uc *fleetUseCase) ReassignVehicle(ctx context.Context, ownerID, vehicleID,
 	if err != nil {
 		return domainerrors.ErrNotFound
 	}
-	v.DriverID = newDriverID
+	v.DriverID = &newDriverID
 	return uc.vehicleRepo.Update(ctx, v)
 }
 

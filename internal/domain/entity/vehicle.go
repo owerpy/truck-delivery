@@ -18,7 +18,7 @@ const (
 
 type Vehicle struct {
 	ID          uuid.UUID
-	DriverID    uuid.UUID
+	DriverID    *uuid.UUID // nil если водитель ещё не привязан (машина добавлена владельцем по номеру)
 	FleetID     *uuid.UUID
 	PlateNumber string
 	Model       string
@@ -34,7 +34,25 @@ func NewVehicle(driverID uuid.UUID, plateNumber, model string, vType VehicleType
 	now := time.Now()
 	return &Vehicle{
 		ID:          uuid.New(),
-		DriverID:    driverID,
+		DriverID:    &driverID,
+		PlateNumber: plateNumber,
+		Model:       model,
+		Type:        vType,
+		CapacityKg:  capacityKg,
+		VolumeM3:    volumeM3,
+		IsAvailable: true,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+}
+
+// NewFleetVehicle — машина, добавленная владельцем по номеру, ещё без водителя.
+func NewFleetVehicle(fleetID uuid.UUID, plateNumber, model string, vType VehicleType, capacityKg, volumeM3 float64) *Vehicle {
+	now := time.Now()
+	return &Vehicle{
+		ID:          uuid.New(),
+		DriverID:    nil,
+		FleetID:     &fleetID,
 		PlateNumber: plateNumber,
 		Model:       model,
 		Type:        vType,

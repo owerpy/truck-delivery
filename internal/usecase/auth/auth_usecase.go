@@ -275,6 +275,21 @@ func (uc *authUseCase) RegisterDriver(ctx context.Context, in RegisterDriverInpu
 		return nil, err
 	}
 
+	// Если машина с таким номером уже есть (владелец автопарка добавил её
+	// без водителя) — привязываем водителя к ней вместо создания дубля.
+	if existing, e := uc.vehicleRepo.GetByPlate(ctx, in.PlateNumber); e == nil && existing != nil {
+		did := profile.ID
+		existing.DriverID = &did
+		existing.Model = in.Model
+		existing.Type = in.VehicleType
+		existing.CapacityKg = in.CapacityKg
+		existing.VolumeM3 = in.VolumeM3
+		if err := uc.vehicleRepo.Update(ctx, existing); err != nil {
+			return nil, err
+		}
+		return user, nil
+	}
+
 	vehicle := entity.NewVehicle(profile.ID, in.PlateNumber, in.Model, in.VehicleType, in.CapacityKg, in.VolumeM3)
 	if err := uc.vehicleRepo.Create(ctx, vehicle); err != nil {
 		return nil, err

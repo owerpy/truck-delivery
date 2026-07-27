@@ -105,11 +105,14 @@ func (r *FleetRepo) GetDrivers(ctx context.Context, fleetID uuid.UUID) ([]*entit
 }
 
 func (r *FleetRepo) GetVehicles(ctx context.Context, fleetID uuid.UUID) ([]*entity.Vehicle, error) {
-	q := `SELECT v.id, v.driver_id, v.fleet_id, v.plate_number, v.model,
+	// Машины парка: либо привязаны напрямую (fleet_id — добавлены владельцем,
+	// возможно без водителя), либо принадлежат водителю-члену парка.
+	q := `SELECT DISTINCT v.id, v.driver_id, v.fleet_id, v.plate_number, v.model,
 	             v.type, v.capacity_kg, v.volume_m3, v.is_available, v.created_at, v.updated_at
 	      FROM vehicles v
-	      JOIN fleet_members fm ON fm.driver_id = v.driver_id
-	      WHERE fm.fleet_id = $1`
+	      LEFT JOIN fleet_members fm ON fm.driver_id = v.driver_id
+	      WHERE v.fleet_id = $1 OR fm.fleet_id = $1
+	      ORDER BY v.created_at DESC`
 	rows, err := r.db.Pool.Query(ctx, q, fleetID)
 	if err != nil {
 		return nil, err
