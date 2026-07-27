@@ -629,7 +629,7 @@ func (h *FleetHandler) UpdateVehicle(c *gin.Context) {
 		dto.NotFound(c)
 		return
 	}
-	if v.DriverID != profile.ID {
+	if v.DriverID == nil || *v.DriverID != profile.ID {
 		dto.Fail(c, http.StatusForbidden, "vehicle does not belong to you")
 		return
 	}
