@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -70,17 +71,46 @@ func (r *BoardRepo) CreateAd(ctx context.Context, a *entity.BoardAd) error {
 }
 
 // ListAds — лента объявлений с фильтром по типу (kind: "", "cargo", "truck").
-func (r *BoardRepo) ListAds(ctx context.Context, kind string, limit, offset int) ([]*entity.BoardAd, error) {
+// ListAds — лента объявлений с фильтрами.
+// Регионы из объявлений распознаёт ИИ, поэтому текстовые поля сравниваем
+// нестрого (вхождение без учёта регистра): «Ташкент» найдёт и «г. Ташкент».
+func (r *BoardRepo) ListAds(ctx context.Context, f entity.BoardFilter) ([]*entity.BoardAd, error) {
+	limit := f.Limit
 	if limit <= 0 || limit > 100 {
 		limit = 30
 	}
 	q := `SELECT ` + boardAdCols + ` FROM board_ads`
 	args := []any{}
-	if kind == entity.BoardKindCargo || kind == entity.BoardKindTruck {
-		q += ` WHERE kind=$1`
-		args = append(args, kind)
+	where := []string{}
+
+	add := func(cond string, val any) {
+		args = append(args, val)
+		where = append(where, fmt.Sprintf(cond, len(args)))
 	}
-	q += fmt.Sprintf(` ORDER BY created_at DESC LIMIT %d OFFSET %d`, limit, offset)
+
+	if f.Kind == entity.BoardKindCargo || f.Kind == entity.BoardKindTruck {
+		add("kind = $%d", f.Kind)
+	}
+	if f.FromCountry != "" {
+		add("from_country ILIKE '%%' || $%d || '%%'", f.FromCountry)
+	}
+	if f.FromRegion != "" {
+		add("from_region ILIKE '%%' || $%d || '%%'", f.FromRegion)
+	}
+	if f.ToCountry != "" {
+		add("to_country ILIKE '%%' || $%d || '%%'", f.ToCountry)
+	}
+	if f.ToRegion != "" {
+		add("to_region ILIKE '%%' || $%d || '%%'", f.ToRegion)
+	}
+	if f.VehicleType != "" {
+		add("vehicle_type = $%d", f.VehicleType)
+	}
+
+	if len(where) > 0 {
+		q += " WHERE " + strings.Join(where, " AND ")
+	}
+	q += fmt.Sprintf(` ORDER BY created_at DESC LIMIT %d OFFSET %d`, limit, f.Offset)
 
 	rows, err := r.db.Pool.Query(ctx, q, args...)
 	if err != nil {

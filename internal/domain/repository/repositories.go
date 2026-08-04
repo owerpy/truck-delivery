@@ -147,7 +147,7 @@ type TelegramRepository interface {
 // BoardRepository — доска объявлений (внешние объявления из TG-каналов).
 type BoardRepository interface {
 	CreateAd(ctx context.Context, a *entity.BoardAd) error
-	ListAds(ctx context.Context, kind string, limit, offset int) ([]*entity.BoardAd, error)
+	ListAds(ctx context.Context, f entity.BoardFilter) ([]*entity.BoardAd, error)
 	GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error)
 	DeleteOld(ctx context.Context, days int) (int64, error)
 	ListChannels(ctx context.Context, onlyActive bool) ([]*entity.BoardChannel, error)

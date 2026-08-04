@@ -44,3 +44,15 @@ type BoardChannel struct {
 	IsActive bool
 	AddedAt  time.Time
 }
+
+// BoardFilter — фильтры ленты доски объявлений.
+type BoardFilter struct {
+	Kind        string
+	FromCountry string
+	FromRegion  string
+	ToCountry   string
+	ToRegion    string
+	VehicleType string
+	Limit       int
+	Offset      int
+}

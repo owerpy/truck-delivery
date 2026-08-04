@@ -60,13 +60,23 @@ func boardChannelJSON(c *entity.BoardChannel) gin.H {
 
 // ── Водитель: лента доски ──
 
-// GET /board/ads?kind=&limit=&offset=
+// GET /board/ads?kind=&from_country=&from_region=&to_country=&to_region=&vehicle_type=&limit=&offset=
 func (h *BoardHandler) ListAds(c *gin.Context) {
-	kind := c.Query("kind") // "", "cargo", "truck"
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "30"))
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
 
-	ads, err := h.uc.ListAds(c.Request.Context(), kind, limit, offset)
+	f := entity.BoardFilter{
+		Kind:        c.Query("kind"), // "", "cargo", "truck"
+		FromCountry: c.Query("from_country"),
+		FromRegion:  c.Query("from_region"),
+		ToCountry:   c.Query("to_country"),
+		ToRegion:    c.Query("to_region"),
+		VehicleType: c.Query("vehicle_type"),
+		Limit:       limit,
+		Offset:      offset,
+	}
+
+	ads, err := h.uc.ListAds(c.Request.Context(), f)
 	if err != nil {
 		dto.BadRequest(c, err.Error())
 		return

@@ -10,7 +10,7 @@ import (
 
 type UseCase interface {
 	// Для водителей — лента доски.
-	ListAds(ctx context.Context, kind string, limit, offset int) ([]*entity.BoardAd, error)
+	ListAds(ctx context.Context, f entity.BoardFilter) ([]*entity.BoardAd, error)
 	GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error)
 
 	// Для userbot — добавление распознанного объявления.
@@ -31,8 +31,8 @@ func New(repo repository.BoardRepository) UseCase {
 	return &useCase{repo: repo}
 }
 
-func (uc *useCase) ListAds(ctx context.Context, kind string, limit, offset int) ([]*entity.BoardAd, error) {
-	return uc.repo.ListAds(ctx, kind, limit, offset)
+func (uc *useCase) ListAds(ctx context.Context, f entity.BoardFilter) ([]*entity.BoardAd, error) {
+	return uc.repo.ListAds(ctx, f)
 }
 
 func (uc *useCase) GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error) {
