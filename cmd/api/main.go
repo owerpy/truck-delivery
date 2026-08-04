@@ -17,6 +17,7 @@ import (
 	"github.com/truck-delivery/platform/internal/repository/postgres"
 	adminUC "github.com/truck-delivery/platform/internal/usecase/admin"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
+	boardUC "github.com/truck-delivery/platform/internal/usecase/board"
 	cleanupUC "github.com/truck-delivery/platform/internal/usecase/cleanup"
 	fleetUC "github.com/truck-delivery/platform/internal/usecase/fleet"
 	notifUC "github.com/truck-delivery/platform/internal/usecase/notification"
@@ -73,6 +74,7 @@ func main() {
 	fleetRepo := postgres.NewFleetRepo(db)
 	docRepo := postgres.NewDocumentRepo(db)
 	supportRepo := postgres.NewSupportRepo(db)
+	boardRepo := postgres.NewBoardRepo(db)
 
 	jwtSvc := jwt.NewService(cfg.JWT.Secret)
 	smsSender := sms.NewStubSender()
@@ -83,6 +85,7 @@ func main() {
 	ratingUseCase := ratingUC.New(ratingRepo, orderRepo)
 	fleetUseCase := fleetUC.New(fleetRepo, driverRepo, geoRepo, userRepo, vehicleRepo)
 	tariffUseCase := tariffUC.New(tariffRepo)
+	boardUseCase := boardUC.New(boardRepo)
 	adminUseCase := adminUC.New(userRepo, orderRepo)
 	tgBot := tgbot.New(os.Getenv("TELEGRAM_BOT_TOKEN"), os.Getenv("TG_WEBAPP_URL"), logger.L())
 	notifUseCase := notifUC.New(userRepo, fcmSender, telegramRepo, tgBot)
@@ -99,13 +102,14 @@ func main() {
 	fcmHandler := handler.NewFCMHandler(userRepo, fcmSender)
 	documentHandler := handler.NewDocumentHandler(docRepo, driverRepo)
 	supportHandler := handler.NewSupportHandler(supportRepo)
+	boardHandler := handler.NewBoardHandler(boardUseCase)
 
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
 		fleetHandler, driverStatsHandler, tariffHandler, adminHandler,
 		swaggerHandler, fcmHandler,
-		documentHandler, supportHandler,
+		documentHandler, supportHandler, boardHandler,
 	)
 
 	port := cfg.App.Port

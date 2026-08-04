@@ -143,3 +143,15 @@ type TelegramRepository interface {
 	GetUserByTelegramAndRole(ctx context.Context, telegramID int64, role entity.Role) (*entity.User, error)
 	GetTelegramIDByUserID(ctx context.Context, userID uuid.UUID) (int64, bool)
 }
+
+// BoardRepository — доска объявлений (внешние объявления из TG-каналов).
+type BoardRepository interface {
+	CreateAd(ctx context.Context, a *entity.BoardAd) error
+	ListAds(ctx context.Context, kind string, limit, offset int) ([]*entity.BoardAd, error)
+	GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error)
+	DeleteOld(ctx context.Context, days int) (int64, error)
+	ListChannels(ctx context.Context, onlyActive bool) ([]*entity.BoardChannel, error)
+	AddChannel(ctx context.Context, channel, title string) (*entity.BoardChannel, error)
+	SetChannelActive(ctx context.Context, id uuid.UUID, active bool) error
+	DeleteChannel(ctx context.Context, id uuid.UUID) error
+}

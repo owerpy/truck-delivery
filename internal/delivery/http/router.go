@@ -25,6 +25,7 @@ type Router struct {
 	fcmHandler         *handler.FCMHandler
 	documentHandler    *handler.DocumentHandler
 	supportHandler     *handler.SupportHandler
+	boardHandler       *handler.BoardHandler
 }
 
 func NewRouter(
@@ -41,6 +42,7 @@ func NewRouter(
 	fcmH *handler.FCMHandler,
 	documentH *handler.DocumentHandler,
 	supportH *handler.SupportHandler,
+	boardH *handler.BoardHandler,
 ) *Router {
 	return &Router{
 		engine:             gin.New(),
@@ -57,6 +59,7 @@ func NewRouter(
 		fcmHandler:         fcmH,
 		documentHandler:    documentH,
 		supportHandler:     supportH,
+		boardHandler:       boardH,
 	}
 }
 
@@ -133,6 +136,18 @@ func (r *Router) Setup() *gin.Engine {
 	api.POST("/tariffs/calculate", authMW, r.tariffHandler.Calculate)
 	api.POST("/tariffs", authMW, middleware.RequireRole(entity.RoleAdmin), r.tariffHandler.Create)
 	api.PUT("/tariffs/:id", authMW, middleware.RequireRole(entity.RoleAdmin), r.tariffHandler.Update)
+
+	// Доска объявлений: чтение — для водителей, управление каналами — для админа.
+	api.GET("/board/ads", authMW, middleware.RequireRole(entity.RoleDriver), r.boardHandler.ListAds)
+	api.GET("/board/ads/:id", authMW, middleware.RequireRole(entity.RoleDriver), r.boardHandler.GetAd)
+	adminBoard := api.Group("/admin/board")
+	adminBoard.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
+	{
+		adminBoard.GET("/channels", r.boardHandler.ListChannels)
+		adminBoard.POST("/channels", r.boardHandler.AddChannel)
+		adminBoard.PATCH("/channels/:id", r.boardHandler.SetChannelActive)
+		adminBoard.DELETE("/channels/:id", r.boardHandler.DeleteChannel)
+	}
 
 	fleet := api.Group("/fleet")
 	fleet.Use(authMW, middleware.RequireRole(entity.RoleFleetOwner))

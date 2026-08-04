@@ -1,0 +1,163 @@
+package handler
+
+import (
+	"strconv"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/truck-delivery/platform/internal/delivery/http/dto"
+	"github.com/truck-delivery/platform/internal/domain/entity"
+	"github.com/truck-delivery/platform/internal/usecase/board"
+)
+
+type BoardHandler struct {
+	uc board.UseCase
+}
+
+func NewBoardHandler(uc board.UseCase) *BoardHandler {
+	return &BoardHandler{uc: uc}
+}
+
+func boardAdJSON(a *entity.BoardAd) gin.H {
+	h := gin.H{
+		"id":               a.ID.String(),
+		"kind":             a.Kind,
+		"from_region":      a.FromRegion,
+		"to_region":        a.ToRegion,
+		"from_country":     a.FromCountry,
+		"to_country":       a.ToCountry,
+		"cargo_desc":       a.CargoDesc,
+		"vehicle_type":     a.VehicleType,
+		"price_text":       a.PriceText,
+		"date_text":        a.DateText,
+		"contact_phone":    a.ContactPhone,
+		"contact_username": a.ContactUsername,
+		"lang":             a.Lang,
+		"original_text":    a.OriginalText,
+		"source_channel":   a.SourceChannel,
+		"source_link":      a.SourceLink,
+		"created_at":       a.CreatedAt.Format(time.RFC3339),
+	}
+	if a.WeightKg != nil {
+		h["weight_kg"] = *a.WeightKg
+	}
+	if a.PostedAt != nil {
+		h["posted_at"] = a.PostedAt.Format(time.RFC3339)
+	}
+	return h
+}
+
+func boardChannelJSON(c *entity.BoardChannel) gin.H {
+	return gin.H{
+		"id":        c.ID.String(),
+		"channel":   c.Channel,
+		"title":     c.Title,
+		"is_active": c.IsActive,
+		"added_at":  c.AddedAt.Format(time.RFC3339),
+	}
+}
+
+// ── Водитель: лента доски ──
+
+// GET /board/ads?kind=&limit=&offset=
+func (h *BoardHandler) ListAds(c *gin.Context) {
+	kind := c.Query("kind") // "", "cargo", "truck"
+	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "30"))
+	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
+
+	ads, err := h.uc.ListAds(c.Request.Context(), kind, limit, offset)
+	if err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	out := make([]gin.H, 0, len(ads))
+	for _, a := range ads {
+		out = append(out, boardAdJSON(a))
+	}
+	dto.OK(c, out)
+}
+
+// GET /board/ads/:id
+func (h *BoardHandler) GetAd(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "bad id")
+		return
+	}
+	a, err := h.uc.GetAd(c.Request.Context(), id)
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
+	dto.OK(c, boardAdJSON(a))
+}
+
+// ── Админ: управление каналами ──
+
+// GET /admin/board/channels
+func (h *BoardHandler) ListChannels(c *gin.Context) {
+	list, err := h.uc.ListChannels(c.Request.Context(), false)
+	if err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	out := make([]gin.H, 0, len(list))
+	for _, ch := range list {
+		out = append(out, boardChannelJSON(ch))
+	}
+	dto.OK(c, out)
+}
+
+// POST /admin/board/channels {channel, title}
+func (h *BoardHandler) AddChannel(c *gin.Context) {
+	var req struct {
+		Channel string `json:"channel" binding:"required"`
+		Title   string `json:"title"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	ch, err := h.uc.AddChannel(c.Request.Context(), req.Channel, req.Title)
+	if err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	dto.Created(c, boardChannelJSON(ch))
+}
+
+// PATCH /admin/board/channels/:id {is_active}
+func (h *BoardHandler) SetChannelActive(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "bad id")
+		return
+	}
+	var req struct {
+		IsActive bool `json:"is_active"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	if err := h.uc.SetChannelActive(c.Request.Context(), id, req.IsActive); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	dto.OK(c, gin.H{"ok": true})
+}
+
+// DELETE /admin/board/channels/:id
+func (h *BoardHandler) DeleteChannel(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "bad id")
+		return
+	}
+	if err := h.uc.DeleteChannel(c.Request.Context(), id); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	dto.OK(c, gin.H{"ok": true})
+}
