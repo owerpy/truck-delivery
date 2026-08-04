@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Truck Delivery — Панель</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  :root{
+    --blue:#1565C0; --blue-d:#0E4C97; --orange:#FF8A1E;
+    --bg:#F4F5F7; --card:#FFFFFF; --line:#E4E7EC; --muted:#6B7280; --text:#1F2937;
+    --green:#1E9E5A; --red:#D64545;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;background:var(--bg);color:var(--text)}
+  button{font-family:inherit;cursor:pointer}
+  /* ---- login ---- */
+  #login{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:linear-gradient(135deg,#1E6FD0,#0E4C97)}
+  .login-card{background:#fff;border-radius:18px;padding:36px 32px;width:360px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+  .login-card h1{margin:0 0 4px;font-size:22px}
+  .login-card p{margin:0 0 22px;color:var(--muted);font-size:13px}
+  .field{width:100%;padding:13px 14px;border:1px solid var(--line);border-radius:10px;font-size:15px;margin-bottom:12px}
+  .field:focus{outline:none;border-color:var(--blue)}
+  .btn{width:100%;padding:13px;background:var(--blue);color:#fff;border:none;border-radius:10px;font-size:15px;font-weight:600}
+  .btn:hover{background:var(--blue-d)}
+  .btn.sec{background:#EEF2F7;color:var(--blue)}
+  .err{color:var(--red);font-size:13px;margin-bottom:10px;min-height:16px}
+  .hint{font-size:12px;color:var(--muted);margin-top:10px;text-align:center}
+  /* ---- shell ---- */
+  #app{display:none;height:100vh;grid-template-columns:220px 1fr;grid-template-rows:1fr}
+  .side{background:var(--blue-d);color:#fff;display:flex;flex-direction:column;padding:18px 0}
+  .brand{font-size:18px;font-weight:800;padding:0 22px 20px;display:flex;align-items:center;gap:10px}
+  .brand .dot{width:12px;height:12px;background:var(--orange);border-radius:3px}
+  .nav{flex:1}
+  .nav a{display:flex;align-items:center;gap:10px;padding:13px 22px;color:#C7D6EC;text-decoration:none;font-size:14px;border-left:3px solid transparent}
+  .nav a.active{background:rgba(255,255,255,.09);color:#fff;border-left-color:var(--orange)}
+  .nav a:hover{color:#fff}
+  .side-foot{padding:14px 22px;font-size:12px;color:#9DB4D4;border-top:1px solid rgba(255,255,255,.1)}
+  .side-foot button{background:none;border:none;color:#C7D6EC;font-size:13px;padding:0;margin-top:8px}
+  .main{overflow:auto;position:relative}
+  .topbar{background:#fff;border-bottom:1px solid var(--line);padding:14px 24px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+  .topbar h2{margin:0;font-size:18px}
+  .role-badge{font-size:12px;background:#EEF2F7;color:var(--blue);padding:4px 10px;border-radius:20px;font-weight:600}
+  .content{padding:24px}
+  /* ---- stats ---- */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:22px}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .stat .v{font-size:26px;font-weight:800}
+  .stat .l{font-size:12px;color:var(--muted);margin-top:2px}
+  /* ---- map ---- */
+  #map{height:calc(100vh - 52px)}
+  .map-legend{position:absolute;bottom:18px;left:18px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;z-index:500;box-shadow:0 4px 14px rgba(0,0,0,.08)}
+  .lg{display:flex;align-items:center;gap:7px;margin:3px 0}
+  .lg i{width:12px;height:12px;border-radius:50%;display:inline-block}
+  .truck-ic{font-size:26px;line-height:1;text-align:center}
+  /* ---- table ---- */
+  table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{text-align:left;padding:11px 14px;font-size:13px;border-bottom:1px solid var(--line)}
+  th{background:#FAFBFC;color:var(--muted);font-weight:600;text-transform:uppercase;font-size:11px;letter-spacing:.4px}
+  tr:last-child td{border-bottom:none}
+  tr:hover td{background:#FAFBFC}
+  .pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  .refresh{font-size:12px;color:var(--muted)}
+  .toolbar{display:flex;gap:10px;margin-bottom:14px;align-items:center}
+  .toolbar input{padding:9px 12px;border:1px solid var(--line);border-radius:9px;font-size:13px;width:240px}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="login">
+  <div class="login-card">
+    <h1>🚛 Truck Delivery</h1>
+    <p>Панель управления автопарком</p>
+    <div id="loginErr" class="err"></div>
+
+    <div id="stepPhone">
+      <select id="role" class="field">
+        <option value="admin">Администратор</option>
+        <option value="fleet_owner">Владелец автопарка</option>
+      </select>
+      <input id="phone" class="field" type="tel" placeholder="Телефон (напр. +998901234567)"/>
+      <button class="btn" onclick="sendOtp()">Получить код</button>
+    </div>
+
+    <div id="stepCode" style="display:none">
+      <input id="code" class="field" type="text" inputmode="numeric" maxlength="6" placeholder="Код из SMS (6 цифр)"/>
+      <button class="btn" onclick="verifyOtp()">Войти</button>
+      <button class="btn sec" style="margin-top:8px" onclick="backToPhone()">Назад</button>
+    </div>
+    <div class="hint">Доступ только для администраторов и владельцев автопарков.</div>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app">
+  <aside class="side">
+    <div class="brand"><span class="dot"></span> Truck Delivery</div>
+    <nav class="nav" id="nav">
+      <a data-tab="map" class="active" onclick="go('map')">🗺️ Карта</a>
+      <a data-tab="orders" onclick="go('orders')">📦 Заявки</a>
+      <a data-tab="people" onclick="go('people')">👤 <span id="peopleLabel">Пользователи</span></a>
+      <a data-tab="board" id="navBoard" onclick="go('board')" style="display:none">📋 Доска</a>
+    </nav>
+    <div class="side-foot">
+      <div id="whoami">—</div>
+      <button onclick="logout()">Выйти →</button>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <h2 id="pageTitle">Карта</h2>
+      <div style="display:flex;align-items:center;gap:12px">
+        <span class="refresh" id="refreshInfo"></span>
+        <span class="role-badge" id="roleBadge"></span>
+      </div>
+    </div>
+
+    <!-- MAP -->
+    <div id="tab-map">
+      <div id="map"></div>
+      <div class="map-legend">
+        <div class="lg"><i style="background:#1565C0"></i> В рейсе</div>
+        <div class="lg"><i style="background:#1E9E5A"></i> Свободен / на линии</div>
+        <div class="lg"><i style="background:#9AA3AF"></i> Нет связи &gt; 1 мин</div>
+      </div>
+    </div>
+
+    <!-- ORDERS -->
+    <div id="tab-orders" style="display:none">
+      <div class="content">
+        <div class="toolbar">
+          <input id="orderSearch" placeholder="Поиск по № / городу / водителю" oninput="renderOrders()"/>
+          <span id="ordersCount" class="refresh"></span>
+        </div>
+        <div id="ordersWrap"></div>
+      </div>
+    </div>
+
+    <!-- PEOPLE -->
+    <div id="tab-people" style="display:none">
+      <div class="content">
+        <div class="toolbar">
+          <input id="peopleSearch" placeholder="Поиск по имени / телефону" oninput="renderPeople()"/>
+          <span id="peopleCount" class="refresh"></span>
+        </div>
+        <div id="peopleWrap"></div>
+      </div>
+    </div>
+
+    <div id="tab-board" style="display:none">
+      <div class="content">
+        <div class="toolbar">
+          <input id="chName" placeholder="@канал (например @yuk_kanal)" style="min-width:230px"/>
+          <input id="chTitle" placeholder="Название (для себя)" style="min-width:200px"/>
+          <button class="btn" onclick="addChannel()">Добавить канал</button>
+          <span id="boardMsg" class="refresh"></span>
+        </div>
+        <div id="channelsWrap"></div>
+        <p style="color:var(--muted);font-size:13px;margin-top:14px">
+          Бот слушает активные каналы и складывает объявления в раздел «Доска» у водителей.
+          Аккаунт бота должен быть подписан на канал. Изменения подхватываются в течение 2 минут.
+        </p>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ============ КОНФИГ ============
+// API на том же домене, что и панель (панель встроена в бэкенд и отдаётся по /admin/).
+// Если открыть файл локально (file://) — используем прямой адрес сервера.
+const API = location.protocol.startsWith("http")
+  ? location.origin + "/api/v1"
+  : "https://truck.supdeskapp.com/api/v1";
+let token = localStorage.getItem("td_token") || null;
+let role = localStorage.getItem("td_role") || null;
+let phoneForOtp = "";
+
+// ============ API-ХЕЛПЕР ============
+async function api(path, opts={}){
+  const headers = Object.assign({"Content-Type":"application/json"}, opts.headers||{});
+  if(token) headers["Authorization"] = "Bearer "+token;
+  const res = await fetch(API+path, Object.assign({}, opts, {headers}));
+  if(res.status===401){ logout(); throw new Error("Сессия истекла"); }
+  const data = await res.json().catch(()=>({}));
+  if(!res.ok) throw new Error(data.error || ("Ошибка "+res.status));
+  return data;
+}
+function decodeRole(jwt){
+  try{ const p=JSON.parse(atob(jwt.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))); return p.role; }
+  catch(e){ return null; }
+}
+
+// ============ ЛОГИН ============
+async function sendOtp(){
+  const phone = document.getElementById("phone").value.trim();
+  const selRole = document.getElementById("role").value;
+  err("");
+  if(!phone){ err("Введите номер телефона"); return; }
+  phoneForOtp = phone;
+  try{
+    await api("/auth/send-otp",{method:"POST",body:JSON.stringify({phone, role:selRole})});
+    document.getElementById("stepPhone").style.display="none";
+    document.getElementById("stepCode").style.display="block";
+    document.getElementById("code").focus();
+  }catch(e){ err(e.message); }
+}
+function backToPhone(){
+  document.getElementById("stepCode").style.display="none";
+  document.getElementById("stepPhone").style.display="block";
+  err("");
+}
+async function verifyOtp(){
+  const code = document.getElementById("code").value.trim();
+  const selRole = document.getElementById("role").value;
+  err("");
+  if(code.length!==6){ err("Код — 6 цифр"); return; }
+  try{
+    const data = await api("/auth/verify-otp",{method:"POST",
+      body:JSON.stringify({phone:phoneForOtp, code, role:selRole})});
+    const t = data.access_token || (data.data && data.data.access_token);
+    if(!t){ err("Не удалось войти (нет токена). Проверьте, что аккаунт с этой ролью существует."); return; }
+    const r = decodeRole(t);
+    if(r!=="admin" && r!=="fleet_owner"){
+      err("Этот номер не администратор и не владелец автопарка."); return;
+    }
+    token=t; role=r;
+    localStorage.setItem("td_token",t); localStorage.setItem("td_role",r);
+    startApp();
+  }catch(e){ err(e.message); }
+}
+function err(m){ document.getElementById("loginErr").textContent=m; }
+function logout(){
+  token=null; role=null;
+  localStorage.removeItem("td_token"); localStorage.removeItem("td_role");
+  if(mapTimer) clearInterval(mapTimer);
+  document.getElementById("app").style.display="none";
+  document.getElementById("login").style.display="flex";
+  document.getElementById("stepCode").style.display="none";
+  document.getElementById("stepPhone").style.display="block";
+}
+
+// ============ СТАРТ ПРИЛОЖЕНИЯ ============
+let map, markerLayer, mapTimer;
+function startApp(){
+  document.getElementById("login").style.display="none";
+  document.getElementById("app").style.display="grid";
+  const isAdmin = role==="admin";
+  document.getElementById("roleBadge").textContent = isAdmin?"Администратор":"Владелец автопарка";
+  document.getElementById("whoami").textContent = isAdmin?"Режим: вся система":"Режим: мой автопарк";
+  document.getElementById("peopleLabel").textContent = isAdmin?"Пользователи":"Водители";
+  document.getElementById("navBoard").style.display = isAdmin?"flex":"none";
+  initMap();
+  go("map");
+}
+
+// ============ НАВИГАЦИЯ ============
+function go(tab){
+  ["map","orders","people","board"].forEach(t=>{
+    const el = document.getElementById("tab-"+t);
+    if(el) el.style.display = t===tab?"block":"none";
+  });
+  document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active", a.dataset.tab===tab));
+  const titles={map:"Карта автопарка",orders:"Заявки",people:role==="admin"?"Пользователи":"Водители",board:"Доска объявлений — каналы"};
+  document.getElementById("pageTitle").textContent=titles[tab];
+  if(tab==="map"){ setTimeout(()=>map.invalidateSize(),50); loadMap(); }
+  if(tab==="orders") loadOrders();
+  if(tab==="people") loadPeople();
+  if(tab==="board") loadChannels();
+}
+
+// ============ КАРТА ============
+function initMap(){
+  if(map) return;
+  map = L.map("map",{zoomControl:true}).setView([41.2995,69.2401],7); // Узбекистан
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
+  markerLayer = L.layerGroup().addTo(map);
+  if(mapTimer) clearInterval(mapTimer);
+  mapTimer = setInterval(()=>{ if(document.getElementById("tab-map").style.display!=="none") loadMap(true); }, 5000);
+}
+async function loadMap(silent){
+  const path = role==="admin" ? "/admin/map" : "/fleet/map";
+  try{
+    const data = await api(path);
+    const points = (data.points || (data.data && data.data.points) || []);
+    drawTrucks(points);
+    document.getElementById("refreshInfo").textContent = "Обновлено: "+new Date().toLocaleTimeString("ru-RU");
+  }catch(e){
+    if(!silent) document.getElementById("refreshInfo").textContent = "Ошибка: "+e.message;
+  }
+}
+let fitted=false;
+function drawTrucks(points){
+  markerLayer.clearLayers();
+  const bounds=[];
+  points.forEach(p=>{
+    const stale = (p.stale_seconds||0) > 60;
+    const color = stale ? "#9AA3AF" : (p.has_order ? "#1565C0" : "#1E9E5A");
+    const html = `<div class="truck-ic" style="color:${color}">🚚</div>`;
+    const icon = L.divIcon({html, className:"", iconSize:[30,30], iconAnchor:[15,15]});
+    const m = L.marker([p.lat,p.lng],{icon}).addTo(markerLayer);
+    const fresh = freshLabel(p.stale_seconds||0);
+    m.bindPopup(`
+      <b>${esc(p.full_name||"Водитель")}</b><br>
+      ${p.plate_number?("🚚 "+esc(p.plate_number)+"<br>"):""}
+      ${p.vehicle_model?(esc(vLabel(p.vehicle_type))+" · "+esc(p.vehicle_model)+"<br>"):""}
+      ${p.phone?("📞 "+esc(p.phone)+"<br>"):""}
+      Статус: <b>${p.has_order?"В рейсе":"Свободен"}</b><br>
+      <span style="color:${stale?'#D64545':'#6B7280'}">Обновлено: ${fresh}</span>
+    `);
+    bounds.push([p.lat,p.lng]);
+  });
+  document.getElementById("refreshInfo").textContent += "  ·  машин: "+points.length;
+  if(bounds.length && !fitted){ map.fitBounds(bounds,{padding:[50,50],maxZoom:13}); fitted=true; }
+}
+function freshLabel(s){
+  if(s<30) return "только что";
+  if(s<60) return s+" сек назад";
+  const m=Math.floor(s/60); if(m<60) return m+" мин назад";
+  return Math.floor(m/60)+" ч назад";
+}
+
+// ============ ЗАЯВКИ ============
+let ordersData=[];
+async function loadOrders(){
+  document.getElementById("ordersWrap").innerHTML='<div class="empty"><span class="spin"></span> Загрузка…</div>';
+  try{
+    const path = role==="admin" ? "/admin/orders?limit=100" : "/orders?type=all&limit=100";
+    const data = await api(path);
+    ordersData = data.orders || (data.data && (data.data.orders||data.data)) || [];
+    if(!Array.isArray(ordersData)) ordersData=[];
+    renderOrders();
+  }catch(e){
+    document.getElementById("ordersWrap").innerHTML='<div class="empty">Ошибка: '+esc(e.message)+'</div>';
+  }
+}
+function renderOrders(){
+  const q=(document.getElementById("orderSearch").value||"").toLowerCase();
+  const rows = ordersData.filter(o=>{
+    const s=`${o.order_number||""} ${o.from_region||""} ${o.to_region||""} ${o.from_country||""} ${o.to_country||""}`.toLowerCase();
+    return s.includes(q);
+  });
+  document.getElementById("ordersCount").textContent = rows.length+" заявок";
+  if(!rows.length){ document.getElementById("ordersWrap").innerHTML='<div class="empty">Нет заявок</div>'; return; }
+  let h='<table><thead><tr><th>№</th><th>Маршрут</th><th>Вес</th><th>Тип</th><th>Статус</th></tr></thead><tbody>';
+  rows.forEach(o=>{
+    const from=o.from_region||o.from_country||"—", to=o.to_region||o.to_country||"—";
+    const w=o.weight_kg?((o.weight_kg/1000).toString().replace(/\.0$/,"")+" т"):"—";
+    h+=`<tr>
+      <td><b>${esc(o.order_number||o.id?.slice(0,8)||"—")}</b></td>
+      <td>${esc(from)} → ${esc(to)}</td>
+      <td>${w}</td>
+      <td>${esc(vLabel(o.vehicle_type_req||o.vehicle_type||""))}</td>
+      <td>${statusPill(o.status)}</td>
+    </tr>`;
+  });
+  h+='</tbody></table>';
+  document.getElementById("ordersWrap").innerHTML=h;
+}
+
+// ============ ЛЮДИ (водители / пользователи) ============
+let peopleData=[];
+async function loadPeople(){
+  document.getElementById("peopleWrap").innerHTML='<div class="empty"><span class="spin"></span> Загрузка…</div>';
+  try{
+    let data;
+    if(role==="admin"){ data = await api("/admin/users?limit=200"); }
+    else { data = await api("/fleet/drivers"); }
+    peopleData = data.users || data.drivers || (data.data && (data.data.users||data.data.drivers||data.data)) || [];
+    if(!Array.isArray(peopleData)) peopleData=[];
+    renderPeople();
+  }catch(e){
+    document.getElementById("peopleWrap").innerHTML='<div class="empty">Ошибка: '+esc(e.message)+'</div>';
+  }
+}
+function renderPeople(){
+  const q=(document.getElementById("peopleSearch").value||"").toLowerCase();
+  const rows=peopleData.filter(u=>`${u.full_name||""} ${u.phone||""}`.toLowerCase().includes(q));
+  document.getElementById("peopleCount").textContent = rows.length+" записей";
+  if(!rows.length){ document.getElementById("peopleWrap").innerHTML='<div class="empty">Нет записей</div>'; return; }
+  const admin = role==="admin";
+  let h='<table><thead><tr><th>Имя</th><th>Телефон</th>'+(admin?'<th>Роль</th><th>Статус</th>':'<th>Машина</th>')+'</tr></thead><tbody>';
+  rows.forEach(u=>{
+    h+=`<tr>
+      <td><b>${esc(u.full_name||"—")}</b></td>
+      <td>${esc(u.phone||"—")}</td>`;
+    if(admin){
+      h+=`<td>${roleLabel(u.role)}</td><td>${u.status==="blocked"?'<span class="pill" style="background:#FDE7E7;color:#D64545">Заблокирован</span>':'<span class="pill" style="background:#E7F6EE;color:#1E9E5A">Активен</span>'}</td>`;
+    }else{
+      h+=`<td>${esc((u.vehicle_model||"")+(u.plate_number?(" · "+u.plate_number):"")) || "—"}</td>`;
+    }
+    h+='</tr>';
+  });
+  h+='</tbody></table>';
+  document.getElementById("peopleWrap").innerHTML=h;
+}
+
+// ============ УТИЛИТЫ ============
+function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+function vLabel(t){ return ({open:"Бортовая шаланда",closed:"Тентованный",refrigerator:"Рефрижератор",tank:"Цистерна",flatbed:"Площадка"})[t]||t||"—"; }
+function roleLabel(r){ return ({customer:"Заказчик",driver:"Водитель",fleet_owner:"Владелец",admin:"Админ",dispatcher:"Диспетчер"})[r]||r||"—"; }
+function statusPill(s){
+  const map={
+    created:["Создана","#EEF2F7","#475569"], searching:["Поиск","#FFF4E5","#B7791F"],
+    driver_picked:["Назначен","#E8F0FE","#1565C0"], to_pickup:["Едет за грузом","#FFF4E5","#B7791F"],
+    arrived_pickup:["На погрузке","#FFF4E5","#B7791F"], loading:["На погрузке","#FFF4E5","#B7791F"],
+    in_progress:["В пути","#E8F0FE","#1565C0"], completed:["Доставлено","#E7F6EE","#1E9E5A"],
+    cancelled:["Отменена","#FDE7E7","#D64545"]
+  };
+  const m=map[s]||[s,"#EEF2F7","#475569"];
+  return `<span class="pill" style="background:${m[1]};color:${m[2]}">${m[0]}</span>`;
+}
+
+// ============ ДОСКА: КАНАЛЫ ============
+let channels = [];
+
+function boardMsg(text, isErr){
+  const el = document.getElementById("boardMsg");
+  el.textContent = text || "";
+  el.style.color = isErr ? "#D64545" : "var(--muted)";
+}
+
+async function loadChannels(){
+  boardMsg("Загрузка...");
+  try{
+    const res = await api("/admin/board/channels");
+    channels = res.data || res || [];
+    renderChannels();
+    boardMsg("");
+  }catch(e){ boardMsg(e.message, true); }
+}
+
+function renderChannels(){
+  const wrap = document.getElementById("channelsWrap");
+  if(!channels.length){
+    wrap.innerHTML = '<p style="color:var(--muted)">Каналы пока не добавлены.</p>';
+    return;
+  }
+  wrap.innerHTML = `<table>
+    <thead><tr><th>Канал</th><th>Название</th><th>Статус</th><th>Добавлен</th><th></th></tr></thead>
+    <tbody>${channels.map(c=>`
+      <tr>
+        <td><b>${esc(c.channel)}</b></td>
+        <td>${esc(c.title||"—")}</td>
+        <td>${c.is_active
+              ? '<span class="pill" style="background:#E7F6EE;color:#1E9E5A">Активен</span>'
+              : '<span class="pill" style="background:#EEF2F7;color:#475569">Выключен</span>'}</td>
+        <td style="color:var(--muted)">${c.added_at? new Date(c.added_at).toLocaleDateString("ru-RU") : "—"}</td>
+        <td style="text-align:right;white-space:nowrap">
+          <button class="btn" style="padding:6px 12px;font-size:12px"
+            onclick="toggleChannel('${c.id}', ${c.is_active?false:true})">
+            ${c.is_active?"Выключить":"Включить"}</button>
+          <button class="btn" style="padding:6px 12px;font-size:12px;background:#D64545"
+            onclick="removeChannel('${c.id}','${esc(c.channel)}')">Удалить</button>
+        </td>
+      </tr>`).join("")}
+    </tbody></table>`;
+}
+
+async function addChannel(){
+  const nameEl = document.getElementById("chName");
+  const titleEl = document.getElementById("chTitle");
+  let channel = nameEl.value.trim();
+  if(!channel){ boardMsg("Укажите канал", true); return; }
+  if(channel.startsWith("https://t.me/")) channel = "@" + channel.replace("https://t.me/","").replace(/\/$/,"");
+  if(!channel.startsWith("@")) channel = "@" + channel;
+  boardMsg("Добавляю...");
+  try{
+    await api("/admin/board/channels",{method:"POST",
+      body:JSON.stringify({channel, title:titleEl.value.trim()})});
+    nameEl.value=""; titleEl.value="";
+    await loadChannels();
+    boardMsg("Канал добавлен");
+  }catch(e){ boardMsg(e.message, true); }
+}
+
+async function toggleChannel(id, active){
+  try{
+    await api("/admin/board/channels/"+id,{method:"PATCH",
+      body:JSON.stringify({is_active:active})});
+    await loadChannels();
+  }catch(e){ boardMsg(e.message, true); }
+}
+
+async function removeChannel(id, name){
+  if(!confirm("Удалить канал "+name+"?")) return;
+  try{
+    await api("/admin/board/channels/"+id,{method:"DELETE"});
+    await loadChannels();
+    boardMsg("Канал удалён");
+  }catch(e){ boardMsg(e.message, true); }
+}
+
+// ============ АВТОВХОД ============
+if(token && (role==="admin"||role==="fleet_owner")){ startApp(); }
+</script>
+</body>
+</html>

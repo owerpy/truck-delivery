@@ -1,5 +1,7 @@
-// Package webapp встраивает собранный Telegram Mini App (dist/) прямо в бинарник
-// и отдаёт его по /tma/. Деплой фронта = деплой бэкенда: один образ, один pull.
+// Package webapp встраивает фронтенды прямо в бинарник:
+//   /tma/   — собранный Telegram Mini App (dist/)
+//   /admin/ — админ-панель (admin/index.html)
+// Деплой фронта = деплой бэкенда: один образ, один pull.
 package webapp
 
 import (
@@ -14,8 +16,13 @@ import (
 //go:embed all:dist
 var distFS embed.FS
 
-// Register вешает маршруты мини-аппа и служебный /api/v1/meta.
+//go:embed admin/index.html
+var adminFS embed.FS
+
+// Register вешает маршруты мини-аппа, админ-панели и служебный /api/v1/meta.
 func Register(e *gin.Engine, botUsername string) {
+	registerAdmin(e)
+
 	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
 		return
@@ -42,4 +49,19 @@ func Register(e *gin.Engine, botUsername string) {
 	e.GET("/api/v1/meta", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"data": gin.H{"bot_username": botUsername}})
 	})
+}
+
+// registerAdmin отдаёт встроенную админ-панель по /admin/.
+// Панель — один HTML-файл; вход в неё по OTP админа, данные тянет из /api/v1.
+func registerAdmin(e *gin.Engine) {
+	page, err := adminFS.ReadFile("admin/index.html")
+	if err != nil {
+		return
+	}
+	serve := func(c *gin.Context) {
+		c.Header("Cache-Control", "no-store")
+		c.Data(http.StatusOK, "text/html; charset=utf-8", page)
+	}
+	e.GET("/admin", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/admin/") })
+	e.GET("/admin/", serve)
 }
