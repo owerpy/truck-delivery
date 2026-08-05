@@ -46,8 +46,9 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
-          source: "docker-compose.yml"
+          source: "docker-compose.yml,migrations/*"
           target: "/opt/truck-delivery"
+          overwrite: true
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
         with:
@@ -60,6 +61,8 @@ jobs:
             cd /opt/truck-delivery
             echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u owerpy --password-stdin
             docker compose pull backend
+            # Миграции: --no-deps ниже их не запускает, поэтому накатываем явно
+            docker compose up migrate
             docker compose up -d --no-deps --force-recreate backend
             docker image prune -f
             sleep 5
