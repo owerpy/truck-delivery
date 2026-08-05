@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -134,10 +135,11 @@ func (r *BoardRepo) GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, e
 	return scanBoardAd(r.db.Pool.QueryRow(ctx, q, id))
 }
 
-// DeleteOld — удалить объявления старше заданного числа дней (чистка доски).
-func (r *BoardRepo) DeleteOld(ctx context.Context, days int) (int64, error) {
-	q := fmt.Sprintf(`DELETE FROM board_ads WHERE created_at < NOW() - INTERVAL '%d days'`, days)
-	tag, err := r.db.Pool.Exec(ctx, q)
+// DeleteOlderThan — удалить объявления старше указанного момента.
+// Доска — лента актуальных грузов, старое в ней только мешает.
+func (r *BoardRepo) DeleteOlderThan(ctx context.Context, before time.Time) (int64, error) {
+	tag, err := r.db.Pool.Exec(ctx,
+		`DELETE FROM board_ads WHERE created_at < $1`, before)
 	if err != nil {
 		return 0, err
 	}

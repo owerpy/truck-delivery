@@ -128,7 +128,7 @@ func main() {
 	// Фоновая уборка устаревших данных (треки, просроченные OTP).
 	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
 	defer cleanupCancel()
-	cleanupUC.New(geoRepo, otpRepo, logger.L()).Start(cleanupCtx)
+	cleanupUC.New(geoRepo, otpRepo, boardRepo, logger.L()).Start(cleanupCtx)
 
 	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
 	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)

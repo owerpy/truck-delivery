@@ -149,7 +149,7 @@ type BoardRepository interface {
 	CreateAd(ctx context.Context, a *entity.BoardAd) error
 	ListAds(ctx context.Context, f entity.BoardFilter) ([]*entity.BoardAd, error)
 	GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error)
-	DeleteOld(ctx context.Context, days int) (int64, error)
+	DeleteOlderThan(ctx context.Context, before time.Time) (int64, error)
 	ListChannels(ctx context.Context, onlyActive bool) ([]*entity.BoardChannel, error)
 	AddChannel(ctx context.Context, channel, title string) (*entity.BoardChannel, error)
 	SetChannelActive(ctx context.Context, id uuid.UUID, active bool) error
