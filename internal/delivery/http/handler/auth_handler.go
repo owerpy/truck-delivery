@@ -3,11 +3,14 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/truck-delivery/platform/pkg/logger"
 	"github.com/truck-delivery/platform/pkg/tgauth"
 
 	"github.com/gin-gonic/gin"
+	"go.uber.org/zap"
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
 	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/domain/entity"
@@ -285,6 +288,15 @@ func (h *AuthHandler) RefreshInviteCode(c *gin.Context) {
 
 // parseAuthRole — валидирует роль из запроса входа. Пусто/неизвестное → заказчик.
 // Регистрироваться и входить можно только как заказчик, водитель или владелец.
+// tokenPrefix — часть токена до двоеточия (id бота). По ней видно,
+// тем ли ботом подписаны данные, при этом сам секрет в лог не попадает.
+func tokenPrefix(t string) string {
+	if i := strings.Index(t, ":"); i > 0 {
+		return t[:i]
+	}
+	return ""
+}
+
 func parseAuthRole(raw string) entity.Role {
 	switch entity.Role(raw) {
 	case entity.RoleDriver:
@@ -314,7 +326,19 @@ func (h *AuthHandler) TelegramAuth(c *gin.Context) {
 	}
 	tgID, err := tgauth.ValidateInitData(req.InitData, h.tgBotToken, 24*time.Hour)
 	if err != nil {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid telegram init data"})
+		// Причины разные, а сообщение было одно — не понять, что чинить.
+		// Пишем в лог подробность: подпись (чаще всего токен бота не тот,
+		// под которым открыт мини-апп) или устаревшие данные открытия.
+		reason := "signature"
+		if strings.Contains(err.Error(), "expired") {
+			reason = "expired"
+		}
+		logger.L().Warn("telegram init data отклонена",
+			zap.String("reason", reason),
+			zap.Int("token_len", len(h.tgBotToken)),
+			zap.String("token_prefix", tokenPrefix(h.tgBotToken)))
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "invalid telegram init data", "reason": reason})
 		return
 	}
 	tokens, err := h.uc.TelegramAuth(c.Request.Context(), tgID, parseAuthRole(req.Role))

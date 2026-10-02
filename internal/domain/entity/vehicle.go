@@ -9,11 +9,20 @@ import (
 type VehicleType string
 
 const (
+	// Большегрузы
 	VehicleTypeOpen         VehicleType = "open"
 	VehicleTypeClosed       VehicleType = "closed"
 	VehicleTypeRefrigerator VehicleType = "refrigerator"
 	VehicleTypeTank         VehicleType = "tank"
 	VehicleTypeFlatbed      VehicleType = "flatbed"
+	VehicleTypeShacman      VehicleType = "shacman"
+
+	// Малотоннажные — в Узбекистане их называют по марке машины,
+	// а не по типу кузова, поэтому коды такие же «марочные».
+	VehicleTypeLabo    VehicleType = "labo"     // Лабо / Дамас, до ~1 т
+	VehicleTypeGazelle VehicleType = "gazelle"  // Газель, фургон, до ~3 т
+	VehicleTypeIsuzu5  VehicleType = "isuzu_5"  // Исузу 3-5 т
+	VehicleTypeIsuzu10 VehicleType = "isuzu_10" // Исузу 10 т
 )
 
 type Vehicle struct {
