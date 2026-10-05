@@ -26,6 +26,8 @@ type Router struct {
 	documentHandler    *handler.DocumentHandler
 	supportHandler     *handler.SupportHandler
 	boardHandler       *handler.BoardHandler
+	nearbyHandler      *handler.NearbyHandler
+	releaseHandler     *handler.AppReleaseHandler
 }
 
 func NewRouter(
@@ -43,6 +45,8 @@ func NewRouter(
 	documentH *handler.DocumentHandler,
 	supportH *handler.SupportHandler,
 	boardH *handler.BoardHandler,
+	nearbyH *handler.NearbyHandler,
+	releaseH *handler.AppReleaseHandler,
 ) *Router {
 	return &Router{
 		engine:             gin.New(),
@@ -60,6 +64,8 @@ func NewRouter(
 		documentHandler:    documentH,
 		supportHandler:     supportH,
 		boardHandler:       boardH,
+		nearbyHandler:      nearbyH,
+		releaseHandler:     releaseH,
 	}
 }
 
@@ -132,6 +138,9 @@ func (r *Router) Setup() *gin.Engine {
 	api.POST("/drivers/me/documents", authMW, middleware.RequireRole(entity.RoleDriver), r.documentHandler.AddMy)
 	api.DELETE("/drivers/me/fleet", authMW, middleware.RequireRole(entity.RoleDriver), r.fleetHandler.LeaveFleet)
 
+	// Проверка обновлений — без авторизации: приложение спрашивает при запуске
+	api.GET("/app/version", r.releaseHandler.Check)
+
 	api.GET("/tariffs", authMW, r.tariffHandler.List)
 	api.POST("/tariffs/calculate", authMW, r.tariffHandler.Calculate)
 	api.POST("/tariffs", authMW, middleware.RequireRole(entity.RoleAdmin), r.tariffHandler.Create)
@@ -143,6 +152,9 @@ func (r *Router) Setup() *gin.Engine {
 	adminBoard := api.Group("/admin/board")
 	adminBoard.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
 	{
+		// Объявления доски — чтобы админ видел, что собрал бот
+		adminBoard.GET("/ads", r.boardHandler.ListAds)
+		adminBoard.GET("/ads/:id", r.boardHandler.GetAd)
 		adminBoard.GET("/channels", r.boardHandler.ListChannels)
 		adminBoard.POST("/channels", r.boardHandler.AddChannel)
 		adminBoard.PATCH("/channels/:id", r.boardHandler.SetChannelActive)
@@ -187,6 +199,12 @@ func (r *Router) Setup() *gin.Engine {
 		admin.PATCH("/users/:id/block", r.adminHandler.BlockUser)
 		admin.PATCH("/users/:id/unblock", r.adminHandler.UnblockUser)
 		admin.GET("/orders", r.adminHandler.ListOrders)
+		// Кто сейчас рядом с точкой и рассылка им «заявка поблизости»
+		admin.GET("/app/releases", r.releaseHandler.List)
+		admin.POST("/app/releases", r.releaseHandler.Create)
+		admin.DELETE("/app/releases/:id", r.releaseHandler.Delete)
+		admin.GET("/drivers/nearby", r.nearbyHandler.List)
+		admin.POST("/drivers/nearby/notify", r.nearbyHandler.Notify)
 		admin.GET("/support/tickets", r.supportHandler.AdminList)
 		admin.PATCH("/support/tickets/:id", r.supportHandler.AdminUpdate)
 	}

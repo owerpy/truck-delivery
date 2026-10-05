@@ -66,6 +66,15 @@
   .toolbar input{padding:9px 12px;border:1px solid var(--line);border-radius:9px;font-size:13px;width:240px}
   .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--blue);border-radius:50%;animation:sp 1s linear infinite;vertical-align:middle}
   @keyframes sp{to{transform:rotate(360deg)}}
+  .dash-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:14px}
+  .dash-card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px}
+  .dash-card .v{font-size:28px;font-weight:800;line-height:1.1}
+  .dash-card .l{font-size:13px;color:var(--muted);margin-top:6px}
+  .dash-card.accent{background:var(--primary);border-color:var(--primary)}
+  .dash-card.accent .v,.dash-card.accent .l{color:#fff}
+  .dash-card.accent .l{opacity:.85}
+  .nearby-box{background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:14px;margin-bottom:12px}
 </style>
 </head>
 <body>
@@ -78,11 +87,13 @@
     <div id="loginErr" class="err"></div>
 
     <div id="stepPhone">
-      <select id="role" class="field">
+      <select id="role" class="field" onchange="syncPassField()">
         <option value="admin">Администратор</option>
         <option value="fleet_owner">Владелец автопарка</option>
       </select>
       <input id="phone" class="field" type="tel" placeholder="Телефон (напр. +998901234567)"/>
+      <input id="adminPass" class="field" type="password" placeholder="Пароль администратора"
+             autocomplete="current-password"/>
       <button class="btn" onclick="sendOtp()">Получить код</button>
     </div>
 
@@ -100,10 +111,12 @@
   <aside class="side">
     <div class="brand"><span class="dot"></span> Truck Delivery</div>
     <nav class="nav" id="nav">
-      <a data-tab="map" class="active" onclick="go('map')">🗺️ Карта</a>
+      <a data-tab="dash" class="active" onclick="go('dash')">📊 Обзор</a>
+      <a data-tab="map" onclick="go('map')">🗺️ Карта</a>
       <a data-tab="orders" onclick="go('orders')">📦 Заявки</a>
       <a data-tab="people" onclick="go('people')">👤 <span id="peopleLabel">Пользователи</span></a>
       <a data-tab="board" id="navBoard" onclick="go('board')" style="display:none">📋 Доска</a>
+      <a data-tab="apps" id="navApps" onclick="go('apps')" style="display:none">📲 Версии</a>
     </nav>
     <div class="side-foot">
       <div id="whoami">—</div>
@@ -121,7 +134,16 @@
     </div>
 
     <!-- MAP -->
-    <div id="tab-map">
+    <div id="tab-dash">
+      <div class="content">
+        <div id="dashCards" class="dash-grid"></div>
+        <p style="color:var(--muted);font-size:13px;margin-top:16px">
+          Данные обновляются при каждом открытии вкладки.
+        </p>
+      </div>
+    </div>
+
+    <div id="tab-map" style="display:none">
       <div id="map"></div>
       <div class="map-legend">
         <div class="lg"><i style="background:#1565C0"></i> В рейсе</div>
@@ -152,6 +174,32 @@
       </div>
     </div>
 
+    <div id="tab-apps" style="display:none">
+      <div class="content">
+        <div class="toolbar">
+          <select id="relPlatform" class="field" style="max-width:150px">
+            <option value="android">Android</option>
+            <option value="ios">iOS</option>
+          </select>
+          <input id="relVersion" placeholder="Версия (1.4.0)" style="max-width:150px"/>
+          <input id="relBuild" type="number" placeholder="Сборка (12)" style="max-width:130px"/>
+          <input id="relStore" placeholder="Ссылка в магазин" style="min-width:220px"/>
+          <input id="relFile" placeholder="Прямая ссылка на APK (для раздачи вне Play)"
+                 style="min-width:260px"/>
+          <input id="relNotes" placeholder="Что нового" style="min-width:200px"/>
+          <button class="btn" onclick="addRelease()">Добавить версию</button>
+          <span id="relMsg" class="refresh"></span>
+        </div>
+        <div id="relWrap"></div>
+        <p style="color:var(--muted);font-size:13px;margin-top:14px;line-height:1.6">
+          Сборки из Play и App Store ведут пользователя в магазин — правила
+          магазинов запрещают им обновляться скачиванием файла.
+          Прямая ссылка на APK работает только для сборок, которые вы
+          раздаёте сами (в Play такие публиковать нельзя).
+        </p>
+      </div>
+    </div>
+
     <div id="tab-board" style="display:none">
       <div class="content">
         <div class="toolbar">
@@ -161,6 +209,13 @@
           <span id="boardMsg" class="refresh"></span>
         </div>
         <div id="channelsWrap"></div>
+
+        <h3 style="margin:22px 0 10px;font-size:16px">Объявления с доски</h3>
+        <div class="toolbar">
+          <input id="adsSearch" placeholder="Поиск по маршруту" oninput="renderAds()"/>
+          <span id="adsCount" class="refresh"></span>
+        </div>
+        <div id="adsWrap"></div>
         <p style="color:var(--muted);font-size:13px;margin-top:14px">
           Бот слушает активные каналы и складывает объявления в раздел «Доска» у водителей.
           Аккаунт бота должен быть подписан на канал. Изменения подхватываются в течение 2 минут.
@@ -198,6 +253,13 @@ function decodeRole(jwt){
 }
 
 // ============ ЛОГИН ============
+// Пароль нужен только администратору — для владельца автопарка поле прячем.
+function syncPassField(){
+  const el = document.getElementById("adminPass");
+  if(el) el.style.display =
+    document.getElementById("role").value === "admin" ? "block" : "none";
+}
+
 async function sendOtp(){
   const phone = document.getElementById("phone").value.trim();
   const selRole = document.getElementById("role").value;
@@ -223,7 +285,8 @@ async function verifyOtp(){
   if(code.length!==6){ err("Код — 6 цифр"); return; }
   try{
     const data = await api("/auth/verify-otp",{method:"POST",
-      body:JSON.stringify({phone:phoneForOtp, code, role:selRole})});
+      body:JSON.stringify({phone:phoneForOtp, code, role:selRole,
+        password:(document.getElementById("adminPass")?.value || "")})});
     const t = data.access_token || (data.data && data.data.access_token);
     if(!t){ err("Не удалось войти (нет токена). Проверьте, что аккаунт с этой ролью существует."); return; }
     const r = decodeRole(t);
@@ -256,23 +319,28 @@ function startApp(){
   document.getElementById("whoami").textContent = isAdmin?"Режим: вся система":"Режим: мой автопарк";
   document.getElementById("peopleLabel").textContent = isAdmin?"Пользователи":"Водители";
   document.getElementById("navBoard").style.display = isAdmin?"flex":"none";
+  document.getElementById("navApps").style.display = isAdmin?"flex":"none";
   initMap();
-  go("map");
+  go("dash");
 }
 
 // ============ НАВИГАЦИЯ ============
 function go(tab){
-  ["map","orders","people","board"].forEach(t=>{
+  ["dash","map","orders","people","board","apps"].forEach(t=>{
     const el = document.getElementById("tab-"+t);
     if(el) el.style.display = t===tab?"block":"none";
   });
   document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active", a.dataset.tab===tab));
-  const titles={map:"Карта автопарка",orders:"Заявки",people:role==="admin"?"Пользователи":"Водители",board:"Доска объявлений — каналы"};
+  const titles={dash:"Обзор",map:"Карта и водители",orders:"Заявки",
+    people:role==="admin"?"Пользователи":"Водители",board:"Доска объявлений",
+    apps:"Версии приложения"};
   document.getElementById("pageTitle").textContent=titles[tab];
+  if(tab==="dash") loadDash();
   if(tab==="map"){ setTimeout(()=>map.invalidateSize(),50); loadMap(); }
   if(tab==="orders") loadOrders();
   if(tab==="people") loadPeople();
-  if(tab==="board") loadChannels();
+  if(tab==="board"){ loadChannels(); loadAds(); }
+  if(tab==="apps") loadReleases();
 }
 
 // ============ КАРТА ============
@@ -281,6 +349,8 @@ function initMap(){
   map = L.map("map",{zoomControl:true}).setView([41.2995,69.2401],7); // Узбекистан
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
   markerLayer = L.layerGroup().addTo(map);
+  // Клик по карте — найти водителей рядом с этой точкой и позвать их
+  map.on("click", (e)=> pickPoint(+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)));
   if(mapTimer) clearInterval(mapTimer);
   mapTimer = setInterval(()=>{ if(document.getElementById("tab-map").style.display!=="none") loadMap(true); }, 5000);
 }
@@ -495,6 +565,187 @@ async function removeChannel(id, name){
     await loadChannels();
     boardMsg("Канал удалён");
   }catch(e){ boardMsg(e.message, true); }
+}
+
+
+// ============ ОБЗОР ============
+async function loadDash(){
+  const el = document.getElementById("dashCards");
+  el.innerHTML = '<p style="color:var(--muted)">Загрузка…</p>';
+  try{
+    const r = await api("/admin/stats");
+    const d = r.data || r;
+    const card = (v,l,accent) =>
+      `<div class="dash-card${accent?' accent':''}"><div class="v">${v ?? 0}</div><div class="l">${l}</div></div>`;
+    el.innerHTML =
+      card(d.total_users, "Всего пользователей", true) +
+      card(d.customers, "Заказчики") +
+      card(d.drivers, "Водители") +
+      card(d.fleet_owners, "Владельцы автопарков") +
+      card(d.active_drivers, "Активные водители") +
+      card(d.blocked, "Заблокированы") +
+      card(d.orders_total, "Заявок всего", true) +
+      card(d.orders_today, "Заявок сегодня") +
+      card(d.orders_open, "Ждут водителя") +
+      card(d.orders_completed, "Завершено") +
+      card(d.orders_cancelled, "Отменено");
+  }catch(e){ el.innerHTML = `<p style="color:#D64545">${esc(e.message)}</p>`; }
+}
+
+// ============ ОБЪЯВЛЕНИЯ ДОСКИ ============
+let boardAds = [];
+
+async function loadAds(){
+  try{
+    const r = await api("/admin/board/ads?limit=100");
+    boardAds = r.data || r || [];
+    renderAds();
+  }catch(e){
+    document.getElementById("adsWrap").innerHTML =
+      `<p style="color:#D64545">${esc(e.message)}</p>`;
+  }
+}
+
+function renderAds(){
+  const q = (document.getElementById("adsSearch")?.value || "").toLowerCase();
+  const list = boardAds.filter(a =>
+    !q || `${a.from_region} ${a.to_region} ${a.cargo_desc||""}`.toLowerCase().includes(q));
+  document.getElementById("adsCount").textContent = `${list.length} из ${boardAds.length}`;
+  const wrap = document.getElementById("adsWrap");
+  if(!list.length){ wrap.innerHTML = '<p style="color:var(--muted)">Пока пусто.</p>'; return; }
+  wrap.innerHTML = `<table>
+    <thead><tr><th>Маршрут</th><th>Груз</th><th>Вес</th><th>Телефон</th><th>Канал</th><th>Добавлено</th></tr></thead>
+    <tbody>${list.map(a=>`
+      <tr>
+        <td><b>${esc(a.from_region||"—")} → ${esc(a.to_region||"—")}</b></td>
+        <td>${esc(a.cargo_desc||"—")}</td>
+        <td>${a.weight_kg ? (a.weight_kg/1000).toFixed(1)+" т" : "—"}</td>
+        <td>${a.contact_phone ? `<a href="tel:${esc(a.contact_phone)}">${esc(a.contact_phone)}</a>` : "—"}</td>
+        <td style="color:var(--muted)">${esc(a.source_channel||"—")}</td>
+        <td style="color:var(--muted)">${a.created_at ? new Date(a.created_at).toLocaleString("ru-RU") : "—"}</td>
+      </tr>`).join("")}
+    </tbody></table>`;
+}
+
+// ============ ВОДИТЕЛИ РЯДОМ + РАССЫЛКА ============
+let nearbyMarker = null, nearbyCircle = null, nearbyPoint = null;
+
+function clearNearby(){
+  if(nearbyMarker) map.removeLayer(nearbyMarker);
+  if(nearbyCircle) map.removeLayer(nearbyCircle);
+  nearbyMarker = nearbyCircle = nearbyPoint = null;
+  document.getElementById("nearbyWrap").innerHTML = "";
+}
+
+async function pickPoint(lat, lng){
+  const radius = parseFloat(document.getElementById("radiusKm").value) || 50;
+  nearbyPoint = { lat, lng, radius };
+
+  if(nearbyMarker) map.removeLayer(nearbyMarker);
+  if(nearbyCircle) map.removeLayer(nearbyCircle);
+  nearbyMarker = L.marker([lat, lng]).addTo(map);
+  nearbyCircle = L.circle([lat, lng], { radius: radius*1000,
+    color:"#1565C0", fillColor:"#1565C0", fillOpacity:.08 }).addTo(map);
+
+  const wrap = document.getElementById("nearbyWrap");
+  wrap.innerHTML = '<div class="nearby-box">Ищу водителей…</div>';
+  try{
+    const r = await api(`/admin/drivers/nearby?lat=${lat}&lng=${lng}&radius_km=${radius}`);
+    const list = r.data || r || [];
+    if(!list.length){
+      wrap.innerHTML = `<div class="nearby-box">В радиусе ${radius} км никого нет.
+        Учитываются водители, выходившие на связь за последние 2 часа.</div>`;
+      return;
+    }
+    const withPush = list.filter(d=>d.can_push).length;
+    wrap.innerHTML = `<div class="nearby-box">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <b>Найдено водителей: ${list.length}</b>
+        <span style="color:var(--muted);font-size:13px">можно отправить push: ${withPush}</span>
+        <button class="btn" style="margin-left:auto" onclick="notifyNearby()">
+          Отправить уведомление</button>
+      </div>
+      <table style="margin-top:12px">
+        <thead><tr><th>Водитель</th><th>Телефон</th><th>Расстояние</th><th>Был на связи</th><th>Push</th></tr></thead>
+        <tbody>${list.map(d=>`
+          <tr>
+            <td>${esc(d.full_name||"—")}</td>
+            <td>${d.phone ? `<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>` : "—"}</td>
+            <td>${d.distance_km} км</td>
+            <td style="color:var(--muted)">${new Date(d.seen_at).toLocaleString("ru-RU")}</td>
+            <td>${d.can_push ? "✓" : "—"}</td>
+          </tr>`).join("")}
+        </tbody></table></div>`;
+  }catch(e){
+    wrap.innerHTML = `<div class="nearby-box" style="color:#D64545">${esc(e.message)}</div>`;
+  }
+}
+
+async function notifyNearby(){
+  if(!nearbyPoint) return;
+  const text = prompt("Текст уведомления водителям:",
+    "Рядом с вами появилась заявка — откройте приложение");
+  if(text === null) return;
+  try{
+    const r = await api("/admin/drivers/nearby/notify", { method:"POST",
+      body: JSON.stringify({ lat: nearbyPoint.lat, lng: nearbyPoint.lng,
+        radius_km: nearbyPoint.radius, body: text }) });
+    const d = r.data || r;
+    alert(`Отправлено: ${d.sent}\nНе доставлено: ${d.failed}\nБез push-токена: ${d.no_token}`);
+  }catch(e){ alert("Не удалось отправить: " + e.message); }
+}
+
+syncPassField();
+
+
+// ============ ВЕРСИИ ПРИЛОЖЕНИЯ ============
+async function loadReleases(){
+  const wrap = document.getElementById("relWrap");
+  try{
+    const r = await api("/admin/app/releases");
+    const list = r.data || r || [];
+    if(!list.length){ wrap.innerHTML = '<p style="color:var(--muted)">Версии ещё не добавлены.</p>'; return; }
+    wrap.innerHTML = `<table>
+      <thead><tr><th>Платформа</th><th>Версия</th><th>Сборка</th><th>Магазин</th><th>Файл</th><th>Что нового</th><th></th></tr></thead>
+      <tbody>${list.map(a=>`
+        <tr>
+          <td>${a.platform === "ios" ? "iOS" : "Android"}</td>
+          <td><b>${esc(a.version)}</b></td>
+          <td>${a.build_number}</td>
+          <td>${a.store_url ? `<a href="${esc(a.store_url)}" target="_blank">ссылка</a>` : "—"}</td>
+          <td>${a.file_url ? `<a href="${esc(a.file_url)}" target="_blank">apk</a>` : "—"}</td>
+          <td style="color:var(--muted)">${esc(a.notes||"—")}</td>
+          <td style="text-align:right">
+            <button class="btn" style="padding:6px 12px;font-size:12px;background:#D64545"
+              onclick="delRelease('${a.id}','${esc(a.version)}')">Удалить</button></td>
+        </tr>`).join("")}
+      </tbody></table>`;
+  }catch(e){ wrap.innerHTML = `<p style="color:#D64545">${esc(e.message)}</p>`; }
+}
+
+async function addRelease(){
+  const v = document.getElementById("relVersion").value.trim();
+  const b = parseInt(document.getElementById("relBuild").value, 10);
+  if(!v || !b){ document.getElementById("relMsg").textContent = "Укажите версию и номер сборки"; return; }
+  try{
+    await api("/admin/app/releases", { method:"POST", body: JSON.stringify({
+      platform: document.getElementById("relPlatform").value,
+      version: v, build_number: b,
+      store_url: document.getElementById("relStore").value.trim(),
+      file_url: document.getElementById("relFile").value.trim(),
+      notes: document.getElementById("relNotes").value.trim(),
+    })});
+    ["relVersion","relBuild","relStore","relFile","relNotes"].forEach(id=>
+      document.getElementById(id).value = "");
+    document.getElementById("relMsg").textContent = "Версия добавлена";
+    loadReleases();
+  }catch(e){ document.getElementById("relMsg").textContent = e.message; }
+}
+
+async function delRelease(id, v){
+  if(!confirm(`Удалить версию ${v}?`)) return;
+  try{ await api("/admin/app/releases/"+id, { method:"DELETE" }); loadReleases(); }
+  catch(e){ alert(e.message); }
 }
 
 // ============ АВТОВХОД ============

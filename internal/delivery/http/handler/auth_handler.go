@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/truck-delivery/platform/pkg/adminauth"
 	"github.com/truck-delivery/platform/pkg/logger"
 	"github.com/truck-delivery/platform/pkg/tgauth"
 
@@ -47,6 +48,23 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		dto.BadRequest(c, err.Error())
 		return
+	}
+
+	// Вход администратора: кроме кода нужен пароль с сервера. Код сейчас
+	// тестовый и общий, поэтому без пароля админку защищал бы только номер.
+	if parseAuthRole(req.Role) == entity.RoleAdmin {
+		if !adminauth.Enabled() {
+			logger.L().Error("вход админа отключён: не задан ADMIN_PASSWORD")
+			c.JSON(http.StatusForbidden, gin.H{
+				"error": "вход администратора не настроен: задайте ADMIN_PASSWORD на сервере"})
+			return
+		}
+		if !adminauth.Check(req.Password) {
+			logger.L().Warn("неверный пароль администратора",
+				zap.String("phone", maskPhone(req.Phone)))
+			c.JSON(http.StatusUnauthorized, gin.H{"error": "неверный пароль"})
+			return
+		}
 	}
 
 	tokens, err := h.uc.VerifyOTP(c.Request.Context(), req.Phone, req.Code, parseAuthRole(req.Role))
@@ -288,6 +306,14 @@ func (h *AuthHandler) RefreshInviteCode(c *gin.Context) {
 
 // parseAuthRole — валидирует роль из запроса входа. Пусто/неизвестное → заказчик.
 // Регистрироваться и входить можно только как заказчик, водитель или владелец.
+// maskPhone — в лог пишем только хвост номера, чтобы не светить его целиком.
+func maskPhone(p string) string {
+	if len(p) <= 4 {
+		return "***"
+	}
+	return "***" + p[len(p)-4:]
+}
+
 // tokenPrefix — часть токена до двоеточия (id бота). По ней видно,
 // тем ли ботом подписаны данные, при этом сам секрет в лог не попадает.
 func tokenPrefix(t string) string {

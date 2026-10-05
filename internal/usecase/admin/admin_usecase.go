@@ -23,6 +23,15 @@ type Stats struct {
 	OrdersToday     int64 `json:"orders_today"`
 	OrdersCompleted int64 `json:"orders_completed"`
 	OrdersCancelled int64 `json:"orders_cancelled"`
+
+	// Разбивка по ролям — в админке важно видеть не только общее число,
+	// но и кого сколько: заказчиков, водителей, автопарков.
+	Customers   int64 `json:"customers"`
+	Drivers     int64 `json:"drivers"`
+	FleetOwners int64 `json:"fleet_owners"`
+	Blocked     int64 `json:"blocked"`
+	OrdersTotal int64 `json:"orders_total"`
+	OrdersOpen  int64 `json:"orders_open"`
 }
 
 type adminUseCase struct {
@@ -107,11 +116,42 @@ func (uc *adminUseCase) GetStats(ctx context.Context) (*Stats, error) {
 		return nil, err
 	}
 
+	// Счётчики по ролям и статусам: List с Limit=1 возвращает общее число,
+	// поэтому строк не тянем, берём только total.
+	countUsers := func(role *entity.Role, status *entity.UserStatus) int64 {
+		_, n, e := uc.userRepo.List(ctx, repository.UserFilter{
+			Role: role, Status: status, Limit: 1,
+		})
+		if e != nil {
+			return 0
+		}
+		return n
+	}
+	countOrders := func(status *entity.OrderStatus) int64 {
+		_, n, e := uc.orderRepo.List(ctx, repository.OrderFilter{Status: status, Limit: 1})
+		if e != nil {
+			return 0
+		}
+		return n
+	}
+
+	customerRole := entity.RoleCustomer
+	fleetRole := entity.RoleFleetOwner
+	blockedStatus := entity.UserStatusBlocked
+	createdStatus := entity.OrderStatusCreated
+
 	return &Stats{
 		TotalUsers:      totalUsers,
 		ActiveDrivers:   activeDrivers,
 		OrdersToday:     ordersToday,
 		OrdersCompleted: completedOrders,
 		OrdersCancelled: cancelledOrders,
+
+		Customers:   countUsers(&customerRole, nil),
+		Drivers:     countUsers(&driverRole, nil),
+		FleetOwners: countUsers(&fleetRole, nil),
+		Blocked:     countUsers(nil, &blockedStatus),
+		OrdersTotal: countOrders(nil),
+		OrdersOpen:  countOrders(&createdStatus),
 	}, nil
 }

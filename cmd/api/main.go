@@ -103,13 +103,15 @@ func main() {
 	documentHandler := handler.NewDocumentHandler(docRepo, driverRepo)
 	supportHandler := handler.NewSupportHandler(supportRepo)
 	boardHandler := handler.NewBoardHandler(boardUseCase)
+	nearbyHandler := handler.NewNearbyHandler(geoRepo, fcmSender)
+	releaseHandler := handler.NewAppReleaseHandler(postgres.NewAppReleaseRepo(db))
 
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
 		fleetHandler, driverStatsHandler, tariffHandler, adminHandler,
 		swaggerHandler, fcmHandler,
-		documentHandler, supportHandler, boardHandler,
+		documentHandler, supportHandler, boardHandler, nearbyHandler, releaseHandler,
 	)
 
 	port := cfg.App.Port

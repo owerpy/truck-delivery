@@ -53,6 +53,9 @@ type VerifyOTPRequest struct {
 	Phone string `json:"phone" binding:"required"`
 	Code  string `json:"code"  binding:"required,len=6"`
 	Role  string `json:"role"`
+	// Пароль требуется только для входа администратора: одного кода мало,
+	// потому что код сейчас тестовый и одинаковый для всех.
+	Password string `json:"password"`
 }
 
 type RegisterCustomerRequest struct {

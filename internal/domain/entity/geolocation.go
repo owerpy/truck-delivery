@@ -44,3 +44,15 @@ type StaleDriver struct {
 	UserID   uuid.UUID
 	FCMToken string
 }
+
+// NearbyDriver — водитель рядом с точкой (для рассылки «заявка возле вас»).
+type NearbyDriver struct {
+	UserID     uuid.UUID
+	FullName   string
+	Phone      string
+	FCMToken   string
+	Lat        float64
+	Lng        float64
+	SeenAt     time.Time
+	DistanceKm float64
+}

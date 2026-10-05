@@ -148,3 +148,50 @@ func (r *GeoRepo) scanSnapshot(row pgx.Row) (*entity.LocationSnapshot, error) {
 	}
 	return &s, nil
 }
+
+// NearbyDrivers — водители, от которых недавно приходили координаты, в радиусе
+// от точки. Нужен админке: выбрать заявку на карте и позвать тех, кто рядом.
+// Расстояние считаем формулой гаверсинуса прямо в SQL — PostGIS ради одного
+// запроса ставить незачем, точности для радиуса в десятки километров хватает.
+func (r *GeoRepo) NearbyDrivers(ctx context.Context, lat, lng, radiusKm float64,
+	freshFor time.Duration) ([]entity.NearbyDriver, error) {
+
+	q := `
+	SELECT dp.user_id, u.full_name, COALESCE(u.phone,''), COALESCE(u.fcm_token,''),
+	       g.lat, g.lng, g.created_at,
+	       6371 * acos(LEAST(1, GREATEST(-1,
+	           cos(radians($1)) * cos(radians(g.lat)) *
+	           cos(radians(g.lng) - radians($2)) +
+	           sin(radians($1)) * sin(radians(g.lat))
+	       ))) AS distance_km
+	FROM driver_profiles dp
+	JOIN users u ON u.id = dp.user_id
+	JOIN LATERAL (
+	    SELECT lat, lng, created_at FROM geo_snapshots gs
+	    WHERE gs.driver_id = dp.id
+	    ORDER BY created_at DESC LIMIT 1
+	) g ON true
+	WHERE u.status = 'active'
+	  AND g.created_at > $3
+	  AND 6371 * acos(LEAST(1, GREATEST(-1,
+	          cos(radians($1)) * cos(radians(g.lat)) *
+	          cos(radians(g.lng) - radians($2)) +
+	          sin(radians($1)) * sin(radians(g.lat))
+	      ))) <= $4
+	ORDER BY distance_km`
+	rows, err := r.db.Pool.Query(ctx, q, lat, lng, time.Now().Add(-freshFor), radiusKm)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []entity.NearbyDriver
+	for rows.Next() {
+		var d entity.NearbyDriver
+		if err := rows.Scan(&d.UserID, &d.FullName, &d.Phone, &d.FCMToken,
+			&d.Lat, &d.Lng, &d.SeenAt, &d.DistanceKm); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
