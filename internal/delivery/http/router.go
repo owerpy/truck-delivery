@@ -87,11 +87,6 @@ func (r *Router) Setup() *gin.Engine {
 	r.swaggerHandler.Register(e)
 
 	authMW := middleware.Auth(r.jwtSvc)
-	// Отметка последней активности — после авторизации, в фоне и не чаще
-	// раза в несколько минут на пользователя.
-	if r.touchLastSeen != nil {
-		api.Use(middleware.LastSeen(r.touchLastSeen))
-	}
 
 	ws := e.Group("/ws/v1")
 	ws.Use(authMW, middleware.RequireRole(entity.RoleDriver))
@@ -100,6 +95,11 @@ func (r *Router) Setup() *gin.Engine {
 	}
 
 	api := e.Group("/api/v1")
+	// Отметка последней активности: работает после авторизации, пишет в фоне
+	// и не чаще раза в несколько минут на пользователя.
+	if r.touchLastSeen != nil {
+		api.Use(middleware.LastSeen(r.touchLastSeen))
+	}
 
 	auth := api.Group("/auth")
 	auth.POST("/telegram", r.authHandler.TelegramAuth)
