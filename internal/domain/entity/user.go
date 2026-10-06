@@ -47,6 +47,9 @@ type User struct {
 	FCMToken    string
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// Последняя активность: обновляется при обращениях к API, чтобы в админке
+	// было видно, пользуется человек приложением или аккаунт заброшен.
+	LastSeenAt *time.Time
 }
 
 func NewUser(phone, fullName string, role Role, userType UserType, region string) *User {

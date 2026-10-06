@@ -1,6 +1,7 @@
 package http
 
 import (
+	"github.com/google/uuid"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -28,6 +29,7 @@ type Router struct {
 	boardHandler       *handler.BoardHandler
 	nearbyHandler      *handler.NearbyHandler
 	releaseHandler     *handler.AppReleaseHandler
+	touchLastSeen      func(uuid.UUID)
 }
 
 func NewRouter(
@@ -47,6 +49,7 @@ func NewRouter(
 	boardH *handler.BoardHandler,
 	nearbyH *handler.NearbyHandler,
 	releaseH *handler.AppReleaseHandler,
+	touchLastSeen func(uuid.UUID),
 ) *Router {
 	return &Router{
 		engine:             gin.New(),
@@ -66,6 +69,7 @@ func NewRouter(
 		boardHandler:       boardH,
 		nearbyHandler:      nearbyH,
 		releaseHandler:     releaseH,
+		touchLastSeen:      touchLastSeen,
 	}
 }
 
@@ -83,6 +87,11 @@ func (r *Router) Setup() *gin.Engine {
 	r.swaggerHandler.Register(e)
 
 	authMW := middleware.Auth(r.jwtSvc)
+	// Отметка последней активности — после авторизации, в фоне и не чаще
+	// раза в несколько минут на пользователя.
+	if r.touchLastSeen != nil {
+		api.Use(middleware.LastSeen(r.touchLastSeen))
+	}
 
 	ws := e.Group("/ws/v1")
 	ws.Use(authMW, middleware.RequireRole(entity.RoleDriver))

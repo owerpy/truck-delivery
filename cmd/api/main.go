@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+
+	"github.com/google/uuid"
 	"fmt"
 	"github.com/gin-gonic/gin"
 	"net/http"
@@ -112,6 +114,11 @@ func main() {
 		fleetHandler, driverStatsHandler, tariffHandler, adminHandler,
 		swaggerHandler, fcmHandler,
 		documentHandler, supportHandler, boardHandler, nearbyHandler, releaseHandler,
+		func(id uuid.UUID) {
+			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+			defer cancel()
+			_ = userRepo.TouchLastSeen(ctx, id)
+		},
 	)
 
 	port := cfg.App.Port

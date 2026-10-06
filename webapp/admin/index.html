@@ -78,6 +78,39 @@
   .dash-card.accent .l{opacity:.85}
   .nearby-box{background:#fff;border:1px solid var(--line);border-radius:14px;
     padding:14px;margin-bottom:12px}
+
+  /* Кнопки внутри таблиц — по содержимому, иначе растягиваются и
+     соседние (например «Удалить») уезжают за край. */
+  table .btn{width:auto;padding:7px 14px;font-size:13px;white-space:nowrap}
+  td .row-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+
+  /* Широкие таблицы на узком экране прокручиваются вбок,
+     а не ломают вёрстку страницы. */
+  .table-scroll,#peopleWrap,#ordersWrap,#adsWrap,#channelsWrap,#relWrap,#nearbyWrap{
+    overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table{min-width:640px}
+
+  /* ── Мобильная версия ── */
+  @media (max-width: 820px){
+    #app{grid-template-columns:1fr !important;grid-template-rows:auto 1fr !important}
+    .side{position:sticky;top:0;z-index:50;height:auto;padding:6px 8px;
+      display:flex;align-items:center;overflow-x:auto}
+    .side .brand{display:none}
+    .side .nav{display:flex;flex-direction:row;gap:4px}
+    .side .nav a{white-space:nowrap;padding:9px 12px;font-size:14px;border-radius:10px}
+    .side-foot{display:none}
+    .topbar{padding:10px 14px;gap:8px;flex-wrap:wrap}
+    .topbar h2{font-size:17px;flex:1 1 auto;min-width:0}
+    /* Время обновления на узком экране налезало на заголовок */
+    .refresh{display:none}
+    .content{padding:12px}
+    .toolbar{gap:8px}
+    .toolbar input,.toolbar select,.toolbar .btn{width:100%;max-width:none !important}
+    .dash-grid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}
+    .dash-card{padding:13px}
+    .dash-card .v{font-size:23px}
+    #map{height:58vh}
+  }
 </style>
 </head>
 <body>
@@ -181,6 +214,13 @@
       <div class="content">
         <div class="toolbar">
           <input id="peopleSearch" placeholder="Поиск по имени / телефону" oninput="renderPeople()"/>
+          <select id="peopleRole" class="field" style="max-width:190px" onchange="renderPeople()">
+            <option value="">Все роли</option>
+            <option value="customer">Заказчики</option>
+            <option value="driver">Водители</option>
+            <option value="fleet_owner">Владельцы автопарков</option>
+            <option value="admin">Администраторы</option>
+          </select>
           <span id="peopleCount" class="refresh"></span>
         </div>
         <div id="peopleWrap"></div>
@@ -426,25 +466,31 @@ async function loadOrders(){
 function renderOrders(){
   const q=(document.getElementById("orderSearch").value||"").toLowerCase();
   const rows = ordersData.filter(o=>{
-    const s=`${o.order_number||""} ${o.from_region||""} ${o.to_region||""} ${o.from_country||""} ${o.to_country||""}`.toLowerCase();
+    const s=`${o.order_number||""} ${o.from_region||""} ${o.to_region||""} ${o.customer?.full_name||""} ${o.driver?.full_name||""}`.toLowerCase();
     return s.includes(q);
   });
   document.getElementById("ordersCount").textContent = rows.length+" заявок";
   if(!rows.length){ document.getElementById("ordersWrap").innerHTML='<div class="empty">Нет заявок</div>'; return; }
-  let h='<table><thead><tr><th>№</th><th>Маршрут</th><th>Вес</th><th>Тип</th><th>Статус</th></tr></thead><tbody>';
-  rows.forEach(o=>{
-    const from=o.from_region||o.from_country||"—", to=o.to_region||o.to_country||"—";
-    const w=o.weight_kg?((o.weight_kg/1000).toString().replace(/\.0$/,"")+" т"):"—";
-    h+=`<tr>
-      <td><b>${esc(o.order_number||o.id?.slice(0,8)||"—")}</b></td>
-      <td>${esc(from)} → ${esc(to)}</td>
-      <td>${w}</td>
-      <td>${esc(vLabel(o.vehicle_type_req||o.vehicle_type||""))}</td>
-      <td>${statusPill(o.status)}</td>
-    </tr>`;
-  });
-  h+='</tbody></table>';
-  document.getElementById("ordersWrap").innerHTML=h;
+  const fmt = d => d ? new Date(d).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—";
+  document.getElementById("ordersWrap").innerHTML =
+    `<table><thead><tr><th>№</th><th>Маршрут</th><th>Груз</th><th>Создана</th>
+     <th>Срок доставки</th><th>Заказчик</th><th>Водитель</th><th>Статус</th></tr></thead><tbody>${
+      rows.map(o=>{
+        const from=o.from_region||o.from_country||"—", to=o.to_region||o.to_country||"—";
+        const w = o.weight_kg ? (o.weight_kg>=1000?(o.weight_kg/1000).toFixed(1)+" т":o.weight_kg+" кг") : "";
+        return `<tr>
+          <td><b>${esc(o.order_number||"—")}</b></td>
+          <td>${esc(from)} → ${esc(to)}</td>
+          <td>${w?`<b>${w}</b> `:""}<span style="color:var(--muted)">${esc(vLabel(o.vehicle_type))}</span></td>
+          <td style="color:var(--muted)">${fmt(o.created_at)}</td>
+          <td style="color:var(--muted)">${fmt(o.scheduled_at)}</td>
+          <td>${o.customer?.full_name ? `${esc(o.customer.full_name)}
+                ${o.customer.phone?`<div style="font-size:12px"><a href="tel:${esc(o.customer.phone)}">${esc(o.customer.phone)}</a></div>`:""}` : "—"}</td>
+          <td>${o.driver?.full_name ? `${esc(o.driver.full_name)}
+                ${o.driver.phone?`<div style="font-size:12px"><a href="tel:${esc(o.driver.phone)}">${esc(o.driver.phone)}</a></div>`:""}` : "—"}</td>
+          <td>${statusPill(o.status)}</td>
+        </tr>`;
+      }).join("")}</tbody></table>`;
 }
 
 // ============ ЛЮДИ (водители / пользователи) ============
@@ -464,29 +510,35 @@ async function loadPeople(){
 }
 function renderPeople(){
   const q=(document.getElementById("peopleSearch").value||"").toLowerCase();
-  const rows=peopleData.filter(u=>`${u.full_name||""} ${u.phone||""}`.toLowerCase().includes(q));
-  document.getElementById("peopleCount").textContent = rows.length+" записей";
-  if(!rows.length){ document.getElementById("peopleWrap").innerHTML='<div class="empty">Нет записей</div>'; return; }
-  const admin = role==="admin";
-  let h='<table><thead><tr><th>Имя</th><th>Телефон</th>'+(admin?'<th>Роль</th><th>Статус</th>':'<th>Машина</th>')+'</tr></thead><tbody>';
-  rows.forEach(u=>{
-    h+=`<tr>
-      <td><b>${esc(u.full_name||"—")}</b></td>
-      <td>${esc(u.phone||"—")}</td>`;
-    if(admin){
-      h+=`<td>${roleLabel(u.role)}</td><td>${u.status==="blocked"?'<span class="pill" style="background:#FDE7E7;color:#D64545">Заблокирован</span>':'<span class="pill" style="background:#E7F6EE;color:#1E9E5A">Активен</span>'}</td>`;
-    }else{
-      h+=`<td>${esc((u.vehicle_model||"")+(u.plate_number?(" · "+u.plate_number):"")) || "—"}</td>`;
-    }
-    h+='</tr>';
+  const roleF = document.getElementById("peopleRole")?.value || "";
+  const rows = peopleData.filter(u=>{
+    if(roleF && u.role !== roleF) return false;
+    return `${u.full_name||""} ${u.phone||""} ${u.company_name||""}`.toLowerCase().includes(q);
   });
-  h+='</tbody></table>';
-  document.getElementById("peopleWrap").innerHTML=h;
+  document.getElementById("peopleCount").textContent = rows.length+" из "+peopleData.length;
+  if(!rows.length){ document.getElementById("peopleWrap").innerHTML='<div class="empty">Никого нет</div>'; return; }
+  const fmt = d => d ? new Date(d).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
+  document.getElementById("peopleWrap").innerHTML =
+    `<table><thead><tr><th>ФИО</th><th>Телефон</th><th>Роль</th><th>Регион</th>
+     <th>Регистрация</th><th>Последняя активность</th><th>Статус</th></tr></thead><tbody>${
+      rows.map(u=>`<tr>
+        <td><b>${esc(u.full_name||"—")}</b>${u.company_name?`<div style="color:var(--muted);font-size:12px">${esc(u.company_name)}</div>`:""}</td>
+        <td>${u.phone?`<a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>`:"—"}</td>
+        <td>${roleLabel(u.role)}</td>
+        <td style="color:var(--muted)">${esc(u.region||"—")}</td>
+        <td style="color:var(--muted)">${fmt(u.created_at)}</td>
+        <td style="color:var(--muted)">${fmt(u.last_seen_at)}</td>
+        <td>${u.status==="blocked"
+            ? '<span class="pill" style="background:#FDECEC;color:#D64545">Заблокирован</span>'
+            : '<span class="pill" style="background:#E7F6EE;color:#1E9E5A">Активен</span>'}</td>
+      </tr>`).join("")}</tbody></table>`;
 }
 
 // ============ УТИЛИТЫ ============
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
-function vLabel(t){ return ({open:"Бортовая шаланда",closed:"Тентованный",refrigerator:"Рефрижератор",tank:"Цистерна",flatbed:"Площадка"})[t]||t||"—"; }
+function vLabel(t){ return ({open:"Бортовая шаланда",closed:"Тентованный",
+  refrigerator:"Рефрижератор",tank:"Цистерна",flatbed:"Площадка",shacman:"Чакман",
+  labo:"Лабо / Дамас",gazelle:"Газель",isuzu_5:"Исузу 3-5 т",isuzu_10:"Исузу 10 т"})[t]||t||"—"; }
 function roleLabel(r){ return ({customer:"Заказчик",driver:"Водитель",fleet_owner:"Владелец",admin:"Админ",dispatcher:"Диспетчер"})[r]||r||"—"; }
 function statusPill(s){
   const map={
@@ -535,13 +587,12 @@ function renderChannels(){
               ? '<span class="pill" style="background:#E7F6EE;color:#1E9E5A">Активен</span>'
               : '<span class="pill" style="background:#EEF2F7;color:#475569">Выключен</span>'}</td>
         <td style="color:var(--muted)">${c.added_at? new Date(c.added_at).toLocaleDateString("ru-RU") : "—"}</td>
-        <td style="text-align:right;white-space:nowrap">
-          <button class="btn" style="padding:6px 12px;font-size:12px"
-            onclick="toggleChannel('${c.id}', ${c.is_active?false:true})">
+        <td><div class="row-actions">
+          <button class="btn" onclick="toggleChannel('${c.id}', ${c.is_active?false:true})">
             ${c.is_active?"Выключить":"Включить"}</button>
-          <button class="btn" style="padding:6px 12px;font-size:12px;background:#D64545"
+          <button class="btn" style="background:#D64545"
             onclick="removeChannel('${c.id}','${esc(c.channel)}')">Удалить</button>
-        </td>
+        </div></td>
       </tr>`).join("")}
     </tbody></table>`;
 }
@@ -728,9 +779,9 @@ async function loadReleases(){
           <td>${a.store_url ? `<a href="${esc(a.store_url)}" target="_blank">ссылка</a>` : "—"}</td>
           <td>${a.file_url ? `<a href="${esc(a.file_url)}" target="_blank">apk</a>` : "—"}</td>
           <td style="color:var(--muted)">${esc(a.notes||"—")}</td>
-          <td style="text-align:right">
-            <button class="btn" style="padding:6px 12px;font-size:12px;background:#D64545"
-              onclick="delRelease('${a.id}','${esc(a.version)}')">Удалить</button></td>
+          <td><div class="row-actions">
+            <button class="btn" style="background:#D64545"
+              onclick="delRelease('${a.id}','${esc(a.version)}')">Удалить</button></div></td>
         </tr>`).join("")}
       </tbody></table>`;
   }catch(e){ wrap.innerHTML = `<p style="color:#D64545">${esc(e.message)}</p>`; }

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"time"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -98,16 +99,37 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 	_ = c.ShouldBindQuery(&pg)
 	pg.Normalize()
 
-	users, total, err := h.uc.ListUsers(c.Request.Context(), repository.UserFilter{
-		Limit:  pg.Limit,
-		Offset: pg.Offset(),
-	})
+	filter := repository.UserFilter{Limit: pg.Limit, Offset: pg.Offset()}
+	if r := c.Query("role"); r != "" {
+		role := entity.Role(r)
+		filter.Role = &role
+	}
+	users, total, err := h.uc.ListUsers(c.Request.Context(), filter)
 	if err != nil {
 		dto.Internal(c, err)
 		return
 	}
+	// Отдаём явным списком полей: у entity.User нет json-тегов (панель видела
+	// бы пустые значения), а push-токен наружу отдавать незачем.
+	out := make([]gin.H, 0, len(users))
+	for _, u := range users {
+		item := gin.H{
+			"id": u.ID.String(), "phone": u.Phone, "full_name": u.FullName,
+			"role": string(u.Role), "user_type": string(u.UserType),
+			"region": u.Region, "status": string(u.Status),
+			"is_verified": u.IsVerified, "invite_code": u.InviteCode,
+			"created_at": u.CreatedAt.Format(time.RFC3339),
+		}
+		if u.CompanyName != nil {
+			item["company_name"] = *u.CompanyName
+		}
+		if u.LastSeenAt != nil {
+			item["last_seen_at"] = u.LastSeenAt.Format(time.RFC3339)
+		}
+		out = append(out, item)
+	}
 	dto.OK(c, gin.H{
-		"users":      users,
+		"users":      out,
 		"pagination": pagination.NewResponse(pg.Page, pg.Limit, total),
 	})
 }
