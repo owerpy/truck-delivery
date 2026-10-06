@@ -28,9 +28,18 @@ func NewNearbyHandler(geoRepo repository.GeoRepository, push Pusher) *NearbyHand
 	return &NearbyHandler{geoRepo: geoRepo, push: push}
 }
 
-// Свежесть координат: водителей, не выходивших на связь дольше, не показываем —
-// их текущее местоположение неизвестно.
-const nearbyFresh = 2 * time.Hour
+// Свежесть координат по умолчанию: водителей, не выходивших на связь дольше,
+// не показываем — их местоположение уже неизвестно. Меняется параметром
+// fresh_hours: если водители выходят на связь редко, окно стоит расширить.
+const nearbyFreshDefault = 2 * time.Hour
+
+func freshWindow(c *gin.Context) time.Duration {
+	h, err := strconv.Atoi(c.Query("fresh_hours"))
+	if err != nil || h <= 0 || h > 72 {
+		return nearbyFreshDefault
+	}
+	return time.Duration(h) * time.Hour
+}
 
 // GET /admin/drivers/nearby?lat=&lng=&radius_km=
 func (h *NearbyHandler) List(c *gin.Context) {
@@ -38,7 +47,7 @@ func (h *NearbyHandler) List(c *gin.Context) {
 	if !ok {
 		return
 	}
-	list, err := h.geoRepo.NearbyDrivers(c.Request.Context(), lat, lng, radius, nearbyFresh)
+	list, err := h.geoRepo.NearbyDrivers(c.Request.Context(), lat, lng, radius, freshWindow(c))
 	if err != nil {
 		dto.Internal(c, err)
 		return
@@ -88,7 +97,7 @@ func (h *NearbyHandler) Notify(c *gin.Context) {
 	}
 
 	ctx := c.Request.Context()
-	list, err := h.geoRepo.NearbyDrivers(ctx, req.Lat, req.Lng, req.RadiusKm, nearbyFresh)
+	list, err := h.geoRepo.NearbyDrivers(ctx, req.Lat, req.Lng, req.RadiusKm, freshWindow(c))
 	if err != nil {
 		dto.Internal(c, err)
 		return

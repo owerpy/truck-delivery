@@ -48,7 +48,14 @@
   .stat .v{font-size:26px;font-weight:800}
   .stat .l{font-size:12px;color:var(--muted);margin-top:2px}
   /* ---- map ---- */
-  #map{height:calc(100vh - 52px)}
+  #map{height:calc(100vh - 52px - 62px)}
+  #tab-map{position:relative}
+  /* Список водителей показываем поверх карты: раньше он был под картой
+     и не попадал на экран, из-за чего кнопку рассылки никто не видел. */
+  #nearbyWrap:not(:empty){position:absolute;right:16px;bottom:16px;width:420px;
+    max-height:52vh;overflow:auto;z-index:600;background:#fff;border-radius:14px;
+    box-shadow:0 10px 30px rgba(16,24,40,.22);border:1px solid var(--line)}
+  #nearbyWrap .nearby-box{border:0;margin:0}
   .map-legend{position:absolute;bottom:18px;left:18px;background:#fff;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;z-index:500;box-shadow:0 4px 14px rgba(0,0,0,.08)}
   .lg{display:flex;align-items:center;gap:7px;margin:3px 0}
   .lg i{width:12px;height:12px;border-radius:50%;display:inline-block}
@@ -109,7 +116,8 @@
     .dash-grid{grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}
     .dash-card{padding:13px}
     .dash-card .v{font-size:23px}
-    #map{height:58vh}
+    #map{height:52vh}
+    #nearbyWrap:not(:empty){left:10px;right:10px;bottom:10px;width:auto;max-height:42vh}
   }
 </style>
 </head>
@@ -185,12 +193,15 @@
           Клик по карте — найти водителей рядом с точкой
         </span>
         <input id="radiusKm" type="number" value="50" min="1" max="500"
-               style="width:110px" title="Радиус, км"/>
+               style="width:100px" title="Радиус, км" placeholder="радиус, км"/>
+        <input id="freshH" type="number" value="2" min="1" max="72"
+               style="width:100px" title="Искать среди тех, кто был на связи за N часов"
+               placeholder="часов"/>
         <button class="btn" id="ordersMapBtn" onclick="toggleOrdersOnMap()">Показать заявки</button>
         <button class="btn" onclick="clearNearby()">Сбросить</button>
       </div>
       <div id="map"></div>
-      <div id="nearbyWrap" style="padding:0 16px 16px"></div>
+      <div id="nearbyWrap"></div>
       <div class="map-legend">
         <div class="lg"><i style="background:#1565C0"></i> В рейсе</div>
         <div class="lg"><i style="background:#1E9E5A"></i> Свободен / на линии</div>
@@ -714,11 +725,13 @@ async function pickPoint(lat, lng){
   const wrap = document.getElementById("nearbyWrap");
   wrap.innerHTML = '<div class="nearby-box">Ищу водителей…</div>';
   try{
-    const r = await api(`/admin/drivers/nearby?lat=${lat}&lng=${lng}&radius_km=${radius}`);
+    const fresh = parseInt(document.getElementById("freshH")?.value, 10) || 2;
+    const r = await api(`/admin/drivers/nearby?lat=${lat}&lng=${lng}&radius_km=${radius}&fresh_hours=${fresh}`);
     const list = r.data || r || [];
     if(!list.length){
       wrap.innerHTML = `<div class="nearby-box">В радиусе ${radius} км никого нет.
-        Учитываются водители, выходившие на связь за последние 2 часа.</div>`;
+        Учитываются водители, выходившие на связь за последние ${fresh} ч —
+        попробуйте увеличить радиус или число часов.</div>`;
       return;
     }
     const withPush = list.filter(d=>d.can_push).length;
@@ -751,7 +764,8 @@ async function notifyNearby(){
     "Рядом с вами появилась заявка — откройте приложение");
   if(text === null) return;
   try{
-    const r = await api("/admin/drivers/nearby/notify", { method:"POST",
+    const fresh = parseInt(document.getElementById("freshH")?.value, 10) || 2;
+    const r = await api(`/admin/drivers/nearby/notify?fresh_hours=${fresh}`, { method:"POST",
       body: JSON.stringify({ lat: nearbyPoint.lat, lng: nearbyPoint.lng,
         radius_km: nearbyPoint.radius, body: text }) });
     const d = r.data || r;
