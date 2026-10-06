@@ -54,7 +54,7 @@ func scanBoardAd(row pgx.Row) (*entity.BoardAd, error) {
 	return &a, nil
 }
 
-// CreateAd — добавить объявление. Дубли (тот же канал + сообщение) игнорируются.
+// CreateAd — добавить объявление. Дубли (тот же канал+сообщение) игнорируются.
 func (r *BoardRepo) CreateAd(ctx context.Context, a *entity.BoardAd) error {
 	q := `INSERT INTO board_ads (` + boardAdCols + `)
 		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
