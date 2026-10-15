@@ -114,10 +114,10 @@ func main() {
 		fleetHandler, driverStatsHandler, tariffHandler, adminHandler,
 		swaggerHandler, fcmHandler,
 		documentHandler, supportHandler, boardHandler, nearbyHandler, releaseHandler,
-		func(id uuid.UUID) {
+		func(id uuid.UUID, source string) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			_ = userRepo.TouchLastSeen(ctx, id)
+			_ = userRepo.TouchLastSeen(ctx, id, source)
 		},
 	)
 

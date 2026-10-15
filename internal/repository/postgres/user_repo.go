@@ -22,7 +22,7 @@ func NewUserRepo(db *DB) *UserRepo {
 
 const userColumns = `id, phone, full_name, company_name, role, user_type, region,
 	status, is_verified, COALESCE(invite_code,''), fcm_token, created_at, updated_at,
-	last_seen_at`
+	last_seen_at, COALESCE(last_seen_source,'')`
 
 func (r *UserRepo) Create(ctx context.Context, u *entity.User) error {
 	var inviteCode interface{} = u.InviteCode
@@ -164,7 +164,7 @@ func scanUser(row pgx.Row) (*entity.User, error) {
 		&u.ID, &u.Phone, &u.FullName, &u.CompanyName,
 		&u.Role, &u.UserType, &u.Region,
 		&u.Status, &u.IsVerified, &u.InviteCode, &u.FCMToken,
-		&u.CreatedAt, &u.UpdatedAt, &u.LastSeenAt,
+		&u.CreatedAt, &u.UpdatedAt, &u.LastSeenAt, &u.LastSeenSource,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -177,8 +177,10 @@ func scanUser(row pgx.Row) (*entity.User, error) {
 
 // TouchLastSeen — отметить, что пользователь только что пользовался приложением.
 // Вызывается из middleware с ограничением частоты, поэтому запрос лёгкий.
-func (r *UserRepo) TouchLastSeen(ctx context.Context, id uuid.UUID) error {
+func (r *UserRepo) TouchLastSeen(ctx context.Context, id uuid.UUID, source string) error {
 	_, err := r.db.Pool.Exec(ctx,
-		`UPDATE users SET last_seen_at = NOW() WHERE id = $1`, id)
+		`UPDATE users SET last_seen_at = NOW(),
+		 last_seen_source = COALESCE(NULLIF($2,''), last_seen_source)
+		 WHERE id = $1`, id, source)
 	return err
 }

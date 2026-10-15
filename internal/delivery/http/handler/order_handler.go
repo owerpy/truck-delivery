@@ -83,6 +83,10 @@ func (h *OrderHandler) Create(c *gin.Context) {
 		}
 		scheduledAt = &t
 	}
+	if vt := entity.VehicleType(req.VehicleTypeReq); !vt.Valid() {
+		dto.BadRequest(c, "неизвестный тип кузова: "+req.VehicleTypeReq)
+		return
+	}
 	in := orderUC.CreateInput{
 		CustomerID:     customerID,
 		LoadAddress:    req.LoadAddress,

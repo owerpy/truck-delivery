@@ -132,12 +132,18 @@ func (h *AuthHandler) RegisterDriver(c *gin.Context) {
 		return
 	}
 
+	vType := entity.VehicleType(req.VehicleType)
+	if !vType.Valid() {
+		dto.BadRequest(c, "неизвестный тип кузова: "+req.VehicleType)
+		return
+	}
+
 	user, err := h.uc.RegisterDriver(c.Request.Context(), authUC.RegisterDriverInput{
 		Phone:       req.Phone,
 		FullName:    req.FullName,
 		Region:      req.Region,
 		LicenseNo:   req.LicenseNo,
-		VehicleType: entity.VehicleType(req.VehicleType),
+		VehicleType: vType,
 		CapacityKg:  req.CapacityKg,
 		VolumeM3:    req.VolumeM3,
 		PlateNumber: req.PlateNumber,

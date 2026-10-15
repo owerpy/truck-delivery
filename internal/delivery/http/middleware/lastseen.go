@@ -20,7 +20,7 @@ type seenCache struct {
 
 // LastSeen обновляет отметку активности пользователя.
 // Запись идёт в фоне — ответ пользователю не ждёт базы.
-func LastSeen(touch func(uuid.UUID)) gin.HandlerFunc {
+func LastSeen(touch func(uuid.UUID, string)) gin.HandlerFunc {
 	cache := &seenCache{last: map[uuid.UUID]time.Time{}}
 	return func(c *gin.Context) {
 		c.Next()
@@ -33,6 +33,15 @@ func LastSeen(touch func(uuid.UUID)) gin.HandlerFunc {
 		if !ok {
 			return
 		}
+		// Клиент сам сообщает, откуда пришёл: мини-апп или приложение.
+		// Telegram такую информацию не отдаёт, поэтому полагаемся на заголовок.
+		source := c.GetHeader("X-Client")
+		switch source {
+		case "tma", "app":
+		default:
+			source = ""
+		}
+
 		now := time.Now()
 		cache.mu.Lock()
 		if t, seen := cache.last[id]; seen && now.Sub(t) < touchInterval {
@@ -42,6 +51,6 @@ func LastSeen(touch func(uuid.UUID)) gin.HandlerFunc {
 		cache.last[id] = now
 		cache.mu.Unlock()
 
-		go touch(id)
+		go touch(id, source)
 	}
 }

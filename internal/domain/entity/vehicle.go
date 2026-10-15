@@ -25,6 +25,26 @@ const (
 	VehicleTypeIsuzu10 VehicleType = "isuzu_10" // Исузу 10 т
 )
 
+// AllVehicleTypes — все кузова, которые понимает система. Порядок тот же,
+// что в выпадающих списках приложения: сперва малотоннажные.
+var AllVehicleTypes = []VehicleType{
+	VehicleTypeLabo, VehicleTypeGazelle, VehicleTypeIsuzu5, VehicleTypeIsuzu10,
+	VehicleTypeShacman, VehicleTypeOpen, VehicleTypeClosed,
+	VehicleTypeRefrigerator, VehicleTypeTank, VehicleTypeFlatbed,
+}
+
+// Valid — проверка кузова до похода в базу. Тип кузова там хранится как enum,
+// и незнакомое значение падает как внутренняя ошибка 500, по которой непонятно,
+// что произошло. Лучше вернуть внятное «неизвестный тип кузова».
+func (v VehicleType) Valid() bool {
+	for _, t := range AllVehicleTypes {
+		if v == t {
+			return true
+		}
+	}
+	return false
+}
+
 type Vehicle struct {
 	ID          uuid.UUID
 	DriverID    *uuid.UUID // nil если водитель ещё не привязан (машина добавлена владельцем по номеру)

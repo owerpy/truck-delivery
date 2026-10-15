@@ -29,7 +29,7 @@ type Router struct {
 	boardHandler       *handler.BoardHandler
 	nearbyHandler      *handler.NearbyHandler
 	releaseHandler     *handler.AppReleaseHandler
-	touchLastSeen      func(uuid.UUID)
+	touchLastSeen      func(uuid.UUID, string)
 }
 
 func NewRouter(
@@ -49,7 +49,7 @@ func NewRouter(
 	boardH *handler.BoardHandler,
 	nearbyH *handler.NearbyHandler,
 	releaseH *handler.AppReleaseHandler,
-	touchLastSeen func(uuid.UUID),
+	touchLastSeen func(uuid.UUID, string),
 ) *Router {
 	return &Router{
 		engine:             gin.New(),
@@ -158,6 +158,9 @@ func (r *Router) Setup() *gin.Engine {
 	// Доска объявлений: чтение — для водителей, управление каналами — для админа.
 	api.GET("/board/ads", authMW, middleware.RequireRole(entity.RoleDriver), r.boardHandler.ListAds)
 	api.GET("/board/ads/:id", authMW, middleware.RequireRole(entity.RoleDriver), r.boardHandler.GetAd)
+	// Подбор выгодного маршрута: прямой груз против цепочки с догрузом.
+	// Путь объявлен до «/board/ads/:id» не случайно — он в другой ветке и не конфликтует.
+	api.GET("/board/routes", authMW, middleware.RequireRole(entity.RoleDriver), r.boardHandler.FindRoutes)
 	adminBoard := api.Group("/admin/board")
 	adminBoard.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
 	{

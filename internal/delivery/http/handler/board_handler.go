@@ -2,6 +2,7 @@ package handler
 
 import (
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -170,4 +171,78 @@ func (h *BoardHandler) DeleteChannel(c *gin.Context) {
 		return
 	}
 	dto.OK(c, gin.H{"ok": true})
+}
+
+// GET /board/routes?from_region=&to_region=&max_legs=&max_detour_km=&vehicle_type=
+//
+// Подбор выгодного маршрута: кроме прямого груза предлагает цепочки с
+// догрузом через промежуточные области — часто они приносят заметно больше.
+func (h *BoardHandler) FindRoutes(c *gin.Context) {
+	from := strings.TrimSpace(c.Query("from_region"))
+	to := strings.TrimSpace(c.Query("to_region"))
+	if from == "" || to == "" {
+		dto.BadRequest(c, "нужны from_region и to_region")
+		return
+	}
+	if from == to {
+		dto.BadRequest(c, "откуда и куда совпадают")
+		return
+	}
+
+	legs, _ := strconv.Atoi(c.Query("max_legs"))
+	detour, _ := strconv.ParseFloat(c.Query("max_detour_km"), 64)
+	fresh, _ := strconv.Atoi(c.Query("fresh_hours"))
+
+	res, err := h.uc.FindRoutes(c.Request.Context(), board.RouteParams{
+		From:        from,
+		To:          to,
+		MaxLegs:     legs,
+		MaxDetourKm: detour,
+		VehicleType: c.Query("vehicle_type"),
+		FreshHours:  fresh,
+	})
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+
+	out := gin.H{
+		"from":      res.From,
+		"to":        res.To,
+		"direct_km": round1f(res.DirectKm),
+		"scanned":   res.Scanned,
+		"options":   make([]gin.H, 0, len(res.Options)),
+	}
+	if res.BestDirect != nil {
+		out["best_direct_usd"] = round1f(res.BestDirect.TotalUSD)
+	}
+	opts := make([]gin.H, 0, len(res.Options))
+	for _, o := range res.Options {
+		legsOut := make([]gin.H, 0, len(o.Legs))
+		for _, l := range o.Legs {
+			item := boardAdJSON(l.Ad)
+			item["price_usd"] = round1f(l.PriceUSD)
+			item["price_known"] = l.Price.Known()
+			item["leg_km"] = round1f(l.Km)
+			legsOut = append(legsOut, item)
+		}
+		opts = append(opts, gin.H{
+			"legs":       legsOut,
+			"legs_count": len(o.Legs),
+			"total_usd":  round1f(o.TotalUSD),
+			"all_priced": o.AllPriced,
+			"total_km":   round1f(o.TotalKm),
+			"detour_km":  round1f(o.DetourKm),
+			"gain_usd":   round1f(o.GainUSD),
+		})
+	}
+	out["options"] = opts
+	dto.OK(c, out)
+}
+
+func round1f(v float64) float64 {
+	if v < 0 {
+		return -float64(int(-v*10+0.5)) / 10
+	}
+	return float64(int(v*10+0.5)) / 10
 }

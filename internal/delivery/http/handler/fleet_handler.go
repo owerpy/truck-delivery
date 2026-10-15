@@ -559,6 +559,10 @@ func (h *FleetHandler) AddVehicle(c *gin.Context) {
 		dto.BadRequest(c, err.Error())
 		return
 	}
+	if vt := entity.VehicleType(req.Type); !vt.Valid() {
+		dto.BadRequest(c, "неизвестный тип кузова: "+req.Type)
+		return
+	}
 	userID := middleware.MustUserID(c)
 	profile, err := h.driverRepo.GetByUserID(c.Request.Context(), userID)
 	if err != nil {
@@ -638,6 +642,10 @@ func (h *FleetHandler) UpdateVehicle(c *gin.Context) {
 	profile, err := h.driverRepo.GetByUserID(c.Request.Context(), userID)
 	if err != nil {
 		dto.NotFound(c)
+		return
+	}
+	if vt := entity.VehicleType(req.Type); !vt.Valid() {
+		dto.BadRequest(c, "неизвестный тип кузова: "+req.Type)
 		return
 	}
 	v, err := h.vehicleRepo.GetByID(c.Request.Context(), vehicleID)

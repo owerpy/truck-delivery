@@ -149,6 +149,10 @@ type TelegramRepository interface {
 type BoardRepository interface {
 	CreateAd(ctx context.Context, a *entity.BoardAd) error
 	ListAds(ctx context.Context, f entity.BoardFilter) ([]*entity.BoardAd, error)
+	// ListAdsInCorridor — объявления внутри набора областей: нужно для
+	// подбора цепочки, где лента последних 300 объявлений покрыла бы
+	// только пару часов.
+	ListAdsInCorridor(ctx context.Context, regions []string, vehicleType string, since time.Time, limit int) ([]*entity.BoardAd, error)
 	GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error)
 	DeleteOlderThan(ctx context.Context, before time.Time) (int64, error)
 	ListChannels(ctx context.Context, onlyActive bool) ([]*entity.BoardChannel, error)

@@ -125,6 +125,7 @@ func (h *AdminHandler) ListUsers(c *gin.Context) {
 		}
 		if u.LastSeenAt != nil {
 			item["last_seen_at"] = u.LastSeenAt.Format(time.RFC3339)
+			item["last_seen_source"] = u.LastSeenSource
 		}
 		out = append(out, item)
 	}

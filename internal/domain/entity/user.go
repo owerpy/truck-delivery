@@ -50,6 +50,8 @@ type User struct {
 	// Последняя активность: обновляется при обращениях к API, чтобы в админке
 	// было видно, пользуется человек приложением или аккаунт заброшен.
 	LastSeenAt *time.Time
+	// Откуда заходил последний раз: "tma" (мини-апп) или "app" (приложение).
+	LastSeenSource string
 }
 
 func NewUser(phone, fullName string, role Role, userType UserType, region string) *User {

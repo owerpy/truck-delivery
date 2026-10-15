@@ -2,8 +2,10 @@ package dto
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"github.com/truck-delivery/platform/pkg/logger"
 	"go.uber.org/zap"
 )
@@ -33,13 +35,36 @@ func NotFound(c *gin.Context)               { Fail(c, http.StatusNotFound, "not 
 
 // Internal логирует детали внутрь и наружу отдаёт обобщённое сообщение
 // (без SQL/стека), чтобы не утекали внутренние детали.
+//
+// Раньше наружу уходило «internal server error»: человек видел английскую
+// техническую строку, по которой непонятно ни что случилось, ни как об этом
+// рассказать. Теперь отдаём понятный текст и короткий код обращения — тот же
+// код пишется в лог, поэтому по скриншоту пользователя можно найти причину:
+//
+//	docker compose logs backend | grep <код>
 func Internal(c *gin.Context, err error) {
+	ref := errorRef()
 	logger.Error("internal error",
+		zap.String("ref", ref),
 		zap.String("path", c.FullPath()),
 		zap.String("method", c.Request.Method),
 		zap.Error(err),
 	)
-	Fail(c, http.StatusInternalServerError, "internal server error")
+	// Код обращения отдаём и заголовком: его видно в любой отладке,
+	// даже когда тело ответа не показывают.
+	c.Header("X-Error-Ref", ref)
+	c.JSON(http.StatusInternalServerError, gin.H{
+		"error": "На сервере что-то пошло не так. Попробуйте ещё раз, " +
+			"а если повторится — сообщите код " + ref,
+		"code": "internal",
+		"ref":  ref,
+	})
+}
+
+// errorRef — короткий код обращения. Шесть символов: достаточно, чтобы найти
+// запись в логах за сутки, и достаточно мало, чтобы продиктовать по телефону.
+func errorRef() string {
+	return strings.ToLower(uuid.NewString()[:6])
 }
 
 // ─── Auth DTOs ────────────────────────────────────────────────────────────────

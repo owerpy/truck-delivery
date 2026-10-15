@@ -13,6 +13,9 @@ type UseCase interface {
 	ListAds(ctx context.Context, f entity.BoardFilter) ([]*entity.BoardAd, error)
 	GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error)
 
+	// Подбор выгодного маршрута: прямой груз против цепочки с догрузом.
+	FindRoutes(ctx context.Context, p RouteParams) (*RouteResult, error)
+
 	// Для userbot — добавление распознанного объявления.
 	CreateAd(ctx context.Context, a *entity.BoardAd) error
 

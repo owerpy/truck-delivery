@@ -75,9 +75,54 @@ func (r *BoardRepo) CreateAd(ctx context.Context, a *entity.BoardAd) error {
 // ListAds — лента объявлений с фильтрами.
 // Регионы из объявлений распознаёт ИИ, поэтому текстовые поля сравниваем
 // нестрого (вхождение без учёта регистра): «Ташкент» найдёт и «г. Ташкент».
+// ListAdsInCorridor выбирает объявления, у которых и начало, и конец лежат
+// внутри переданного набора областей. Для подбора цепочки нельзя брать просто
+// последние объявления: при 3–5 тысячах в день это всего пара часов, и нужное
+// плечо Самарканд→Бухара в выборку не попадёт. Коридор — десяток областей,
+// поэтому выборка остаётся небольшой.
+func (r *BoardRepo) ListAdsInCorridor(
+	ctx context.Context, regions []string, vehicleType string, since time.Time, limit int,
+) ([]*entity.BoardAd, error) {
+	if len(regions) == 0 {
+		return nil, nil
+	}
+	if limit <= 0 || limit > 3000 {
+		limit = 1500
+	}
+
+	q := `SELECT ` + boardAdCols + ` FROM board_ads
+		WHERE kind = $1
+		  AND from_region = ANY($2) AND to_region = ANY($2)
+		  AND from_region <> to_region
+		  AND created_at >= $3`
+	args := []any{entity.BoardKindCargo, regions, since}
+	if vehicleType != "" {
+		args = append(args, vehicleType)
+		q += fmt.Sprintf(" AND vehicle_type = $%d", len(args))
+	}
+	q += fmt.Sprintf(" ORDER BY created_at DESC LIMIT %d", limit)
+
+	rows, err := r.db.Pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*entity.BoardAd
+	for rows.Next() {
+		a, err := scanBoardAd(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
 func (r *BoardRepo) ListAds(ctx context.Context, f entity.BoardFilter) ([]*entity.BoardAd, error) {
 	limit := f.Limit
-	if limit <= 0 || limit > 100 {
+	// 300 — потолок для карты и админских выгрузок; для ленты водителя
+	// клиент всё равно просит меньше.
+	if limit <= 0 || limit > 300 {
 		limit = 30
 	}
 	q := `SELECT ` + boardAdCols + ` FROM board_ads`
