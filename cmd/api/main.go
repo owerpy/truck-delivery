@@ -98,7 +98,8 @@ func main() {
 	}
 	fcmSender := fcm.New()
 
-	authUseCase := authUC.New(userRepo, driverRepo, vehicleRepo, otpRepo, fleetRepo, jwtSvc, smsSender, telegramRepo)
+	authUseCase := authUC.New(userRepo, driverRepo, vehicleRepo, otpRepo, fleetRepo, jwtSvc, smsSender, telegramRepo,
+		cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL)
 	orderUseCase := orderUC.NewWithDriver(orderRepo, driverRepo)
 	ratingUseCase := ratingUC.New(ratingRepo, orderRepo)
 	fleetUseCase := fleetUC.New(fleetRepo, driverRepo, geoRepo, userRepo, vehicleRepo)

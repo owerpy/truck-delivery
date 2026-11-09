@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"strconv"
+	"time"
 )
 
 type Config struct {
@@ -31,6 +32,11 @@ type PostgresConfig struct {
 
 type JWTConfig struct {
 	Secret string
+	// Сколько живут токены. Раньше время было зашито в коде (15 минут
+	// на доступ), а переменные в docker-compose не читались вовсе —
+	// админа выбивало каждые четверть часа, сколько ни правь .env.
+	AccessTTL  time.Duration
+	RefreshTTL time.Duration
 }
 
 type SMSConfig struct {
@@ -73,7 +79,9 @@ func Load(_ string) (*Config, error) {
 			MinConns: getEnvInt("POSTGRES_MIN_CONNS", 5),
 		},
 		JWT: JWTConfig{
-			Secret: getEnv("JWT_SECRET", ""),
+			Secret:     getEnv("JWT_SECRET", ""),
+			AccessTTL:  time.Duration(getEnvInt("JWT_ACCESS_TTL_HOURS", 24)) * time.Hour,
+			RefreshTTL: time.Duration(getEnvInt("JWT_REFRESH_TTL_DAYS", 30)) * 24 * time.Hour,
 		},
 		SMS: SMSConfig{
 			Provider: getEnv("SMS_PROVIDER", "stub"),

@@ -79,6 +79,8 @@ type authUseCase struct {
 	jwtSvc       *jwt.Service
 	smsSvc       sms.Sender
 	otpGen       *otp.Generator
+	accessTTL    time.Duration
+	refreshTTL   time.Duration
 	telegramRepo repository.TelegramRepository
 }
 
@@ -91,7 +93,16 @@ func New(
 	jwtSvc *jwt.Service,
 	smsSvc sms.Sender,
 	telegramRepo repository.TelegramRepository,
+	accessTTL, refreshTTL time.Duration,
 ) UseCase {
+	// Нулевые значения означают, что настройки не передали — берём разумные,
+	// чтобы вход не ломался молча.
+	if accessTTL <= 0 {
+		accessTTL = 24 * time.Hour
+	}
+	if refreshTTL <= 0 {
+		refreshTTL = 30 * 24 * time.Hour
+	}
 	return &authUseCase{
 		userRepo:     userRepo,
 		driverRepo:   driverRepo,
@@ -102,6 +113,8 @@ func New(
 		smsSvc:       smsSvc,
 		otpGen:       otp.NewGenerator(),
 		telegramRepo: telegramRepo,
+		accessTTL:    accessTTL,
+		refreshTTL:   refreshTTL,
 	}
 }
 
@@ -412,11 +425,11 @@ func (uc *authUseCase) IssueTokens(ctx context.Context, user *entity.User) (*Tok
 }
 
 func (uc *authUseCase) issueTokens(user *entity.User) (*TokenPair, error) {
-	access, err := uc.jwtSvc.Generate(user.ID, user.Role, 15*time.Minute)
+	access, err := uc.jwtSvc.Generate(user.ID, user.Role, uc.accessTTL)
 	if err != nil {
 		return nil, err
 	}
-	refresh, err := uc.jwtSvc.Generate(user.ID, user.Role, 30*24*time.Hour)
+	refresh, err := uc.jwtSvc.Generate(user.ID, user.Role, uc.refreshTTL)
 	if err != nil {
 		return nil, err
 	}
