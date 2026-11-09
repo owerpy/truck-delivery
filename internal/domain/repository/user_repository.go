@@ -22,6 +22,12 @@ type UserRepository interface {
 	DeleteAccount(ctx context.Context, id uuid.UUID) error
 	// CreateDeletionRequest — заявка с сайта, когда приложение уже удалено.
 	CreateDeletionRequest(ctx context.Context, phone, note string) error
+	// ListDeletionRequests — заявки для разбора в админке, новые сверху.
+	ListDeletionRequests(ctx context.Context, status string, limit int) ([]*entity.DeletionRequest, error)
+	// SetDeletionRequestStatus отмечает заявку обработанной или отклонённой.
+	SetDeletionRequestStatus(ctx context.Context, id uuid.UUID, status string) error
+	// CountNewDeletionRequests — счётчик для бейджа в меню панели.
+	CountNewDeletionRequests(ctx context.Context) (int, error)
 }
 
 type UserFilter struct {

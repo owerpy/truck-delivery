@@ -117,10 +117,11 @@ func main() {
 	tariffHandler := handler.NewTariffHandler(tariffUseCase)
 	adminHandler := handler.NewAdminHandler(adminUseCase)
 	exportHandler := handler.NewExportHandler(adminUseCase, boardUseCase, userRepo, driverRepo)
+	deletionHandler := handler.NewDeletionHandler(userRepo)
 	swaggerHandler := handler.NewSwaggerHandler()
 	fcmHandler := handler.NewFCMHandler(userRepo, fcmSender)
 	documentHandler := handler.NewDocumentHandler(docRepo, driverRepo)
-	supportHandler := handler.NewSupportHandler(supportRepo)
+	supportHandler := handler.NewSupportHandler(supportRepo, userRepo)
 	boardHandler := handler.NewBoardHandler(boardUseCase)
 	nearbyHandler := handler.NewNearbyHandler(geoRepo, fcmSender)
 	releaseHandler := handler.NewAppReleaseHandler(postgres.NewAppReleaseRepo(db))
@@ -128,7 +129,7 @@ func main() {
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
-		fleetHandler, driverStatsHandler, tariffHandler, adminHandler, exportHandler,
+		fleetHandler, driverStatsHandler, tariffHandler, adminHandler, exportHandler, deletionHandler,
 		swaggerHandler, fcmHandler,
 		documentHandler, supportHandler, boardHandler, nearbyHandler, releaseHandler,
 		func(id uuid.UUID, source string) {

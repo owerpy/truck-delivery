@@ -91,3 +91,23 @@ func GenerateInviteCode() string {
 	_, _ = rand.Read(b)
 	return fmt.Sprintf("%06X", b)
 }
+
+// DeletionRequest — заявка на удаление аккаунта, поданная с сайта
+// (человеком, у которого приложение уже удалено).
+type DeletionRequest struct {
+	ID          uuid.UUID
+	Phone       string
+	Note        string
+	Status      string // new | done | rejected
+	CreatedAt   time.Time
+	ProcessedAt *time.Time
+	// Живые аккаунты с тем же номером: админу надо понимать, кого удалять.
+	Matches []DeletionMatch
+}
+
+// DeletionMatch — аккаунт, найденный по номеру из заявки.
+type DeletionMatch struct {
+	UserID   uuid.UUID
+	Role     string
+	FullName string
+}

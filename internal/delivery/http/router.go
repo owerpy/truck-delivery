@@ -23,6 +23,7 @@ type Router struct {
 	tariffHandler      *handler.TariffHandler
 	adminHandler       *handler.AdminHandler
 	exportHandler      *handler.ExportHandler
+	deletionHandler    *handler.DeletionHandler
 	swaggerHandler     *handler.SwaggerHandler
 	fcmHandler         *handler.FCMHandler
 	documentHandler    *handler.DocumentHandler
@@ -44,6 +45,7 @@ func NewRouter(
 	tariffH *handler.TariffHandler,
 	adminH *handler.AdminHandler,
 	exportH *handler.ExportHandler,
+	deletionH *handler.DeletionHandler,
 	swaggerH *handler.SwaggerHandler,
 	fcmH *handler.FCMHandler,
 	documentH *handler.DocumentHandler,
@@ -65,6 +67,7 @@ func NewRouter(
 		tariffHandler:      tariffH,
 		adminHandler:       adminH,
 		exportHandler:      exportH,
+		deletionHandler:    deletionH,
 		swaggerHandler:     swaggerH,
 		fcmHandler:         fcmH,
 		documentHandler:    documentH,
@@ -228,6 +231,12 @@ func (r *Router) Setup() *gin.Engine {
 
 		// Выгрузка отчётов в Excel. Фильтры те же, что в панели, —
 		// выгружается ровно то, что админ видит на экране.
+		// Заявки на удаление аккаунта с сайта: Google требует разобрать
+		// каждую в течение 30 дней.
+		admin.GET("/deletion-requests", r.deletionHandler.List)
+		admin.PATCH("/deletion-requests/:id", r.deletionHandler.SetStatus)
+		admin.POST("/deletion-requests/:id/execute", r.deletionHandler.Execute)
+
 		admin.GET("/export/users.xlsx", r.exportHandler.Users)
 		admin.GET("/export/orders.xlsx", r.exportHandler.Orders)
 		admin.GET("/export/board.xlsx", r.exportHandler.Board)

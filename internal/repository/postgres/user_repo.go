@@ -277,3 +277,86 @@ func (r *UserRepo) CreateDeletionRequest(ctx context.Context, phone, note string
 	}
 	return nil
 }
+
+// ListDeletionRequests отдаёт заявки, новые сверху, и сразу подтягивает
+// аккаунты с тем же номером — иначе админу пришлось бы искать их руками.
+func (r *UserRepo) ListDeletionRequests(ctx context.Context, status string, limit int) ([]*entity.DeletionRequest, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	q := `SELECT id, phone, note, status, created_at, processed_at
+	        FROM account_deletion_requests`
+	args := []any{}
+	if status != "" {
+		q += ` WHERE status = $1`
+		args = append(args, status)
+	}
+	q += fmt.Sprintf(` ORDER BY created_at DESC LIMIT %d`, limit)
+
+	rows, err := r.db.Pool.Query(ctx, q, args...)
+	if err != nil {
+		return nil, fmt.Errorf("ListDeletionRequests: %w", err)
+	}
+	defer rows.Close()
+
+	var out []*entity.DeletionRequest
+	phones := map[string][]*entity.DeletionRequest{}
+	for rows.Next() {
+		d := &entity.DeletionRequest{}
+		if err := rows.Scan(&d.ID, &d.Phone, &d.Note, &d.Status, &d.CreatedAt, &d.ProcessedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+		phones[d.Phone] = append(phones[d.Phone], d)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+
+	// Номера ищем одним запросом на всю страницу.
+	list := make([]string, 0, len(phones))
+	for p := range phones {
+		list = append(list, p)
+	}
+	mrows, err := r.db.Pool.Query(ctx,
+		`SELECT id, phone, role, full_name FROM users
+		  WHERE phone = ANY($1) AND deleted_at IS NULL`, list)
+	if err != nil {
+		return out, nil // заявки важнее совпадений: отдаём что есть
+	}
+	defer mrows.Close()
+	for mrows.Next() {
+		var id uuid.UUID
+		var phone, role, name string
+		if err := mrows.Scan(&id, &phone, &role, &name); err != nil {
+			break
+		}
+		for _, d := range phones[phone] {
+			d.Matches = append(d.Matches, entity.DeletionMatch{UserID: id, Role: role, FullName: name})
+		}
+	}
+	return out, nil
+}
+
+// SetDeletionRequestStatus отмечает заявку обработанной или отклонённой.
+func (r *UserRepo) SetDeletionRequestStatus(ctx context.Context, id uuid.UUID, status string) error {
+	_, err := r.db.Pool.Exec(ctx,
+		`UPDATE account_deletion_requests
+		    SET status = $2, processed_at = NOW()
+		  WHERE id = $1`, id, status)
+	if err != nil {
+		return fmt.Errorf("SetDeletionRequestStatus: %w", err)
+	}
+	return nil
+}
+
+// CountNewDeletionRequests — счётчик для бейджа в меню панели.
+func (r *UserRepo) CountNewDeletionRequests(ctx context.Context) (int, error) {
+	var n int
+	err := r.db.Pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM account_deletion_requests WHERE status = 'new'`).Scan(&n)
+	return n, err
+}

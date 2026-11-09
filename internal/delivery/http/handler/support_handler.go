@@ -14,11 +14,12 @@ import (
 )
 
 type SupportHandler struct {
-	repo repository.SupportRepository
+	repo  repository.SupportRepository
+	users repository.UserRepository
 }
 
-func NewSupportHandler(repo repository.SupportRepository) *SupportHandler {
-	return &SupportHandler{repo: repo}
+func NewSupportHandler(repo repository.SupportRepository, users repository.UserRepository) *SupportHandler {
+	return &SupportHandler{repo: repo, users: users}
 }
 
 func ticketJSON(t *entity.SupportTicket) gin.H {
@@ -72,9 +73,30 @@ func (h *SupportHandler) AdminList(c *gin.Context) {
 		dto.Internal(c, err)
 		return
 	}
+
+	// Автора подтягиваем одним запросом: без имени и телефона админу просто
+	// некому отвечать, а по запросу на обращение список из сотни тикетов
+	// сходил бы в базу сто раз.
+	authors := map[uuid.UUID]*entity.User{}
+	if h.users != nil && len(tickets) > 0 {
+		ids := make([]uuid.UUID, 0, len(tickets))
+		for _, t := range tickets {
+			ids = append(ids, t.UserID)
+		}
+		if m, err := h.users.GetByIDs(c.Request.Context(), ids); err == nil {
+			authors = m
+		}
+	}
+
 	out := make([]gin.H, 0, len(tickets))
 	for _, t := range tickets {
-		out = append(out, ticketJSON(t))
+		item := ticketJSON(t)
+		if u, ok := authors[t.UserID]; ok {
+			item["author_name"] = u.FullName
+			item["author_phone"] = u.Phone
+			item["author_role"] = string(u.Role)
+		}
+		out = append(out, item)
 	}
 	dto.OK(c, out)
 }

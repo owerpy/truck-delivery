@@ -68,6 +68,24 @@
   tr:hover td{background:#FAFBFC}
   .pill{display:inline-block;padding:3px 10px;border-radius:20px;font-size:11px;font-weight:600}
   .empty{padding:40px;text-align:center;color:var(--muted)}
+  /* Счётчик необработанного в меню: про поддержку и заявки на удаление
+     легко забыть, а по вторым у нас 30 дней по правилам Google. */
+  .badge{display:inline-block;min-width:18px;padding:1px 6px;margin-left:6px;
+         border-radius:10px;background:#E53935;color:#fff;font-size:11px;
+         font-weight:700;text-align:center;line-height:16px}
+  .note{padding:12px 14px;border-radius:10px;background:#FFF8E1;
+        border:1px solid #FFE082;color:#5D4037;font-size:13px;line-height:1.5}
+  .card2{border:1px solid var(--line);border-radius:12px;padding:14px;
+         margin-bottom:10px;background:#fff}
+  .card2 .head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+  .card2 .msg{margin-top:8px;font-size:14px;line-height:1.5;white-space:pre-wrap}
+  .card2 .meta{margin-top:8px;font-size:12px;color:var(--muted)}
+  .card2 .acts{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+  /* Базовая .btn растянута на всю ширину — внутри карточек это выглядит
+     как три огромные полосы, поэтому возвращаем кнопкам свой размер. */
+  .card2 .btn{width:auto;padding:8px 16px;font-size:13px}
+  .card2 .row-act{display:flex;justify-content:space-between;align-items:center;
+                  gap:10px;padding:8px 0;border-top:1px solid var(--line)}
   .refresh{font-size:12px;color:var(--muted)}
   .toolbar{display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap}
   /* В тулбаре кнопки по содержимому — иначе растягиваются на всю строку */
@@ -160,6 +178,8 @@
       <a data-tab="orders" onclick="go('orders')">📦 Заявки</a>
       <a data-tab="people" onclick="go('people')">👤 <span id="peopleLabel">Пользователи</span></a>
       <a data-tab="board" id="navBoard" onclick="go('board')" style="display:none">📋 Доска</a>
+      <a data-tab="support" id="navSupport" onclick="go('support')" style="display:none">💬 Поддержка <span id="supportBadge" class="badge" style="display:none"></span></a>
+      <a data-tab="deletion" id="navDeletion" onclick="go('deletion')" style="display:none">🗑 Удаление <span id="deletionBadge" class="badge" style="display:none"></span></a>
       <a data-tab="apps" id="navApps" onclick="go('apps')" style="display:none">📲 Версии</a>
     </nav>
     <div class="side-foot">
@@ -251,6 +271,43 @@
       </div>
     </div>
 
+    <!-- ПОДДЕРЖКА -->
+    <div id="tab-support" style="display:none">
+      <div class="content">
+        <div class="toolbar">
+          <select id="supportStatus" class="field" style="max-width:200px" onchange="renderTickets()">
+            <option value="">Все обращения</option>
+            <option value="open">Новые</option>
+            <option value="in_progress">В работе</option>
+            <option value="closed">Закрытые</option>
+          </select>
+          <span id="supportCount" class="refresh"></span>
+        </div>
+        <div id="supportWrap"></div>
+      </div>
+    </div>
+
+    <!-- ЗАЯВКИ НА УДАЛЕНИЕ АККАУНТА -->
+    <div id="tab-deletion" style="display:none">
+      <div class="content">
+        <div class="note" style="margin-bottom:14px">
+          Заявки поданы с сайта людьми, у которых приложение уже удалено.
+          Подтвердить их по коду нельзя, поэтому разбираем вручную.
+          <b>Google даёт на это 30 дней с момента заявки.</b>
+        </div>
+        <div class="toolbar">
+          <select id="deletionStatus" class="field" style="max-width:200px" onchange="loadDeletions()">
+            <option value="new">Необработанные</option>
+            <option value="">Все</option>
+            <option value="done">Обработанные</option>
+            <option value="rejected">Отклонённые</option>
+          </select>
+          <span id="deletionCount" class="refresh"></span>
+        </div>
+        <div id="deletionWrap"></div>
+      </div>
+    </div>
+
     <div id="tab-apps" style="display:none">
       <div class="content">
         <div class="toolbar">
@@ -312,15 +369,59 @@ const API = location.protocol.startsWith("http")
   ? location.origin + "/api/v1"
   : "https://truck.supdeskapp.com/api/v1";
 let token = localStorage.getItem("td_token") || null;
+let refreshToken = localStorage.getItem("td_refresh") || null;
 let role = localStorage.getItem("td_role") || null;
+
+function saveSession(t, rt, r){
+  token = t; refreshToken = rt || null; role = r;
+  localStorage.setItem("td_token", t);
+  if(rt) localStorage.setItem("td_refresh", rt);
+  if(r)  localStorage.setItem("td_role", r);
+}
 let phoneForOtp = "";
 
 // ============ API-ХЕЛПЕР ============
-async function api(path, opts={}){
+// Обновление входа. Раньше панель хранила только access-токен: он живёт сутки,
+// и на следующий день любой клик выдавал «Сессия истекла» с походом за новым
+// SMS-кодом. Теперь рядом лежит refresh-токен, и просроченный доступ
+// продлевается молча.
+let refreshing = null;   // один общий запрос на всех, кто упёрся в 401 разом
+
+async function refreshSession(){
+  if(!refreshToken) return false;
+  // Если обновление уже идёт — ждём его, а не шлём второй запрос:
+  // иначе параллельные вызовы сожгут refresh-токен друг у друга.
+  if(refreshing) return refreshing;
+  refreshing = (async () => {
+    try{
+      const res = await fetch(API+"/auth/refresh", {
+        method:"POST",
+        headers:{"Content-Type":"application/json"},
+        body: JSON.stringify({refresh_token: refreshToken}),
+      });
+      if(!res.ok) return false;
+      const d = await res.json().catch(()=>({}));
+      const body = d.data || d;
+      if(!body.access_token) return false;
+      saveSession(body.access_token, body.refresh_token || refreshToken, role);
+      return true;
+    }catch(e){ return false; }
+    finally{ setTimeout(()=>{ refreshing = null; }, 0); }
+  })();
+  return refreshing;
+}
+
+async function api(path, opts={}, _retried){
   const headers = Object.assign({"Content-Type":"application/json"}, opts.headers||{});
   if(token) headers["Authorization"] = "Bearer "+token;
   const res = await fetch(API+path, Object.assign({}, opts, {headers}));
-  if(res.status===401){ logout(); throw new Error("Сессия истекла"); }
+  if(res.status===401){
+    // Одна попытка продлить вход. Если не вышло — токен отозван
+    // или устарел по-настоящему, тогда уже на экран входа.
+    if(!_retried && await refreshSession()) return api(path, opts, true);
+    logout();
+    throw new Error("Сессия истекла");
+  }
   const data = await res.json().catch(()=>({}));
   if(!res.ok) throw new Error(data.error || ("Ошибка "+res.status));
   return data;
@@ -328,13 +429,18 @@ async function api(path, opts={}){
 // Скачивание отчёта. Обычная ссылка сюда не годится: токен живёт в памяти
 // страницы, а в заголовок <a href> его не положить — сервер ответит 401.
 // Поэтому тянем файл запросом, а потом отдаём его браузеру как blob.
+function fetchWithToken(path){
+  const headers = {};
+  if(token) headers["Authorization"] = "Bearer "+token;
+  return fetch(API+path, {headers});
+}
+
 async function downloadReport(path, btn){
   const old = btn ? btn.textContent : null;
   if(btn){ btn.disabled = true; btn.textContent = "Готовим…"; }
   try{
-    const headers = {};
-    if(token) headers["Authorization"] = "Bearer "+token;
-    const res = await fetch(API+path, {headers});
+    let res = await fetchWithToken(path);
+    if(res.status===401 && await refreshSession()) res = await fetchWithToken(path);
     if(res.status===401){ logout(); throw new Error("Сессия истекла"); }
     if(!res.ok) throw new Error("Ошибка "+res.status);
 
@@ -426,15 +532,17 @@ async function verifyOtp(){
     if(r!=="admin" && r!=="fleet_owner"){
       err("Этот номер не администратор и не владелец автопарка."); return;
     }
-    token=t; role=r;
-    localStorage.setItem("td_token",t); localStorage.setItem("td_role",r);
+    saveSession(t, data.refresh_token || (data.data && data.data.refresh_token), r);
     startApp();
   }catch(e){ err(e.message); }
 }
 function err(m){ document.getElementById("loginErr").textContent=m; }
 function logout(){
-  token=null; role=null;
-  localStorage.removeItem("td_token"); localStorage.removeItem("td_role");
+  token=null; refreshToken=null; role=null;
+  if(window.__countersTimer) clearInterval(window.__countersTimer);
+  localStorage.removeItem("td_token");
+  localStorage.removeItem("td_refresh");
+  localStorage.removeItem("td_role");
   if(mapTimer) clearInterval(mapTimer);
   document.getElementById("app").style.display="none";
   document.getElementById("login").style.display="flex";
@@ -453,19 +561,27 @@ function startApp(){
   document.getElementById("peopleLabel").textContent = isAdmin?"Пользователи":"Водители";
   document.getElementById("navBoard").style.display = isAdmin?"flex":"none";
   document.getElementById("navApps").style.display = isAdmin?"flex":"none";
+  document.getElementById("navSupport").style.display = isAdmin?"flex":"none";
+  document.getElementById("navDeletion").style.display = isAdmin?"flex":"none";
   initMap();
   go("dash");
+  loadCounters();
+  // Обновляем счётчики раз в пять минут: админ может держать панель
+  // открытой весь день, а обращения приходят в любой момент.
+  if(window.__countersTimer) clearInterval(window.__countersTimer);
+  window.__countersTimer = setInterval(loadCounters, 5*60*1000);
 }
 
 // ============ НАВИГАЦИЯ ============
 function go(tab){
-  ["dash","map","orders","people","board","apps"].forEach(t=>{
+  ["dash","map","orders","people","board","support","deletion","apps"].forEach(t=>{
     const el = document.getElementById("tab-"+t);
     if(el) el.style.display = t===tab?"block":"none";
   });
   document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active", a.dataset.tab===tab));
   const titles={dash:"Обзор",map:"Карта и водители",orders:"Заявки",
     people:role==="admin"?"Пользователи":"Водители",board:"Доска объявлений",
+    support:"Обращения в поддержку", deletion:"Заявки на удаление аккаунта",
     apps:"Версии приложения"};
   document.getElementById("pageTitle").textContent=titles[tab];
   if(tab==="dash") loadDash();
@@ -473,7 +589,230 @@ function go(tab){
   if(tab==="orders") loadOrders();
   if(tab==="people") loadPeople();
   if(tab==="board"){ loadChannels(); loadAds(); }
+  if(tab==="support") loadTickets();
+  if(tab==="deletion") loadDeletions();
   if(tab==="apps") loadReleases();
+}
+
+
+// ============ ПОДДЕРЖКА ============
+// Обращения приходили в базу, но в панели их не было видно вообще:
+// человек писал в поддержку и не получал ответа никогда.
+let tickets = [];
+
+function dtFull(d){
+  return d ? new Date(d).toLocaleString("ru-RU",
+    {day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
+}
+
+const TICKET_STATUS = {
+  open:        {label:"Новое",   bg:"#FFEBEE", fg:"#C62828"},
+  in_progress: {label:"В работе", bg:"#FFF8E1", fg:"#EF6C00"},
+  closed:      {label:"Закрыто",  bg:"#E8F5E9", fg:"#2E7D32"},
+};
+
+async function loadTickets(){
+  const wrap = document.getElementById("supportWrap");
+  wrap.innerHTML = '<div class="empty">Загружаем…</div>';
+  try{
+    const d = await api("/admin/support/tickets?limit=200");
+    tickets = d.data || d || [];
+    renderTickets();
+    updateBadges();
+  }catch(e){
+    wrap.innerHTML = '<div class="empty">Не удалось загрузить: '+esc(e.message)+'</div>';
+  }
+}
+
+function renderTickets(){
+  const filter = document.getElementById("supportStatus").value;
+  const list = tickets.filter(t => !filter || t.status === filter);
+  document.getElementById("supportCount").textContent =
+    list.length + " из " + tickets.length;
+
+  if(!list.length){
+    document.getElementById("supportWrap").innerHTML =
+      '<div class="empty">Обращений нет</div>';
+    return;
+  }
+
+  document.getElementById("supportWrap").innerHTML = list.map(t => {
+    const st = TICKET_STATUS[t.status] || {label:t.status, bg:"#EEF2F7", fg:"#555"};
+    const who = t.author_name
+      ? esc(t.author_name) + (t.author_phone ? ' · <a href="tel:'+esc(t.author_phone)+'">'+esc(t.author_phone)+'</a>' : '')
+      : '<span style="color:var(--muted)">автор не найден</span>';
+    return `
+      <div class="card2">
+        <div class="head">
+          <div>
+            <div style="font-weight:700;font-size:15px">${esc(t.subject)}</div>
+            <div class="meta" style="margin-top:3px">${who}</div>
+          </div>
+          <span class="pill" style="background:${st.bg};color:${st.fg}">${st.label}</span>
+        </div>
+        <div class="msg">${esc(t.message)}</div>
+        ${t.admin_reply ? '<div class="msg" style="padding-left:12px;border-left:3px solid var(--blue);color:var(--muted)"><b>Ответ:</b> '+esc(t.admin_reply)+'</div>' : ''}
+        <div class="meta">${dtFull(t.created_at)}</div>
+        <div class="acts">
+          <button class="btn sec" onclick="replyTicket('${t.id}')">Ответить</button>
+          ${t.status!=="in_progress" ? `<button class="btn sec" onclick="setTicket('${t.id}','in_progress')">В работу</button>` : ""}
+          ${t.status!=="closed" ? `<button class="btn sec" onclick="setTicket('${t.id}','closed')">Закрыть</button>` : ""}
+        </div>
+      </div>`;
+  }).join("");
+}
+
+async function setTicket(id, status){
+  try{
+    await api("/admin/support/tickets/"+id, {method:"PATCH", body:JSON.stringify({status})});
+    await loadTickets();
+  }catch(e){ alert("Не удалось изменить статус: "+e.message); }
+}
+
+async function replyTicket(id){
+  const t = tickets.find(x => x.id === id);
+  const text = prompt("Ответ пользователю:", (t && t.admin_reply) || "");
+  if(text === null) return;
+  try{
+    // Отвечая, сразу переводим в работу: иначе обращение так и висит «новым».
+    await api("/admin/support/tickets/"+id, {method:"PATCH",
+      body:JSON.stringify({admin_reply:text, status:"in_progress"})});
+    await loadTickets();
+  }catch(e){ alert("Не удалось отправить ответ: "+e.message); }
+}
+
+// ============ ЗАЯВКИ НА УДАЛЕНИЕ АККАУНТА ============
+// Подаются с сайта людьми, у которых приложение уже удалено. Подтвердить
+// такого человека нечем, поэтому решение принимает администратор.
+let deletions = [];
+
+async function loadDeletions(){
+  const wrap = document.getElementById("deletionWrap");
+  wrap.innerHTML = '<div class="empty">Загружаем…</div>';
+  const st = document.getElementById("deletionStatus").value;
+  try{
+    const d = await api("/admin/deletion-requests" + (st ? "?status="+st : ""));
+    const body = d.data || d;
+    deletions = body.requests || [];
+    renderDeletions(body.new_count);
+    updateBadges(body.new_count);
+  }catch(e){
+    wrap.innerHTML = '<div class="empty">Не удалось загрузить: '+esc(e.message)+'</div>';
+  }
+}
+
+// Сколько дней заявка ждёт. Красим, когда приближается срок Google.
+function waitingDays(iso){
+  if(!iso) return 0;
+  return Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
+}
+
+function renderDeletions(newCount){
+  document.getElementById("deletionCount").textContent =
+    deletions.length + (newCount != null ? " · необработанных: "+newCount : "");
+
+  if(!deletions.length){
+    document.getElementById("deletionWrap").innerHTML =
+      '<div class="empty">Заявок нет</div>';
+    return;
+  }
+
+  document.getElementById("deletionWrap").innerHTML = deletions.map(d => {
+    const days = waitingDays(d.created_at);
+    let age = `${days} дн. ожидания`;
+    let ageColor = "var(--muted)";
+    if(d.status === "new" && days >= 21){ ageColor = "#C62828"; age += " — срок истекает"; }
+    else if(d.status === "new" && days >= 14){ ageColor = "#EF6C00"; }
+
+    const stMap = {
+      new:      {label:"Не обработана", bg:"#FFEBEE", fg:"#C62828"},
+      done:     {label:"Обработана",    bg:"#E8F5E9", fg:"#2E7D32"},
+      rejected: {label:"Отклонена",     bg:"#EEF2F7", fg:"#555"},
+    };
+    const st = stMap[d.status] || {label:d.status, bg:"#EEF2F7", fg:"#555"};
+
+    const matches = (d.matches || []).length
+      ? d.matches.map(m => `
+          <div class="row-act">
+            <div>
+              <b>${esc(m.full_name || "без имени")}</b>
+              <span style="color:var(--muted)"> · ${esc(roleLabel(m.role))}</span>
+            </div>
+            ${d.status === "new"
+              ? `<button class="btn sec" style="color:#C62828"
+                   onclick="executeDeletion('${d.id}','${m.user_id}','${esc(m.full_name||"")}')">
+                   Удалить этот аккаунт</button>`
+              : ''}
+          </div>`).join("")
+      : '<div class="meta" style="margin-top:8px">Аккаунтов с таким номером не найдено — возможно, уже удалён.</div>';
+
+    return `
+      <div class="card2">
+        <div class="head">
+          <div>
+            <div style="font-weight:700;font-size:15px">
+              <a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>
+            </div>
+            <div class="meta" style="margin-top:3px;color:${ageColor}">
+              ${dtFull(d.created_at)} · ${age}
+            </div>
+          </div>
+          <span class="pill" style="background:${st.bg};color:${st.fg}">${st.label}</span>
+        </div>
+        ${d.note ? '<div class="msg">'+esc(d.note)+'</div>' : ''}
+        <div style="margin-top:10px">${matches}</div>
+        ${d.status === "new" ? `
+          <div class="acts">
+            <button class="btn sec" onclick="setDeletion('${d.id}','done')">Отметить обработанной</button>
+            <button class="btn sec" onclick="setDeletion('${d.id}','rejected')">Отклонить</button>
+          </div>` : ''}
+      </div>`;
+  }).join("");
+}
+
+async function executeDeletion(reqId, userId, name){
+  if(!confirm(`Удалить аккаунт «${name || userId}»?\n\nЛичные данные будут стёрты безвозвратно. Завершённые заказы останутся у второй стороны сделки, но обезличенными.`)) return;
+  try{
+    await api("/admin/deletion-requests/"+reqId+"/execute",
+      {method:"POST", body:JSON.stringify({user_id:userId})});
+    await loadDeletions();
+  }catch(e){ alert("Не удалось удалить: "+e.message); }
+}
+
+async function setDeletion(id, status){
+  try{
+    await api("/admin/deletion-requests/"+id, {method:"PATCH", body:JSON.stringify({status})});
+    await loadDeletions();
+  }catch(e){ alert("Не удалось изменить статус: "+e.message); }
+}
+
+// ============ СЧЁТЧИКИ В МЕНЮ ============
+// Чтобы про обращение или заявку нельзя было просто забыть.
+function setBadge(id, n){
+  const el = document.getElementById(id);
+  if(!el) return;
+  if(n > 0){ el.textContent = n > 99 ? "99+" : n; el.style.display = "inline-block"; }
+  else el.style.display = "none";
+}
+
+function updateBadges(deletionNew){
+  setBadge("supportBadge", tickets.filter(t => t.status === "open").length);
+  if(deletionNew != null) setBadge("deletionBadge", deletionNew);
+}
+
+// Счётчики тянем при входе, не дожидаясь открытия раздела.
+async function loadCounters(){
+  if(role !== "admin") return;
+  try{
+    const d = await api("/admin/support/tickets?limit=200");
+    tickets = d.data || d || [];
+    setBadge("supportBadge", tickets.filter(t => t.status === "open").length);
+  }catch(e){}
+  try{
+    const d = await api("/admin/deletion-requests?status=new");
+    const body = d.data || d;
+    setBadge("deletionBadge", (body.requests || []).length);
+  }catch(e){}
 }
 
 // ============ КАРТА ============
@@ -531,17 +870,32 @@ function freshLabel(s){
 
 // ============ ЗАЯВКИ ============
 let ordersData=[];
-async function loadOrders(){
-  document.getElementById("ordersWrap").innerHTML='<div class="empty"><span class="spin"></span> Загрузка…</div>';
+let ordersPage = 1, ordersTotal = 0, ordersHasNext = false;
+
+async function loadOrders(more){
+  if(!more){ ordersPage = 1; ordersData = []; ordersTotal = 0; ordersHasNext = false;
+    document.getElementById("ordersWrap").innerHTML='<div class="empty"><span class="spin"></span> Загрузка…</div>'; }
   try{
-    const path = role==="admin" ? "/admin/orders?limit=100" : "/orders?type=all&limit=100";
+    const path = role==="admin"
+      ? "/admin/orders?limit=100&page="+ordersPage
+      : "/orders?type=all&limit=100&page="+ordersPage;
     const data = await api(path);
-    ordersData = data.orders || (data.data && (data.data.orders||data.data)) || [];
-    if(!Array.isArray(ordersData)) ordersData=[];
+    const body = data.data || data;
+    const batch = body.orders || (Array.isArray(body) ? body : []);
+    ordersData = ordersData.concat(Array.isArray(batch) ? batch : []);
+    const pg = body.pagination;
+    if(pg){ ordersTotal = pg.total; ordersHasNext = pg.has_next; }
+    else  { ordersTotal = ordersData.length; ordersHasNext = false; }
     renderOrders();
   }catch(e){
     document.getElementById("ordersWrap").innerHTML='<div class="empty">Ошибка: '+esc(e.message)+'</div>';
   }
+}
+
+async function loadMoreOrders(btn){
+  btn.disabled = true; btn.textContent = "Загружаем…";
+  ordersPage++;
+  await loadOrders(true);
 }
 function renderOrders(){
   const q=(document.getElementById("orderSearch").value||"").toLowerCase();
@@ -549,7 +903,10 @@ function renderOrders(){
     const s=`${o.order_number||""} ${o.from_region||""} ${o.to_region||""} ${o.customer?.full_name||""} ${o.driver?.full_name||""}`.toLowerCase();
     return s.includes(q);
   });
-  document.getElementById("ordersCount").textContent = rows.length+" заявок";
+  document.getElementById("ordersCount").textContent =
+    ordersTotal > ordersData.length
+      ? `показано ${rows.length} из ${ordersTotal}`
+      : rows.length+" заявок";
   if(!rows.length){ document.getElementById("ordersWrap").innerHTML='<div class="empty">Нет заявок</div>'; return; }
   const fmt = d => d ? new Date(d).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—";
   document.getElementById("ordersWrap").innerHTML =
@@ -570,23 +927,39 @@ function renderOrders(){
                 ${o.driver.phone?`<div style="font-size:12px"><a href="tel:${esc(o.driver.phone)}">${esc(o.driver.phone)}</a></div>`:""}` : "—"}</td>
           <td>${statusPill(o.status)}</td>
         </tr>`;
-      }).join("")}</tbody></table>`;
+      }).join("")}</tbody></table>` + moreButton(ordersHasNext, "loadMoreOrders", ordersData.length, ordersTotal);
 }
 
 // ============ ЛЮДИ (водители / пользователи) ============
 let peopleData=[];
-async function loadPeople(){
-  document.getElementById("peopleWrap").innerHTML='<div class="empty"><span class="spin"></span> Загрузка…</div>';
+// Страница в API — максимум 100 записей. Раньше панель просила 200, получала
+// 100 и считала, что это все: при росте базы остальные просто исчезали
+// из виду. Теперь грузим страницами и честно пишем, сколько всего.
+let peoplePage = 1, peopleTotal = 0, peopleHasNext = false;
+
+async function loadPeople(more){
+  if(!more){ peoplePage = 1; peopleData = []; peopleTotal = 0; peopleHasNext = false;
+    document.getElementById("peopleWrap").innerHTML='<div class="empty"><span class="spin"></span> Загрузка…</div>'; }
   try{
     let data;
-    if(role==="admin"){ data = await api("/admin/users?limit=200"); }
+    if(role==="admin"){ data = await api("/admin/users?limit=100&page="+peoplePage); }
     else { data = await api("/fleet/drivers"); }
-    peopleData = data.users || data.drivers || (data.data && (data.data.users||data.data.drivers||data.data)) || [];
-    if(!Array.isArray(peopleData)) peopleData=[];
+    const body = data.data || data;
+    const batch = body.users || body.drivers || (Array.isArray(body) ? body : []);
+    peopleData = peopleData.concat(Array.isArray(batch) ? batch : []);
+    const pg = body.pagination;
+    if(pg){ peopleTotal = pg.total; peopleHasNext = pg.has_next; }
+    else  { peopleTotal = peopleData.length; peopleHasNext = false; }
     renderPeople();
   }catch(e){
     document.getElementById("peopleWrap").innerHTML='<div class="empty">Ошибка: '+esc(e.message)+'</div>';
   }
+}
+
+async function loadMorePeople(btn){
+  btn.disabled = true; btn.textContent = "Загружаем…";
+  peoplePage++;
+  await loadPeople(true);
 }
 function renderPeople(){
   const q=(document.getElementById("peopleSearch").value||"").toLowerCase();
@@ -595,7 +968,10 @@ function renderPeople(){
     if(roleF && u.role !== roleF) return false;
     return `${u.full_name||""} ${u.phone||""} ${u.company_name||""}`.toLowerCase().includes(q);
   });
-  document.getElementById("peopleCount").textContent = rows.length+" из "+peopleData.length;
+  document.getElementById("peopleCount").textContent =
+    peopleTotal > peopleData.length
+      ? `показано ${rows.length} из ${peopleTotal}`
+      : rows.length+" из "+peopleData.length;
   if(!rows.length){ document.getElementById("peopleWrap").innerHTML='<div class="empty">Никого нет</div>'; return; }
   const fmt = d => d ? new Date(d).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
   document.getElementById("peopleWrap").innerHTML =
@@ -613,10 +989,21 @@ function renderPeople(){
         <td>${u.status==="blocked"
             ? '<span class="pill" style="background:#FDECEC;color:#D64545">Заблокирован</span>'
             : '<span class="pill" style="background:#E7F6EE;color:#1E9E5A">Активен</span>'}</td>
-      </tr>`).join("")}</tbody></table>`;
+      </tr>`).join("")}</tbody></table>`
+    + moreButton(peopleHasNext, "loadMorePeople", peopleData.length, peopleTotal);
 }
 
 // ============ УТИЛИТЫ ============
+// Кнопка подгрузки: API отдаёт максимум 100 записей за раз, и без неё
+// всё, что дальше первой сотни, просто не существовало для админа.
+function moreButton(hasNext, fn, shown, total){
+  if(!hasNext) return "";
+  return `<div style="text-align:center;padding:16px">
+    <button class="btn sec" style="width:auto;padding:10px 22px" onclick="${fn}(this)">
+      Показать ещё${total ? ` · осталось ${total - shown}` : ""}
+    </button></div>`;
+}
+
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
 function vLabel(t){ return ({open:"Бортовая шаланда",closed:"Тентованный",
   refrigerator:"Рефрижератор",tank:"Цистерна",flatbed:"Площадка",shacman:"Чакман",
