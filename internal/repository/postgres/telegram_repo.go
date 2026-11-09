@@ -57,3 +57,17 @@ func (r *TelegramRepo) HasContactByPhone(ctx context.Context, phone string) bool
 		`SELECT EXISTS(SELECT 1 FROM telegram_contacts WHERE phone = $1)`, phone).Scan(&exists)
 	return err == nil && exists
 }
+
+// GetTelegramIDByPhone — чат, в который можно написать человеку, если он
+// поделился номером с ботом. Нужно, чтобы отправлять код подтверждения
+// в Telegram вместо SMS: это бесплатно и доходит мгновенно.
+func (r *TelegramRepo) GetTelegramIDByPhone(ctx context.Context, phone string) (int64, bool) {
+	var id int64
+	err := r.db.Pool.QueryRow(ctx,
+		`SELECT telegram_id FROM telegram_contacts WHERE phone = $1
+		  ORDER BY updated_at DESC NULLS LAST LIMIT 1`, phone).Scan(&id)
+	if err != nil {
+		return 0, false
+	}
+	return id, true
+}

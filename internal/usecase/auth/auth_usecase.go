@@ -15,7 +15,7 @@ import (
 )
 
 type UseCase interface {
-	SendOTP(ctx context.Context, phone string, role entity.Role) error
+	SendOTP(ctx context.Context, phone string, role entity.Role) (string, error)
 	VerifyOTP(ctx context.Context, phone, code string, role entity.Role) (*TokenPair, error)
 	RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error)
 	IssueTokens(ctx context.Context, user *entity.User) (*TokenPair, error)
@@ -29,6 +29,8 @@ type UseCase interface {
 
 	// DeleteAccount — удаление аккаунта по требованию пользователя.
 	DeleteAccount(ctx context.Context, id uuid.UUID) error
+	// SetTelegramSender подключает бота для отправки кодов в Telegram.
+	SetTelegramSender(s TelegramSender)
 	// RequestDeletion — заявка на удаление с сайта (приложение уже удалено).
 	RequestDeletion(ctx context.Context, phone, note string) error
 }
@@ -79,9 +81,16 @@ type authUseCase struct {
 	jwtSvc       *jwt.Service
 	smsSvc       sms.Sender
 	otpGen       *otp.Generator
+	tgSender     TelegramSender
 	accessTTL    time.Duration
 	refreshTTL   time.Duration
 	telegramRepo repository.TelegramRepository
+}
+
+// TelegramSender — то, через что уходит код в Telegram. Интерфейс, а не
+// конкретный бот, чтобы usecase не зависел от его реализации.
+type TelegramSender interface {
+	SendMessage(ctx context.Context, chatID int64, text string) error
 }
 
 func New(
@@ -118,6 +127,10 @@ func New(
 	}
 }
 
+// SetTelegramSender подключает бота после сборки usecase: в main он создаётся
+// позже, а менять там порядок ради этого рискованнее, чем добавить сеттер.
+func (uc *authUseCase) SetTelegramSender(s TelegramSender) { uc.tgSender = s }
+
 // createPendingUser — создаёт «черновой» аккаунт (ожидает регистрации) для роли.
 func (uc *authUseCase) createPendingUser(ctx context.Context, phone string, role entity.Role) error {
 	newUser := &entity.User{
@@ -137,7 +150,10 @@ func (uc *authUseCase) createPendingUser(ctx context.Context, phone string, role
 	return nil
 }
 
-func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Role) error {
+// SendOTP отправляет код и возвращает канал, которым он ушёл: telegram или sms.
+// Канал возвращается, а не угадывается потом, потому что бот может не
+// достучаться, и тогда код уходит в SMS — человеку надо сказать правду.
+func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Role) (string, error) {
 	// Старое приложение роль не шлёт. Чтобы не ломать вход существующим
 	// водителям/владельцам и не плодить дубли — при пустой роли ищем по телефону.
 	if role == "" {
@@ -147,14 +163,14 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Ro
 			// Совсем новый номер — заводим заказчика (как было раньше).
 			role = entity.RoleCustomer
 			if createErr := uc.createPendingUser(ctx, phone, role); createErr != nil {
-				return createErr
+				return "", createErr
 			}
 		}
 	} else {
 		if _, err := uc.userRepo.GetByPhoneAndRole(ctx, phone, role); err != nil {
 			// Нет аккаунта под эту роль — создаём «черновой» именно для неё.
 			if createErr := uc.createPendingUser(ctx, phone, role); createErr != nil {
-				return createErr
+				return "", createErr
 			}
 		}
 	}
@@ -163,18 +179,55 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Ro
 	if code == "" {
 		// Генератор не смог получить случайность. Пустой код принял бы кто
 		// угодно, поэтому лучше честно не пустить никого.
-		return fmt.Errorf("SendOTP: не удалось сгенерировать код")
+		return "", fmt.Errorf("SendOTP: не удалось сгенерировать код")
 	}
-	o := entity.NewOTP(phone, code, entity.OTPChannelSMS)
 
+	// Если человек делился номером с ботом — шлём код в Telegram: доходит
+	// мгновенно и ничего не стоит. SMS остаётся запасным путём для тех,
+	// кто ботом не пользуется.
+	channel := entity.OTPChannelSMS
+	var tgID int64
+	if uc.tgSender != nil && uc.telegramRepo != nil {
+		if id, ok := uc.telegramRepo.GetTelegramIDByPhone(ctx, phone); ok {
+			channel = entity.OTPChannelTelegram
+			tgID = id
+		}
+	}
+
+	text := "Ваш код для входа: " + code + "\n\nНикому его не сообщайте."
+	if channel == entity.OTPChannelTelegram {
+		if err := uc.tgSender.SendMessage(ctx, tgID, text); err != nil {
+			// Бот не достучался (человек заблокировал его или удалил чат) —
+			// не оставляем вход сломанным, уходим в SMS. Канал меняем до
+			// записи, чтобы в базе не осталось следа об отправке,
+			// которой не было.
+			channel = entity.OTPChannelSMS
+		}
+	}
+
+	o := entity.NewOTP(phone, code, channel)
 	if err := uc.otpRepo.Create(ctx, o); err != nil {
-		return fmt.Errorf("SendOTP create: %w", err)
+		return "", fmt.Errorf("SendOTP create: %w", err)
 	}
-
+	if channel == entity.OTPChannelTelegram {
+		return string(entity.OTPChannelTelegram), nil
+	}
 	if err := uc.smsSvc.Send(ctx, phone, "Ваш код подтверждения: "+code); err != nil {
-		return fmt.Errorf("SendOTP sms: %w", err)
+		return "", fmt.Errorf("SendOTP: код не удалось доставить: %w", err)
 	}
-	return nil
+	return string(entity.OTPChannelSMS), nil
+}
+
+// LastOTPChannel — куда ушёл код последнего запроса по номеру. Нужно, чтобы
+// на экране ввода написать «код в Telegram», а не «код из SMS»: иначе человек
+// будет ждать сообщение не там.
+func (uc *authUseCase) LastOTPChannel(ctx context.Context, phone string) string {
+	if uc.tgSender != nil && uc.telegramRepo != nil {
+		if _, ok := uc.telegramRepo.GetTelegramIDByPhone(ctx, phone); ok {
+			return string(entity.OTPChannelTelegram)
+		}
+	}
+	return string(entity.OTPChannelSMS)
 }
 
 func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string, role entity.Role) (*TokenPair, error) {

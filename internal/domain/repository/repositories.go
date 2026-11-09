@@ -143,6 +143,9 @@ type TelegramRepository interface {
 	SetUserTelegramID(ctx context.Context, userID uuid.UUID, telegramID int64) error
 	GetUserByTelegramAndRole(ctx context.Context, telegramID int64, role entity.Role) (*entity.User, error)
 	GetTelegramIDByUserID(ctx context.Context, userID uuid.UUID) (int64, bool)
+	// GetTelegramIDByPhone — куда писать человеку, если он делился
+	// номером с ботом. Нужно для отправки кода входа в Telegram.
+	GetTelegramIDByPhone(ctx context.Context, phone string) (int64, bool)
 }
 
 // BoardRepository — доска объявлений (внешние объявления из TG-каналов).

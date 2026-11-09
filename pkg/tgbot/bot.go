@@ -11,6 +11,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"strings"
 	"time"
 
 	"go.uber.org/zap"
@@ -29,9 +31,15 @@ type Bot struct {
 }
 
 func New(token, webappURL string, log *zap.Logger) *Bot {
+	// Адрес API можно подменить через TELEGRAM_API_BASE: нужно, чтобы
+	// прогонять вход с ботом на тестовом стенде, не дёргая настоящий Telegram.
+	base := strings.TrimRight(strings.TrimSpace(os.Getenv("TELEGRAM_API_BASE")), "/")
+	if base == "" {
+		base = "https://api.telegram.org"
+	}
 	return &Bot{
 		token:     token,
-		api:       "https://api.telegram.org/bot" + token,
+		api:       base + "/bot" + token,
 		client:    &http.Client{Timeout: 35 * time.Second},
 		log:       log,
 		webappURL: webappURL,

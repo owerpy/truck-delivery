@@ -24,7 +24,8 @@ type Generator struct{ fixed string }
 func NewGenerator() *Generator {
 	env := strings.ToLower(strings.TrimSpace(os.Getenv("APP_ENV")))
 	code := strings.TrimSpace(os.Getenv("OTP_TEST_CODE"))
-	if (env == "development" || env == "dev" || env == "local") && len(code) == 6 {
+	if (env == "development" || env == "dev" || env == "local") &&
+		len(code) == 6 && allDigits(code) {
 		return &Generator{fixed: code}
 	}
 	return &Generator{}
@@ -49,6 +50,15 @@ func (g *Generator) Generate() string {
 // IsFixed — включён ли тестовый код. Нужно, чтобы написать об этом в лог
 // при старте: иначе легко не заметить, что на сервере открыт вход по коду.
 func (g *Generator) IsFixed() bool { return g.fixed != "" }
+
+func allDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return len(s) > 0
+}
 
 func formatSix(v int64) string {
 	b := [6]byte{}

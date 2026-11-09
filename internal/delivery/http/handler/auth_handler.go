@@ -11,12 +11,12 @@ import (
 	"github.com/truck-delivery/platform/pkg/tgauth"
 
 	"github.com/gin-gonic/gin"
-	"go.uber.org/zap"
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
 	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
+	"go.uber.org/zap"
 )
 
 type AuthHandler struct {
@@ -35,11 +35,14 @@ func (h *AuthHandler) SendOTP(c *gin.Context) {
 		dto.BadRequest(c, err.Error())
 		return
 	}
-	if err := h.uc.SendOTP(c.Request.Context(), req.Phone, parseAuthRole(req.Role)); err != nil {
+	channel, err := h.uc.SendOTP(c.Request.Context(), req.Phone, parseAuthRole(req.Role))
+	if err != nil {
 		dto.Internal(c, err)
 		return
 	}
-	dto.OK(c, gin.H{"message": "otp sent"})
+	// Сообщаем, куда ушёл код: иначе человек будет ждать SMS,
+	// пока сообщение лежит в Telegram.
+	dto.OK(c, gin.H{"message": "otp sent", "channel": channel})
 }
 
 // POST /api/v1/auth/verify-otp
@@ -50,8 +53,9 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 		return
 	}
 
-	// Вход администратора: кроме кода нужен пароль с сервера. Код сейчас
-	// тестовый и общий, поэтому без пароля админку защищал бы только номер.
+	// Вход администратора: кроме кода нужен пароль с сервера. Код —
+	// это владение номером, пароль — второй рубеж: одного угнанного
+	// Telegram или SIM для входа в админку недостаточно.
 	if parseAuthRole(req.Role) == entity.RoleAdmin {
 		if !adminauth.Enabled() {
 			logger.L().Error("вход админа отключён: не задан ADMIN_PASSWORD")

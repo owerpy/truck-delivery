@@ -163,7 +163,8 @@
     </div>
 
     <div id="stepCode" style="display:none">
-      <input id="code" class="field" type="text" inputmode="numeric" maxlength="6" placeholder="Код из SMS (6 цифр)"/>
+      <div id="codeHint" class="hint" style="margin:0 0 10px"></div>
+      <input id="code" class="field" type="text" inputmode="numeric" maxlength="6" placeholder="Код (6 цифр)"/>
       <button class="btn" onclick="verifyOtp()">Войти</button>
       <button class="btn sec" style="margin-top:8px" onclick="backToPhone()">Назад</button>
     </div>
@@ -419,6 +420,14 @@ async function api(path, opts={}, _retried){
   if(token) headers["Authorization"] = "Bearer "+token;
   const res = await fetch(API+path, Object.assign({}, opts, {headers}));
   if(res.status===401){
+    // На входе 401 означает «неверный код», а не «сессия кончилась»:
+    // выбрасывать на экран входа с которого человек и пришёл — бессмысленно,
+    // надо показать настоящую причину.
+    if(path.indexOf("/auth/") === 0){
+      const d = await res.json().catch(()=>({}));
+      throw new Error(d.error === "invalid or expired otp"
+        ? "Неверный или просроченный код" : (d.error || "Не удалось войти"));
+    }
     // Одна попытка продлить вход. Если не вышло — токен отозван
     // или устарел по-настоящему, тогда уже на экран входа.
     if(!_retried && await refreshSession()) return api(path, opts, true);
@@ -509,7 +518,15 @@ async function sendOtp(){
   if(!phone){ err("Введите номер телефона"); return; }
   phoneForOtp = phone;
   try{
-    await api("/auth/send-otp",{method:"POST",body:JSON.stringify({phone, role:selRole})});
+    const r = await api("/auth/send-otp",{method:"POST",body:JSON.stringify({phone, role:selRole})});
+    const ch = (r.data && r.data.channel) || r.channel || "sms";
+    // Подсказываем, где искать код: иначе человек ждёт SMS,
+    // пока сообщение лежит в Telegram.
+    document.getElementById("codeHint").textContent = ch === "telegram"
+      ? "Код отправлен в Telegram — откройте чат с ботом"
+      : "Код отправлен по SMS";
+    document.getElementById("code").placeholder = ch === "telegram"
+      ? "Код из Telegram (6 цифр)" : "Код из SMS (6 цифр)";
     document.getElementById("stepPhone").style.display="none";
     document.getElementById("stepCode").style.display="block";
     document.getElementById("code").focus();

@@ -108,6 +108,8 @@ func main() {
 	adminUseCase := adminUC.New(userRepo, orderRepo)
 	tgBot := tgbot.New(os.Getenv("TELEGRAM_BOT_TOKEN"), os.Getenv("TG_WEBAPP_URL"), logger.L())
 	notifUseCase := notifUC.New(userRepo, fcmSender, telegramRepo, tgBot)
+	// Коды входа уходят в Telegram тем, кто делился номером с ботом.
+	authUseCase.SetTelegramSender(tgBot)
 
 	authHandler := handler.NewAuthHandler(authUseCase, os.Getenv("TELEGRAM_BOT_TOKEN"))
 	orderHandler := handler.NewOrderHandlerWithDriver(orderUseCase, driverRepo, userRepo, vehicleRepo, ratingRepo, notifUseCase)
