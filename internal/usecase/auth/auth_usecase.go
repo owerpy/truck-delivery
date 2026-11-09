@@ -26,6 +26,11 @@ type UseCase interface {
 	UpdateProfile(ctx context.Context, id uuid.UUID, fullName string, companyName *string, region, phone string) (*entity.User, error)
 	RefreshInviteCode(ctx context.Context, id uuid.UUID) (string, error)
 	TelegramAuth(ctx context.Context, telegramID int64, role entity.Role) (*TokenPair, error)
+
+	// DeleteAccount — удаление аккаунта по требованию пользователя.
+	DeleteAccount(ctx context.Context, id uuid.UUID) error
+	// RequestDeletion — заявка на удаление с сайта (приложение уже удалено).
+	RequestDeletion(ctx context.Context, phone, note string) error
 }
 
 type TokenPair struct {
@@ -142,6 +147,11 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Ro
 	}
 
 	code := uc.otpGen.Generate()
+	if code == "" {
+		// Генератор не смог получить случайность. Пустой код принял бы кто
+		// угодно, поэтому лучше честно не пустить никого.
+		return fmt.Errorf("SendOTP: не удалось сгенерировать код")
+	}
 	o := entity.NewOTP(phone, code, entity.OTPChannelSMS)
 
 	if err := uc.otpRepo.Create(ctx, o); err != nil {
@@ -438,4 +448,18 @@ func (uc *authUseCase) TelegramAuth(ctx context.Context, telegramID int64, role 
 	}
 	_ = uc.telegramRepo.SetUserTelegramID(ctx, user.ID, telegramID)
 	return uc.issueTokens(user)
+}
+
+// DeleteAccount удаляет аккаунт по требованию пользователя: стирает личные
+// данные и закрывает вход. История заказов остаётся у второй стороны сделки,
+// но уже обезличенной — об этом сказано в политике конфиденциальности.
+func (uc *authUseCase) DeleteAccount(ctx context.Context, id uuid.UUID) error {
+	return uc.userRepo.DeleteAccount(ctx, id)
+}
+
+// RequestDeletion принимает заявку с сайта от человека, у которого приложение
+// уже удалено: проверить его по OTP мы не можем, поэтому заявку обрабатывают
+// вручную через админку.
+func (uc *authUseCase) RequestDeletion(ctx context.Context, phone, note string) error {
+	return uc.userRepo.CreateDeletionRequest(ctx, phone, note)
 }

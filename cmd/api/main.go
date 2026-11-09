@@ -2,10 +2,11 @@ package main
 
 import (
 	"context"
+	"strings"
 
-	"github.com/google/uuid"
 	"fmt"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"net/http"
 	"os"
 	"os/signal"
@@ -79,7 +80,22 @@ func main() {
 	boardRepo := postgres.NewBoardRepo(db)
 
 	jwtSvc := jwt.NewService(cfg.JWT.Secret)
-	smsSender := sms.NewStubSender()
+
+	// Отправка кодов входа. На бою — Eskiz; заглушка печатает код в лог,
+	// и это нормально только при разработке. Если на боевом сервере остаётся
+	// заглушка, пишем об этом в лог громко: вход по коду из логов — дыра.
+	var smsSender sms.Sender
+	if strings.EqualFold(cfg.SMS.Provider, "eskiz") {
+		smsSender = sms.NewEskizSender(cfg.SMS.Email, cfg.SMS.Password, os.Getenv("ESKIZ_FROM"))
+		logger.L().Info("SMS: Eskiz подключён")
+	} else {
+		smsSender = sms.NewStubSender()
+		if cfg.App.Env == "production" {
+			logger.L().Warn("SMS: включена заглушка на боевом сервере — " +
+				"коды подтверждения печатаются в лог и никому не отправляются. " +
+				"Задайте SMS_PROVIDER=eskiz, SMS_EMAIL и SMS_PASSWORD")
+		}
+	}
 	fcmSender := fcm.New()
 
 	authUseCase := authUC.New(userRepo, driverRepo, vehicleRepo, otpRepo, fleetRepo, jwtSvc, smsSender, telegramRepo)
@@ -100,6 +116,7 @@ func main() {
 	driverStatsHandler := handler.NewDriverStatsHandler(orderRepo, driverRepo, ratingRepo, userRepo, fleetRepo)
 	tariffHandler := handler.NewTariffHandler(tariffUseCase)
 	adminHandler := handler.NewAdminHandler(adminUseCase)
+	exportHandler := handler.NewExportHandler(adminUseCase, boardUseCase, userRepo, driverRepo)
 	swaggerHandler := handler.NewSwaggerHandler()
 	fcmHandler := handler.NewFCMHandler(userRepo, fcmSender)
 	documentHandler := handler.NewDocumentHandler(docRepo, driverRepo)
@@ -111,7 +128,7 @@ func main() {
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
-		fleetHandler, driverStatsHandler, tariffHandler, adminHandler,
+		fleetHandler, driverStatsHandler, tariffHandler, adminHandler, exportHandler,
 		swaggerHandler, fcmHandler,
 		documentHandler, supportHandler, boardHandler, nearbyHandler, releaseHandler,
 		func(id uuid.UUID, source string) {

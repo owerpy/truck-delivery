@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -47,19 +49,19 @@ func (r *UserRepo) Create(ctx context.Context, u *entity.User) error {
 }
 
 func (r *UserRepo) GetByID(ctx context.Context, id uuid.UUID) (*entity.User, error) {
-	q := `SELECT ` + userColumns + ` FROM users WHERE id = $1`
+	q := `SELECT ` + userColumns + ` FROM users WHERE id = $1 AND deleted_at IS NULL`
 	return scanUser(r.db.Pool.QueryRow(ctx, q, id))
 }
 
 func (r *UserRepo) GetByPhone(ctx context.Context, phone string) (*entity.User, error) {
-	q := `SELECT ` + userColumns + ` FROM users WHERE phone = $1`
+	q := `SELECT ` + userColumns + ` FROM users WHERE phone = $1 AND deleted_at IS NULL`
 	return scanUser(r.db.Pool.QueryRow(ctx, q, phone))
 }
 
 // GetByPhoneAndRole — аккаунт по паре (телефон, роль). Один номер может иметь
 // несколько аккаунтов с разными ролями (заказчик / водитель / владелец).
 func (r *UserRepo) GetByPhoneAndRole(ctx context.Context, phone string, role entity.Role) (*entity.User, error) {
-	q := `SELECT ` + userColumns + ` FROM users WHERE phone = $1 AND role = $2`
+	q := `SELECT ` + userColumns + ` FROM users WHERE phone = $1 AND role = $2 AND deleted_at IS NULL`
 	return scanUser(r.db.Pool.QueryRow(ctx, q, phone, string(role)))
 }
 
@@ -108,7 +110,8 @@ func (r *UserRepo) Update(ctx context.Context, u *entity.User) error {
 
 func (r *UserRepo) List(ctx context.Context, f repository.UserFilter) ([]*entity.User, int64, error) {
 	args := []any{}
-	where := "WHERE 1=1"
+	// удалённых в списках админки не показываем
+	where := "WHERE deleted_at IS NULL"
 	i := 1
 
 	if f.Role != nil {
@@ -153,7 +156,8 @@ func (r *UserRepo) List(ctx context.Context, f repository.UserFilter) ([]*entity
 }
 
 func (r *UserRepo) GetByInviteCode(ctx context.Context, code string) (*entity.User, error) {
-	q := `SELECT ` + userColumns + ` FROM users WHERE UPPER(invite_code) = UPPER($1) LIMIT 1`
+	q := `SELECT ` + userColumns + ` FROM users WHERE UPPER(invite_code) = UPPER($1)
+		 AND deleted_at IS NULL LIMIT 1`
 	return scanUser(r.db.Pool.QueryRow(ctx, q, code))
 }
 
@@ -183,4 +187,93 @@ func (r *UserRepo) TouchLastSeen(ctx context.Context, id uuid.UUID, source strin
 		 last_seen_source = COALESCE(NULLIF($2,''), last_seen_source)
 		 WHERE id = $1`, id, source)
 	return err
+}
+
+// DeleteAccount — удаление аккаунта по требованию пользователя.
+//
+// Строку users физически не удаляем: на неё без ON DELETE ссылаются
+// orders.customer_id и ratings.customer_id, и удаление оборвало бы историю
+// сделок у второй стороны. Вместо этого стираем всё персональное, а аккаунт
+// помечаем удалённым — войти по нему больше нельзя.
+//
+// Телефон заменяем заглушкой, чтобы человек мог зарегистрироваться заново
+// на тот же номер: уникальность в базе стоит на паре (телефон, роль).
+func (r *UserRepo) DeleteAccount(ctx context.Context, id uuid.UUID) error {
+	tx, err := r.db.Pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("DeleteAccount begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Телефон нужен, чтобы убрать привязку Telegram по номеру.
+	var phone string
+	var deleted *time.Time
+	err = tx.QueryRow(ctx,
+		`SELECT phone, deleted_at FROM users WHERE id = $1`, id).Scan(&phone, &deleted)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domainerrors.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("DeleteAccount load: %w", err)
+	}
+	if deleted != nil {
+		return nil // уже удалён — повторный запрос считаем успешным
+	}
+
+	// Данные водителя: права, документы и история перемещений — всё личное.
+	// Каскады по driver_profiles не сработают (профиль мы оставляем), поэтому
+	// чистим явно.
+	stmts := []struct {
+		q    string
+		args []any
+	}{
+		{`DELETE FROM driver_documents WHERE driver_id IN
+		    (SELECT id FROM driver_profiles WHERE user_id = $1)`, []any{id}},
+		{`DELETE FROM geo_snapshots WHERE driver_id IN
+		    (SELECT id FROM driver_profiles WHERE user_id = $1)`, []any{id}},
+		{`DELETE FROM vehicles WHERE driver_id IN
+		    (SELECT id FROM driver_profiles WHERE user_id = $1)`, []any{id}},
+		{`UPDATE driver_profiles SET license_no = '', status = 'offline',
+		    fleet_id = NULL, updated_at = NOW() WHERE user_id = $1`, []any{id}},
+		{`DELETE FROM telegram_contacts WHERE phone = $1`, []any{phone}},
+		{`DELETE FROM support_tickets WHERE user_id = $1`, []any{id}},
+	}
+	for _, s := range stmts {
+		if _, e := tx.Exec(ctx, s.q, s.args...); e != nil {
+			return fmt.Errorf("DeleteAccount cleanup: %w", e)
+		}
+	}
+
+	// Заглушка влезает в VARCHAR(20): 'del_' + 12 знаков.
+	stub := "del_" + strings.ReplaceAll(id.String(), "-", "")[:12]
+	_, err = tx.Exec(ctx, `
+		UPDATE users SET
+			phone        = $2,
+			full_name    = 'Удалённый пользователь',
+			company_name = NULL,
+			region       = '',
+			status       = 'blocked',
+			is_verified  = FALSE,
+			invite_code  = NULL,
+			fcm_token    = '',
+			telegram_id  = NULL,
+			deleted_at   = NOW(),
+			updated_at   = NOW()
+		WHERE id = $1`, id, stub)
+	if err != nil {
+		return fmt.Errorf("DeleteAccount wipe: %w", err)
+	}
+	return tx.Commit(ctx)
+}
+
+// CreateDeletionRequest — заявка на удаление с сайта, от человека, у которого
+// приложение уже удалено. Обрабатывается вручную через админку.
+func (r *UserRepo) CreateDeletionRequest(ctx context.Context, phone, note string) error {
+	_, err := r.db.Pool.Exec(ctx,
+		`INSERT INTO account_deletion_requests (phone, note) VALUES ($1, $2)`,
+		phone, note)
+	if err != nil {
+		return fmt.Errorf("CreateDeletionRequest: %w", err)
+	}
+	return nil
 }

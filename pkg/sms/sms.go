@@ -1,8 +1,14 @@
 package sms
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
 )
 
 // Sender — интерфейс отправки SMS.
@@ -23,23 +29,173 @@ func (s *StubSender) Send(_ context.Context, phone, message string) error {
 }
 
 // ─── Eskiz UZ (production) ────────────────────────────────────────────────────
-// https://eskiz.uz/
+// https://notify.eskiz.uz/api
+//
+// Токен живёт около месяца, поэтому держим его в памяти и обновляем лениво:
+// при первой отправке и после каждого 401. Отдельного фонового обновления не
+// заводим — SMS отправляются редко, и лишний цикл только усложнил бы отладку.
+
+const (
+	eskizBase       = "https://notify.eskiz.uz/api"
+	eskizTimeout    = 15 * time.Second
+	eskizMaxRetries = 1 // один повтор после обновления токена
+)
 
 type EskizSender struct {
 	email    string
 	password string
-	token    string
+	from     string
+	client   *http.Client
+
+	mu    sync.Mutex
+	token string
 }
 
-func NewEskizSender(email, password string) *EskizSender {
-	return &EskizSender{email: email, password: password}
+// NewEskizSender — отправка через Eskiz. from — подписанный у оператора
+// альфа-номер; если не задан, используется общий «4546».
+func NewEskizSender(email, password, from string) *EskizSender {
+	if strings.TrimSpace(from) == "" {
+		from = "4546"
+	}
+	return &EskizSender{
+		email:    email,
+		password: password,
+		from:     from,
+		client:   &http.Client{Timeout: eskizTimeout},
+	}
 }
 
-// Send отправляет SMS через Eskiz API.
-// TODO: реализовать получение токена и отправку через API.
 func (s *EskizSender) Send(ctx context.Context, phone, message string) error {
-	// 1. POST https://notify.eskiz.uz/api/auth/login  → получить token
-	// 2. POST https://notify.eskiz.uz/api/message/sms/send
-	//    { "mobile_phone": phone, "message": message, "from": "4546" }
-	return fmt.Errorf("EskizSender: not implemented yet")
+	var lastErr error
+	for attempt := 0; attempt <= eskizMaxRetries; attempt++ {
+		token, err := s.ensureToken(ctx, attempt > 0)
+		if err != nil {
+			return fmt.Errorf("eskiz: авторизация: %w", err)
+		}
+
+		status, body, err := s.send(ctx, token, phone, message)
+		if err != nil {
+			return fmt.Errorf("eskiz: отправка: %w", err)
+		}
+		if status == http.StatusOK || status == http.StatusCreated {
+			return nil
+		}
+		// Токен протух — обновим и попробуем ещё раз.
+		if status == http.StatusUnauthorized || status == http.StatusForbidden {
+			s.reset()
+			lastErr = fmt.Errorf("eskiz: токен отклонён (%d)", status)
+			continue
+		}
+		return fmt.Errorf("eskiz: ответ %d: %s", status, trim(body))
+	}
+	return lastErr
+}
+
+// ensureToken отдаёт действующий токен; force=true заставляет получить новый.
+func (s *EskizSender) ensureToken(ctx context.Context, force bool) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.token != "" && !force {
+		return s.token, nil
+	}
+	if s.email == "" || s.password == "" {
+		return "", fmt.Errorf("не заданы ESKIZ_EMAIL и ESKIZ_PASSWORD")
+	}
+
+	form := strings.NewReader(
+		"email=" + urlEscape(s.email) + "&password=" + urlEscape(s.password))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, eskizBase+"/auth/login", form)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+
+	var out struct {
+		Data struct {
+			Token string `json:"token"`
+		} `json:"data"`
+		Message string `json:"message"`
+	}
+	buf := new(bytes.Buffer)
+	_, _ = buf.ReadFrom(resp.Body)
+	if err := json.Unmarshal(buf.Bytes(), &out); err != nil {
+		return "", fmt.Errorf("ответ %d не разобран: %s", resp.StatusCode, trim(buf.Bytes()))
+	}
+	if out.Data.Token == "" {
+		return "", fmt.Errorf("токен не получен (%d): %s", resp.StatusCode, out.Message)
+	}
+	s.token = out.Data.Token
+	return s.token, nil
+}
+
+func (s *EskizSender) reset() {
+	s.mu.Lock()
+	s.token = ""
+	s.mu.Unlock()
+}
+
+func (s *EskizSender) send(ctx context.Context, token, phone, message string) (int, []byte, error) {
+	body := strings.NewReader(
+		"mobile_phone=" + urlEscape(normalizePhone(phone)) +
+			"&message=" + urlEscape(message) +
+			"&from=" + urlEscape(s.from))
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, eskizBase+"/message/sms/send", body)
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Authorization", "Bearer "+token)
+
+	resp, err := s.client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	buf := new(bytes.Buffer)
+	_, _ = buf.ReadFrom(resp.Body)
+	return resp.StatusCode, buf.Bytes(), nil
+}
+
+// normalizePhone — Eskiz ждёт номер без плюса и пробелов: 998901234567.
+func normalizePhone(p string) string {
+	var b strings.Builder
+	for _, r := range p {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// urlEscape — ручное экранирование, чтобы не тянуть net/url ради двух полей.
+func urlEscape(s string) string {
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9',
+			c == '-', c == '_', c == '.', c == '~':
+			b.WriteByte(c)
+		case c == ' ':
+			b.WriteByte('+')
+		default:
+			b.WriteString(fmt.Sprintf("%%%02X", c))
+		}
+	}
+	return b.String()
+}
+
+func trim(b []byte) string {
+	s := strings.TrimSpace(string(b))
+	if len(s) > 300 {
+		return s[:300] + "…"
+	}
+	return s
 }

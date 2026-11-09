@@ -1,14 +1,19 @@
 // Package webapp встраивает фронтенды прямо в бинарник:
-//   /tma/   — собранный Telegram Mini App (dist/)
-//   /admin/ — админ-панель (admin/index.html)
+//
+//	/tma/   — собранный Telegram Mini App (dist/)
+//	/admin/ — админ-панель (admin/index.html)
+//
 // Деплой фронта = деплой бэкенда: один образ, один pull.
 package webapp
 
 import (
 	"embed"
+	"html/template"
 	"io/fs"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
@@ -19,9 +24,13 @@ var distFS embed.FS
 //go:embed admin/index.html
 var adminFS embed.FS
 
+//go:embed pages/*.html
+var pagesFS embed.FS
+
 // Register вешает маршруты мини-аппа, админ-панели и служебный /api/v1/meta.
 func Register(e *gin.Engine, botUsername string) {
 	registerAdmin(e)
+	registerPublicPages(e)
 
 	sub, err := fs.Sub(distFS, "dist")
 	if err != nil {
@@ -64,4 +73,47 @@ func registerAdmin(e *gin.Engine) {
 	}
 	e.GET("/admin", func(c *gin.Context) { c.Redirect(http.StatusMovedPermanently, "/admin/") })
 	e.GET("/admin/", serve)
+}
+
+// registerPublicPages отдаёт страницы, ссылки на которые нужны Google Play:
+// политику конфиденциальности и форму удаления аккаунта. Обе должны
+// открываться без установки приложения и без входа.
+//
+// Реквизиты владельца берём из переменных окружения: менять их по закону
+// приходится, а пересобирать ради этого образ незачем.
+func registerPublicPages(e *gin.Engine) {
+	tpl, err := template.ParseFS(pagesFS, "pages/*.html")
+	if err != nil {
+		return
+	}
+	data := map[string]string{
+		"AppName": env("APP_PUBLIC_NAME", "Truck Delivery UZ"),
+		"Owner":   env("LEGAL_OWNER", "Владелец приложения — физическое лицо"),
+		"Email":   env("CONTACT_EMAIL", "support@example.com"),
+		"Updated": env("PRIVACY_UPDATED", time.Now().Format("02.01.2006")),
+		"GeoDays": env("GEO_RETENTION_DAYS", "30"),
+	}
+	page := func(name string) gin.HandlerFunc {
+		return func(c *gin.Context) {
+			c.Status(http.StatusOK)
+			c.Header("Content-Type", "text/html; charset=utf-8")
+			_ = tpl.ExecuteTemplate(c.Writer, name, data)
+		}
+	}
+	e.GET("/privacy", page("privacy.html"))
+	e.GET("/account-delete", page("delete.html"))
+	// Короткие синонимы: на них проще сослаться в Play Console и в письмах.
+	e.GET("/privacy-policy", func(c *gin.Context) {
+		c.Redirect(http.StatusMovedPermanently, "/privacy")
+	})
+	e.GET("/delete-account", func(c *gin.Context) {
+		c.Redirect(http.StatusMovedPermanently, "/account-delete")
+	})
+}
+
+func env(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
 }

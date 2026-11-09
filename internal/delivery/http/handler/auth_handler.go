@@ -387,3 +387,44 @@ func (h *AuthHandler) TelegramAuth(c *gin.Context) {
 		"refresh_token": tokens.RefreshToken,
 	}})
 }
+
+// DeleteMe — удаление собственного аккаунта (DELETE /api/v1/me).
+//
+// Требование Google Play: если в приложении можно зарегистрироваться, должна
+// быть и возможность удалиться — прямо из приложения, без писем в поддержку.
+func (h *AuthHandler) DeleteMe(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	if err := h.uc.DeleteAccount(c.Request.Context(), userID); err != nil {
+		if domainerrors.Is(err, domainerrors.ErrNotFound) {
+			dto.NotFound(c)
+			return
+		}
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"deleted": true})
+}
+
+// RequestDeletion — заявка на удаление с сайта (POST /api/v1/account/delete-request).
+//
+// Вторая половина требования Google: удаление должно запрашиваться и без
+// установки приложения. Подтвердить человека здесь нечем, поэтому заявка
+// просто регистрируется, а разбирают её вручную.
+func (h *AuthHandler) RequestDeletion(c *gin.Context) {
+	var req struct {
+		Phone string `json:"phone" binding:"required,min=9,max=20"`
+		Note  string `json:"note"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, "укажите номер телефона")
+		return
+	}
+	if len(req.Note) > 1000 {
+		req.Note = req.Note[:1000]
+	}
+	if err := h.uc.RequestDeletion(c.Request.Context(), req.Phone, req.Note); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"accepted": true})
+}

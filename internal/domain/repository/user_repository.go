@@ -16,6 +16,12 @@ type UserRepository interface {
 	Update(ctx context.Context, user *entity.User) error
 	List(ctx context.Context, filter UserFilter) ([]*entity.User, int64, error)
 	GetByInviteCode(ctx context.Context, code string) (*entity.User, error)
+
+	// DeleteAccount — удаление аккаунта по требованию пользователя: стирает
+	// персональные данные и закрывает вход. Обязательно для Google Play.
+	DeleteAccount(ctx context.Context, id uuid.UUID) error
+	// CreateDeletionRequest — заявка с сайта, когда приложение уже удалено.
+	CreateDeletionRequest(ctx context.Context, phone, note string) error
 }
 
 type UserFilter struct {

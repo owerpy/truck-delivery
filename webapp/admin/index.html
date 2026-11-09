@@ -225,6 +225,7 @@
       <div class="content">
         <div class="toolbar">
           <input id="orderSearch" placeholder="Поиск по № / городу / водителю" oninput="renderOrders()"/>
+          <button class="btn sec" onclick="exportOrders(this)" title="Выгрузить заявки в Excel">⬇ Excel</button>
           <span id="ordersCount" class="refresh"></span>
         </div>
         <div id="ordersWrap"></div>
@@ -243,6 +244,7 @@
             <option value="fleet_owner">Владельцы автопарков</option>
             <option value="admin">Администраторы</option>
           </select>
+          <button class="btn sec" onclick="exportUsers(this)" title="Выгрузить список в Excel">⬇ Excel</button>
           <span id="peopleCount" class="refresh"></span>
         </div>
         <div id="peopleWrap"></div>
@@ -288,6 +290,7 @@
         <h3 style="margin:22px 0 10px;font-size:16px">Объявления с доски</h3>
         <div class="toolbar">
           <input id="adsSearch" placeholder="Поиск по маршруту" oninput="renderAds()"/>
+          <button class="btn sec" onclick="exportBoard(this)" title="Выгрузить объявления в Excel">⬇ Excel</button>
           <span id="adsCount" class="refresh"></span>
         </div>
         <div id="adsWrap"></div>
@@ -322,6 +325,61 @@ async function api(path, opts={}){
   if(!res.ok) throw new Error(data.error || ("Ошибка "+res.status));
   return data;
 }
+// Скачивание отчёта. Обычная ссылка сюда не годится: токен живёт в памяти
+// страницы, а в заголовок <a href> его не положить — сервер ответит 401.
+// Поэтому тянем файл запросом, а потом отдаём его браузеру как blob.
+async function downloadReport(path, btn){
+  const old = btn ? btn.textContent : null;
+  if(btn){ btn.disabled = true; btn.textContent = "Готовим…"; }
+  try{
+    const headers = {};
+    if(token) headers["Authorization"] = "Bearer "+token;
+    const res = await fetch(API+path, {headers});
+    if(res.status===401){ logout(); throw new Error("Сессия истекла"); }
+    if(!res.ok) throw new Error("Ошибка "+res.status);
+
+    // Имя файла сервер присылает в Content-Disposition (filename*, UTF-8).
+    let name = "report.xlsx";
+    const cd = res.headers.get("Content-Disposition") || "";
+    const m = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+    if(m){ try{ name = decodeURIComponent(m[1]); }catch(e){} }
+
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    // Освобождаем память не сразу: Safari успевает начать скачивание.
+    setTimeout(()=>URL.revokeObjectURL(url), 10000);
+  }catch(e){
+    alert("Не удалось скачать отчёт: "+e.message);
+  }finally{
+    if(btn){ btn.disabled = false; btn.textContent = old; }
+  }
+}
+
+// Фильтры панели уходят на сервер, чтобы в файле было ровно то,
+// что админ видит на экране.
+function exportUsers(btn){
+  const p = new URLSearchParams();
+  const q = (document.getElementById("peopleSearch")||{}).value || "";
+  const role = (document.getElementById("peopleRole")||{}).value || "";
+  if(q.trim()) p.set("q", q.trim());
+  if(role) p.set("role", role);
+  const qs = p.toString();
+  downloadReport("/admin/export/users.xlsx" + (qs ? "?"+qs : ""), btn);
+}
+function exportOrders(btn){
+  const p = new URLSearchParams();
+  const q = (document.getElementById("orderSearch")||{}).value || "";
+  if(q.trim()) p.set("q", q.trim());
+  const qs = p.toString();
+  downloadReport("/admin/export/orders.xlsx" + (qs ? "?"+qs : ""), btn);
+}
+function exportBoard(btn){
+  downloadReport("/admin/export/board.xlsx", btn);
+}
+
 function decodeRole(jwt){
   try{ const p=JSON.parse(atob(jwt.split(".")[1].replace(/-/g,"+").replace(/_/g,"/"))); return p.role; }
   catch(e){ return null; }

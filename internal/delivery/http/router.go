@@ -22,6 +22,7 @@ type Router struct {
 	driverStatsHandler *handler.DriverStatsHandler
 	tariffHandler      *handler.TariffHandler
 	adminHandler       *handler.AdminHandler
+	exportHandler      *handler.ExportHandler
 	swaggerHandler     *handler.SwaggerHandler
 	fcmHandler         *handler.FCMHandler
 	documentHandler    *handler.DocumentHandler
@@ -42,6 +43,7 @@ func NewRouter(
 	driverStatsH *handler.DriverStatsHandler,
 	tariffH *handler.TariffHandler,
 	adminH *handler.AdminHandler,
+	exportH *handler.ExportHandler,
 	swaggerH *handler.SwaggerHandler,
 	fcmH *handler.FCMHandler,
 	documentH *handler.DocumentHandler,
@@ -62,6 +64,7 @@ func NewRouter(
 		driverStatsHandler: driverStatsH,
 		tariffHandler:      tariffH,
 		adminHandler:       adminH,
+		exportHandler:      exportH,
 		swaggerHandler:     swaggerH,
 		fcmHandler:         fcmH,
 		documentHandler:    documentH,
@@ -115,6 +118,10 @@ func (r *Router) Setup() *gin.Engine {
 	api.POST("/me/fcm-token", authMW, r.fcmHandler.SaveToken)
 	api.GET("/me", authMW, r.authHandler.Me)
 	api.PATCH("/me", authMW, r.authHandler.UpdateMe)
+	// Удаление аккаунта: из приложения — по токену, с сайта — заявкой.
+	// И то и другое требует Google Play от приложений с регистрацией.
+	api.DELETE("/me", authMW, r.authHandler.DeleteMe)
+	api.POST("/account/delete-request", r.authHandler.RequestDeletion)
 	api.POST("/me/invite-code", authMW, r.authHandler.RefreshInviteCode)
 
 	orders := api.Group("/orders")
@@ -218,6 +225,12 @@ func (r *Router) Setup() *gin.Engine {
 		admin.GET("/drivers/nearby", r.nearbyHandler.List)
 		admin.POST("/drivers/nearby/notify", r.nearbyHandler.Notify)
 		admin.GET("/support/tickets", r.supportHandler.AdminList)
+
+		// Выгрузка отчётов в Excel. Фильтры те же, что в панели, —
+		// выгружается ровно то, что админ видит на экране.
+		admin.GET("/export/users.xlsx", r.exportHandler.Users)
+		admin.GET("/export/orders.xlsx", r.exportHandler.Orders)
+		admin.GET("/export/board.xlsx", r.exportHandler.Board)
 		admin.PATCH("/support/tickets/:id", r.supportHandler.AdminUpdate)
 	}
 

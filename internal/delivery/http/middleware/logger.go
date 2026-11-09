@@ -32,6 +32,9 @@ func CORS() gin.HandlerFunc {
 		c.Header("Access-Control-Allow-Origin", "*")
 		c.Header("Access-Control-Allow-Methods", "GET,POST,PUT,PATCH,DELETE,OPTIONS")
 		c.Header("Access-Control-Allow-Headers", "Authorization,Content-Type")
+		// Без этого страница не видит Content-Disposition и сохраняет
+		// выгруженный отчёт под именем «download» вместо «Пользователи <дата>.xlsx».
+		c.Header("Access-Control-Expose-Headers", "Content-Disposition,X-Error-Ref")
 
 		if c.Request.Method == "OPTIONS" {
 			c.AbortWithStatus(204)
