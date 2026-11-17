@@ -6,16 +6,17 @@ import (
 	"github.com/google/uuid"
 )
 
+// Пустые FromRegion/ToRegion — тариф на любой маршрут для этого типа кузова.
 type Tariff struct {
-	ID            uuid.UUID
-	FromRegion    string
-	ToRegion      string
-	VehicleType   VehicleType
-	BasePriceUZS  float64 // базовая цена в сумах
-	PricePerKmUZS float64
-	IsActive      bool
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID            uuid.UUID   `json:"id"`
+	FromRegion    string      `json:"from_region"`
+	ToRegion      string      `json:"to_region"`
+	VehicleType   VehicleType `json:"vehicle_type"`
+	BasePriceUZS  float64     `json:"base_price_uzs"` // базовая цена в сумах
+	PricePerKmUZS float64     `json:"price_per_km_uzs"`
+	IsActive      bool        `json:"is_active"`
+	CreatedAt     time.Time   `json:"created_at"`
+	UpdatedAt     time.Time   `json:"updated_at"`
 }
 
 func NewTariff(fromRegion, toRegion string, vType VehicleType, basePrice, pricePerKm float64) *Tariff {

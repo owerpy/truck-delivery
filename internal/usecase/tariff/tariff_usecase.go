@@ -8,6 +8,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/internal/domain/repository"
+	"github.com/truck-delivery/platform/pkg/geo"
 )
 
 type UseCase interface {
@@ -15,6 +16,8 @@ type UseCase interface {
 	Create(ctx context.Context, in CreateInput) (*entity.Tariff, error)
 	Update(ctx context.Context, id uuid.UUID, in UpdateInput) (*entity.Tariff, error)
 	Calculate(ctx context.Context, in CalcInput) (*CalcResult, error)
+	// Quote — стоимость заявки по маршруту через все точки (для цены при создании).
+	Quote(ctx context.Context, regions []string, vType entity.VehicleType, weightKg float64) (float64, error)
 }
 
 type CreateInput struct {
@@ -37,10 +40,11 @@ type CalcInput struct {
 	VehicleType entity.VehicleType
 	WeightKg    float64
 	VolumeM3    float64
-	DistanceKm  float64 // если 0 — используем базовую цену
+	DistanceKm  float64 // если 0 — считаем по центрам областей (pkg/geo)
 }
 
 type CalcResult struct {
+	DistanceKm       float64 `json:"distance_km"`
 	BasePriceUZS     float64 `json:"base_price_uzs"`
 	DistancePriceUZS float64 `json:"distance_price_uzs"`
 	WeightSurcharge  float64 `json:"weight_surcharge_uzs"`
@@ -85,28 +89,43 @@ func (uc *tariffUseCase) Update(ctx context.Context, id uuid.UUID, in UpdateInpu
 	return t, uc.tariffRepo.Update(ctx, t)
 }
 
-func (uc *tariffUseCase) Calculate(ctx context.Context, in CalcInput) (*CalcResult, error) {
-	// Ищем тариф по маршруту и типу ТС
-	tariff, err := uc.tariffRepo.GetByRoute(ctx, in.FromRegion, in.ToRegion, in.VehicleType)
+// Значения по умолчанию, если админ ещё не завёл тариф для типа кузова.
+const (
+	defaultBaseUZS  = 150_000
+	defaultPerKmUZS = 1_500
+)
 
-	var base, perKm float64
-	if err != nil || tariff == nil {
-		// Дефолтные тарифы если нет в БД
-		base = 150_000
-		perKm = 1_500
-	} else {
-		base = tariff.BasePriceUZS
-		perKm = tariff.PricePerKmUZS
+// pick ищет тариф: сначала на конкретный маршрут, затем общий для типа кузова.
+func (uc *tariffUseCase) pick(ctx context.Context, from, to string, vType entity.VehicleType) (base, perKm float64) {
+	if t, err := uc.tariffRepo.GetByRoute(ctx, from, to, vType); err == nil && t != nil {
+		return t.BasePriceUZS, t.PricePerKmUZS
 	}
+	if t, err := uc.tariffRepo.GetByRoute(ctx, "", "", vType); err == nil && t != nil {
+		return t.BasePriceUZS, t.PricePerKmUZS
+	}
+	return defaultBaseUZS, defaultPerKmUZS
+}
 
-	distPrice := perKm * in.DistanceKm
-	// Надбавка за вес: +5% за каждые 5 тонн
-	weightTons := in.WeightKg / 1000
-	weightSurcharge := base * 0.05 * math.Floor(weightTons/5)
+func (uc *tariffUseCase) price(base, perKm, km, weightKg float64) (dist, weight, total float64) {
+	dist = perKm * km
+	// Надбавка за вес: +5% от базы за каждые полные 5 тонн
+	weight = base * 0.05 * math.Floor(weightKg/1000/5)
+	total = math.Round((base+dist+weight)/1000) * 1000
+	return dist, weight, total
+}
 
-	total := base + distPrice + weightSurcharge
+func (uc *tariffUseCase) Calculate(ctx context.Context, in CalcInput) (*CalcResult, error) {
+	base, perKm := uc.pick(ctx, in.FromRegion, in.ToRegion, in.VehicleType)
+
+	km := in.DistanceKm
+	if km <= 0 {
+		// Раньше без расстояния считалась только база: Ташкент→Москва = Ташкент→Самарканд.
+		km = math.Round(geo.RoadKm(in.FromRegion, in.ToRegion))
+	}
+	distPrice, weightSurcharge, total := uc.price(base, perKm, km, in.WeightKg)
 
 	return &CalcResult{
+		DistanceKm:       km,
 		BasePriceUZS:     base,
 		DistancePriceUZS: distPrice,
 		WeightSurcharge:  weightSurcharge,
@@ -114,6 +133,19 @@ func (uc *tariffUseCase) Calculate(ctx context.Context, in CalcInput) (*CalcResu
 		Currency:         "UZS",
 		Breakdown:        formatBreakdown(base, distPrice, weightSurcharge, total),
 	}, nil
+}
+
+func (uc *tariffUseCase) Quote(ctx context.Context, regions []string, vType entity.VehicleType, weightKg float64) (float64, error) {
+	if len(regions) < 2 {
+		return 0, fmt.Errorf("tariff.Quote: нужно минимум две точки")
+	}
+	km := math.Round(geo.RouteKm(regions))
+	if km <= 0 {
+		return 0, fmt.Errorf("tariff.Quote: области маршрута не найдены в справочнике")
+	}
+	base, perKm := uc.pick(ctx, regions[0], regions[len(regions)-1], vType)
+	_, _, total := uc.price(base, perKm, km, weightKg)
+	return total, nil
 }
 
 func formatBreakdown(base, dist, weight, total float64) string {

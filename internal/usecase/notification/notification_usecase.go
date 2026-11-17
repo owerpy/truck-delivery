@@ -2,6 +2,7 @@ package notification
 
 import (
 	"context"
+	"strings"
 
 	"github.com/google/uuid"
 	"github.com/truck-delivery/platform/internal/domain/repository"
@@ -35,9 +36,33 @@ func (uc *UseCase) NotifyUser(ctx context.Context, userID uuid.UUID, title, body
 		uc.fcm.Send(ctx, user.FCMToken, title, body, data)
 	}
 	// Дублируем в Telegram, если аккаунт привязан к боту (Mini App).
+	// Если в уведомлении есть «куда открыть» — добавляем кнопку, которая сразу
+	// открывает мини-апп на нужном экране (заявка, обратный груз, главная).
 	if uc.tg != nil && uc.tg.Enabled() && uc.tgRepo != nil {
 		if tgID, ok := uc.tgRepo.GetTelegramIDByUserID(ctx, userID); ok {
-			_ = uc.tg.SendMessage(ctx, tgID, title+"\n"+body)
+			text := title + "\n" + body
+			if bs, can := uc.tg.(tgButtonSender); can && data["open"] != "" {
+				_ = bs.SendWebAppButton(ctx, tgID, text, ButtonText(data["open"]), data["open"])
+			} else {
+				_ = uc.tg.SendMessage(ctx, tgID, text)
+			}
 		}
+	}
+}
+
+// tgButtonSender — бот умеет слать сообщение с кнопкой мини-аппа.
+type tgButtonSender interface {
+	SendWebAppButton(ctx context.Context, chatID int64, text, button, open string) error
+}
+
+// ButtonText — подпись кнопки под сообщением бота.
+func ButtonText(open string) string {
+	switch {
+	case strings.HasPrefix(open, "order:"):
+		return "🚛 Открыть заявку"
+	case strings.HasPrefix(open, "return:"):
+		return "↩️ Смотреть обратный груз"
+	default:
+		return "🚛 Открыть приложение"
 	}
 }

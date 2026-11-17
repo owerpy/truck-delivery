@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -187,6 +188,43 @@ func (b *Bot) SendMessage(ctx context.Context, chatID int64, text string) error 
 		return nil
 	}
 	return b.send(ctx, chatID, text, nil)
+}
+
+// SendWebAppButton — сообщение с кнопкой, открывающей мини-апп на нужном экране.
+// open попадает в адрес мини-аппа параметром ?open=… (например, order:<id>).
+// Без адреса мини-аппа — обычное сообщение.
+func (b *Bot) SendWebAppButton(ctx context.Context, chatID int64, text, button, open string) error {
+	if !b.Enabled() {
+		return nil
+	}
+	link := WebAppLink(b.webappURL, open)
+	if link == "" {
+		return b.send(ctx, chatID, text, nil)
+	}
+	kb := map[string]any{
+		"inline_keyboard": [][]map[string]any{{
+			{"text": button, "web_app": map[string]string{"url": link}},
+		}},
+	}
+	return b.send(ctx, chatID, text, kb)
+}
+
+// WebAppLink — адрес мини-аппа с параметром open (сохраняет уже имеющиеся параметры).
+func WebAppLink(base, open string) string {
+	if base == "" {
+		return ""
+	}
+	if open == "" {
+		return base
+	}
+	u, err := url.Parse(base)
+	if err != nil {
+		return base
+	}
+	q := u.Query()
+	q.Set("open", open)
+	u.RawQuery = q.Encode()
+	return u.String()
 }
 
 func (b *Bot) send(ctx context.Context, chatID int64, text string, replyMarkup any) error {

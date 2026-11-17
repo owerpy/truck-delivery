@@ -31,7 +31,14 @@ type Router struct {
 	boardHandler       *handler.BoardHandler
 	nearbyHandler      *handler.NearbyHandler
 	releaseHandler     *handler.AppReleaseHandler
+	engageHandler      *handler.EngageHandler
 	touchLastSeen      func(uuid.UUID, string)
+}
+
+// SetEngage подключает функции удержания: маршруты, обратный груз, заработок, избранное.
+func (r *Router) SetEngage(h *handler.EngageHandler) *Router {
+	r.engageHandler = h
+	return r
 }
 
 func NewRouter(
@@ -133,7 +140,7 @@ func (r *Router) Setup() *gin.Engine {
 		orders.GET("", r.orderHandler.List)
 		orders.POST("", middleware.RequireRole(entity.RoleCustomer), r.orderHandler.Create)
 		orders.GET("/:id", r.orderHandler.GetByID)
-		orders.PATCH("/:id/cancel", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin), r.orderHandler.Cancel)
+		orders.PATCH("/:id/cancel", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), r.orderHandler.Cancel)
 		orders.PATCH("/:id/accept", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Accept)
 		orders.PATCH("/:id/to-pickup", middleware.RequireRole(entity.RoleDriver), r.orderHandler.ToPickup)
 		orders.PATCH("/:id/arrived", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Arrived)
@@ -142,7 +149,33 @@ func (r *Router) Setup() *gin.Engine {
 		orders.PATCH("/:id/complete", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Complete)
 		orders.PATCH("/:id/waiting/start", middleware.RequireRole(entity.RoleDriver), r.orderHandler.StartWaiting)
 		orders.PATCH("/:id/waiting/stop", middleware.RequireRole(entity.RoleDriver), r.orderHandler.StopWaiting)
-		orders.GET("/:id/location", middleware.RequireRole(entity.RoleCustomer, entity.RoleDriver, entity.RoleFleetOwner, entity.RoleAdmin), r.geoHandler.GetOrderLocation)
+		orders.GET("/:id/location", middleware.RequireRole(entity.RoleCustomer, entity.RoleDriver, entity.RoleFleetOwner, entity.RoleAdmin, entity.RoleDispatcher), r.geoHandler.GetOrderLocation)
+		if e := r.engageHandler; e != nil {
+			// Обратный груз: водитель своего рейса, автопарк, админ и диспетчер.
+			orders.GET("/:id/return-loads", middleware.RequireRole(entity.RoleDriver, entity.RoleFleetOwner, entity.RoleAdmin, entity.RoleDispatcher), e.ReturnLoads)
+			orders.POST("/:id/repeat", middleware.RequireRole(entity.RoleCustomer), e.RepeatOrder)
+		}
+	}
+
+	// Удержание: ради чего пользователь возвращается в приложение каждый день.
+	if e := r.engageHandler; e != nil {
+		routes := api.Group("/me/routes")
+		routes.Use(authMW, middleware.RequireRole(entity.RoleDriver, entity.RoleFleetOwner))
+		{
+			routes.GET("", e.ListRoutes)
+			routes.POST("", e.AddRoute)
+			routes.PATCH("/:id", e.SetRouteActive)
+			routes.DELETE("/:id", e.DeleteRoute)
+		}
+		api.PATCH("/me/digest", authMW, middleware.RequireRole(entity.RoleDriver, entity.RoleFleetOwner), e.SetDigest)
+		api.PUT("/me/goal", authMW, middleware.RequireRole(entity.RoleDriver), e.SetGoal)
+		api.GET("/drivers/me/earnings", authMW, middleware.RequireRole(entity.RoleDriver), e.DriverEarnings)
+		api.GET("/fleet/earnings", authMW, middleware.RequireRole(entity.RoleFleetOwner), e.FleetEarnings)
+		api.GET("/me/favorite-drivers", authMW, middleware.RequireRole(entity.RoleCustomer), e.FavoriteDrivers)
+		api.POST("/me/favorite-drivers", authMW, middleware.RequireRole(entity.RoleCustomer), e.AddFavorite)
+		api.DELETE("/me/favorite-drivers/:id", authMW, middleware.RequireRole(entity.RoleCustomer), e.RemoveFavorite)
+		api.GET("/me/frequent-routes", authMW, middleware.RequireRole(entity.RoleCustomer), e.FrequentRoutes)
+		api.GET("/me/report", authMW, middleware.RequireRole(entity.RoleCustomer, entity.RoleDriver), e.MonthlyReport)
 	}
 
 	// Приём координат водителя обычным HTTP (надёжнее WS в фоне).

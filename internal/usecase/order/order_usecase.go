@@ -43,9 +43,15 @@ type CreateInput struct {
 	Waypoints      []entity.OrderWaypoint
 }
 
+// Pricer считает стоимость заявки по тарифу (реализует tariff.UseCase).
+type Pricer interface {
+	Quote(ctx context.Context, regions []string, vType entity.VehicleType, weightKg float64) (float64, error)
+}
+
 type orderUseCase struct {
 	orderRepo  repository.OrderRepository
 	driverRepo repository.DriverRepository
+	pricer     Pricer
 }
 
 func New(orderRepo repository.OrderRepository) UseCase {
@@ -54,6 +60,11 @@ func New(orderRepo repository.OrderRepository) UseCase {
 
 func NewWithDriver(orderRepo repository.OrderRepository, driverRepo repository.DriverRepository) UseCase {
 	return &orderUseCase{orderRepo: orderRepo, driverRepo: driverRepo}
+}
+
+// NewWithPricer — как NewWithDriver, плюс цена заявки по тарифу при создании.
+func NewWithPricer(orderRepo repository.OrderRepository, driverRepo repository.DriverRepository, pricer Pricer) UseCase {
+	return &orderUseCase{orderRepo: orderRepo, driverRepo: driverRepo, pricer: pricer}
 }
 
 // driverProfile резолвит driver_profile по user_id. Если driverRepo не задан —
@@ -88,6 +99,20 @@ func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Ord
 		last := in.Waypoints[len(in.Waypoints)-1]
 		order.FromCountry, order.FromRegion = first.Country, first.Region
 		order.ToCountry, order.ToRegion = last.Country, last.Region
+	}
+
+	// Стоимость по тарифу: без неё заказчик и водитель не видели цену заявки.
+	if uc.pricer != nil {
+		regions := []string{order.FromRegion, order.ToRegion}
+		if len(order.Waypoints) >= 2 {
+			regions = regions[:0]
+			for _, w := range order.Waypoints {
+				regions = append(regions, w.Region)
+			}
+		}
+		if cost, err := uc.pricer.Quote(ctx, regions, order.VehicleTypeReq, order.WeightKg); err == nil && cost > 0 {
+			order.TotalCost = &cost
+		}
 	}
 
 	if err := uc.orderRepo.Create(ctx, order); err != nil {

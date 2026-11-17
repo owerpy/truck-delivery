@@ -24,6 +24,33 @@ type OrderHandler struct {
 	vehicleRepo repository.VehicleRepository
 	ratingRepo  repository.RatingRepository
 	notifUC     *notifUC.UseCase
+	engage      EngageHooks
+}
+
+// EngageHooks — рассылка новой заявки по маршрутам и подсказка обратного груза.
+type EngageHooks interface {
+	OnOrderCreated(ctx context.Context, o *entity.Order, notifyFavorites bool) (int, int)
+	SuggestReturnLoads(ctx context.Context, driverUserID uuid.UUID, o *entity.Order, event string) int
+}
+
+// SetEngage подключает рассылку заявок водителям и подсказки обратного груза.
+func (h *OrderHandler) SetEngage(e EngageHooks) *OrderHandler {
+	h.engage = e
+	return h
+}
+
+// suggestReturn — после принятия и доставки подсказываем водителю обратный груз.
+func (h *OrderHandler) suggestReturn(orderID, driverUserID uuid.UUID, event string) {
+	if h.engage == nil {
+		return
+	}
+	go func() {
+		ctx := context.Background()
+		o, err := h.uc.GetByID(ctx, orderID, uuid.Nil, entity.RoleAdmin)
+		if err == nil && o != nil {
+			h.engage.SuggestReturnLoads(ctx, driverUserID, o, event)
+		}
+	}()
 }
 
 func NewOrderHandlerWithDriver(uc orderUC.UseCase, dr repository.DriverRepository, ur repository.UserRepository, vr repository.VehicleRepository, rr repository.RatingRepository, notif *notifUC.UseCase) *OrderHandler {
@@ -111,6 +138,11 @@ func (h *OrderHandler) Create(c *gin.Context) {
 	if err != nil {
 		dto.Internal(c, err)
 		return
+	}
+	// Новая заявка сразу уходит постоянным водителям и всем с подходящим маршрутом.
+	if h.engage != nil {
+		notifyFav := req.NotifyFavorites == nil || *req.NotifyFavorites
+		go h.engage.OnOrderCreated(context.Background(), order, notifyFav)
 	}
 	c.JSON(http.StatusCreated, gin.H{"data": mapOrder(order)})
 }
@@ -283,6 +315,7 @@ func (h *OrderHandler) Accept(c *gin.Context) {
 				map[string]string{"order_id": id.String(), "type": "order_accepted"})
 		}
 	}
+	h.suggestReturn(id, driverID, "accepted")
 	dto.OK(c, gin.H{"message": "order accepted"})
 }
 
@@ -387,6 +420,7 @@ func (h *OrderHandler) Complete(c *gin.Context) {
 		return
 	}
 	h.notifyCustomerByOrder(id, "Груз доставлен ✅", "Ваш груз успешно доставлен", "completed")
+	h.suggestReturn(id, middleware.MustUserID(c), "completed")
 	dto.OK(c, gin.H{"message": "delivery completed"})
 }
 

@@ -1,8 +1,8 @@
 package handler
 
 import (
-	"time"
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -33,8 +33,9 @@ func (h *TariffHandler) List(c *gin.Context) {
 // POST /api/v1/admin/tariffs
 func (h *TariffHandler) Create(c *gin.Context) {
 	var req struct {
-		FromRegion    string  `json:"from_region"     binding:"required"`
-		ToRegion      string  `json:"to_region"       binding:"required"`
+		// Пусто — тариф на любой маршрут для этого типа кузова
+		FromRegion    string  `json:"from_region"`
+		ToRegion      string  `json:"to_region"`
 		VehicleType   string  `json:"vehicle_type"    binding:"required"`
 		BasePriceUZS  float64 `json:"base_price_uzs"  binding:"required,gt=0"`
 		PricePerKmUZS float64 `json:"price_per_km_uzs"`

@@ -142,6 +142,8 @@ type CreateOrderRequest struct {
 	VehicleTypeReq string        `json:"vehicle_type"    binding:"required"`
 	DeliveryType   string        `json:"delivery_type"   binding:"required,oneof=local international"`
 	ScheduledAt    *string       `json:"scheduled_at"`
+	// Разослать заявку постоянным водителям первыми (по умолчанию — да).
+	NotifyFavorites *bool `json:"notify_favorites"`
 }
 
 type OrderResponse struct {

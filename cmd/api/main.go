@@ -22,6 +22,7 @@ import (
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
 	boardUC "github.com/truck-delivery/platform/internal/usecase/board"
 	cleanupUC "github.com/truck-delivery/platform/internal/usecase/cleanup"
+	engageUC "github.com/truck-delivery/platform/internal/usecase/engage"
 	fleetUC "github.com/truck-delivery/platform/internal/usecase/fleet"
 	notifUC "github.com/truck-delivery/platform/internal/usecase/notification"
 	orderUC "github.com/truck-delivery/platform/internal/usecase/order"
@@ -100,10 +101,10 @@ func main() {
 
 	authUseCase := authUC.New(userRepo, driverRepo, vehicleRepo, otpRepo, fleetRepo, jwtSvc, smsSender, telegramRepo,
 		cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL)
-	orderUseCase := orderUC.NewWithDriver(orderRepo, driverRepo)
+	tariffUseCase := tariffUC.New(tariffRepo)
+	orderUseCase := orderUC.NewWithPricer(orderRepo, driverRepo, tariffUseCase)
 	ratingUseCase := ratingUC.New(ratingRepo, orderRepo)
 	fleetUseCase := fleetUC.New(fleetRepo, driverRepo, geoRepo, userRepo, vehicleRepo)
-	tariffUseCase := tariffUC.New(tariffRepo)
 	boardUseCase := boardUC.New(boardRepo)
 	adminUseCase := adminUC.New(userRepo, orderRepo)
 	tgBot := tgbot.New(os.Getenv("TELEGRAM_BOT_TOKEN"), os.Getenv("TG_WEBAPP_URL"), logger.L())
@@ -112,7 +113,10 @@ func main() {
 	authUseCase.SetTelegramSender(tgBot)
 
 	authHandler := handler.NewAuthHandler(authUseCase, os.Getenv("TELEGRAM_BOT_TOKEN"))
-	orderHandler := handler.NewOrderHandlerWithDriver(orderUseCase, driverRepo, userRepo, vehicleRepo, ratingRepo, notifUseCase)
+	engageService := engageUC.New(postgres.NewEngageRepo(db), userRepo, driverRepo, fleetRepo, vehicleRepo, ratingRepo, notifUseCase)
+	orderHandler := handler.NewOrderHandlerWithDriver(orderUseCase, driverRepo, userRepo, vehicleRepo, ratingRepo, notifUseCase).
+		SetEngage(engageService)
+	engageHandler := handler.NewEngageHandler(engageService, orderUseCase, driverRepo)
 	ratingHandler := handler.NewRatingHandler(ratingUseCase, driverRepo)
 	geoHandler := handler.NewGeoHandlerWithDriver(geoRepo, driverRepo, orderRepo)
 	fleetHandler := handler.NewFleetHandlerFull(fleetUseCase, orderRepo, userRepo, driverRepo, vehicleRepo, ratingRepo, notifUseCase)
@@ -140,7 +144,7 @@ func main() {
 			defer cancel()
 			_ = userRepo.TouchLastSeen(ctx, id, source)
 		},
-	)
+	).SetEngage(engageHandler)
 
 	port := cfg.App.Port
 	if port == 0 {
@@ -159,6 +163,9 @@ func main() {
 	cleanupCtx, cleanupCancel := context.WithCancel(context.Background())
 	defer cleanupCancel()
 	cleanupUC.New(geoRepo, otpRepo, boardRepo, logger.L()).Start(cleanupCtx)
+
+	// Утренняя сводка: «по вашим маршрутам N новых грузов» в 08:00 по Ташкенту.
+	engageService.StartDigest(cleanupCtx, logger.L())
 
 	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
 	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)
