@@ -75,4 +75,26 @@ type Engagement struct {
 	WeeklyGoalUZS float64
 	DigestEnabled bool
 	DigestSentOn  *time.Time
+	BoardAlerts   bool // грузы с доски по маршрутам
+}
+
+// DriverTrust — признаки надёжности водителя для заказчика.
+type DriverTrust struct {
+	Verified bool // права проверены администратором и не просрочены
+	Trips    int  // выполненных перевозок в приложении
+}
+
+// MarketStats — что видит заказчик, пока заявка в поиске.
+type MarketStats struct {
+	OnlineNear       int // водителей на линии рядом с местом загрузки (координаты за 30 минут)
+	Watching         int // водителей, у кого это направление в «Моих маршрутах»
+	TypicalAcceptMin int // обычно откликаются за столько минут (медиана за 30 дней), 0 — данных мало
+}
+
+// AdminDocument — документ водителя в очереди на проверку.
+type AdminDocument struct {
+	DriverDocument
+	DriverUserID uuid.UUID
+	DriverName   string
+	DriverPhone  string
 }

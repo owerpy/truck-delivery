@@ -180,6 +180,8 @@ type OrderDriverInfo struct {
 	PlateNumber string  `json:"plate_number"`
 	Model       string  `json:"model"`
 	Rating      float64 `json:"rating"`
+	Verified    bool    `json:"verified"`   // права проверены администратором
+	TripsDone   int     `json:"trips_done"` // выполненных перевозок
 }
 
 // OrderCustomerInfo — данные заказчика (для экрана водителя).

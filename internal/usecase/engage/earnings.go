@@ -164,6 +164,11 @@ func (s *Service) SetDigest(ctx context.Context, userID uuid.UUID, on bool) erro
 	return s.repo.SetDigestEnabled(ctx, userID, on)
 }
 
+// SetBoardAlerts — уведомления о грузах с доски по маршрутам вкл/выкл.
+func (s *Service) SetBoardAlerts(ctx context.Context, userID uuid.UUID, on bool) error {
+	return s.repo.SetBoardAlerts(ctx, userID, on)
+}
+
 func (s *Service) GetEngagement(ctx context.Context, userID uuid.UUID) (*entity.Engagement, error) {
 	return s.repo.GetEngagement(ctx, userID)
 }

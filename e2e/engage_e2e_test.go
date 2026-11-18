@@ -157,9 +157,7 @@ func TestEngagementEndToEnd(t *testing.T) {
 	seq := time.Now().UnixNano() % 1_000_000
 	mk := func(role entity.Role, name string, tgID int64) (uuid.UUID, client) {
 		id := uuid.New()
-		phone := fmt.Sprintf("+99890%07d", (seq*7+tgID)%10_000_000)
-		if _, err := pool.Exec(ctx, `INSERT INTO users (id, phone, full_name, role, status, telegram_id)
-			VALUES ($1,$2,$3,$4,'active',$5)`, id, phone, name, string(role), tgID); err != nil {
+		if err := insertTestUser(ctx, pool, id, "90", name, string(role), tgID); err != nil {
 			t.Fatal(err)
 		}
 		tok, _ := js.Generate(id, role, time.Hour)

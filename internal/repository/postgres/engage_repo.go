@@ -266,10 +266,10 @@ func (r *EngageRepo) FavoriteDriverUserIDs(ctx context.Context, customerID uuid.
 
 func (r *EngageRepo) GetEngagement(ctx context.Context, userID uuid.UUID) (*entity.Engagement, error) {
 	var e entity.Engagement
-	err := r.db.Pool.QueryRow(ctx, `SELECT user_id, weekly_goal_uzs::float8, digest_enabled, digest_sent_on
-		FROM user_engagement WHERE user_id=$1`, userID).Scan(&e.UserID, &e.WeeklyGoalUZS, &e.DigestEnabled, &e.DigestSentOn)
+	err := r.db.Pool.QueryRow(ctx, `SELECT user_id, weekly_goal_uzs::float8, digest_enabled, digest_sent_on, board_alerts
+		FROM user_engagement WHERE user_id=$1`, userID).Scan(&e.UserID, &e.WeeklyGoalUZS, &e.DigestEnabled, &e.DigestSentOn, &e.BoardAlerts)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return &entity.Engagement{UserID: userID, DigestEnabled: true}, nil
+		return &entity.Engagement{UserID: userID, DigestEnabled: true, BoardAlerts: true}, nil
 	}
 	if err != nil {
 		return nil, err
@@ -287,6 +287,141 @@ func (r *EngageRepo) SetDigestEnabled(ctx context.Context, userID uuid.UUID, on 
 	_, err := r.db.Pool.Exec(ctx, `INSERT INTO user_engagement (user_id, digest_enabled) VALUES ($1,$2)
 		ON CONFLICT (user_id) DO UPDATE SET digest_enabled = EXCLUDED.digest_enabled, updated_at = NOW()`, userID, on)
 	return err
+}
+
+func (r *EngageRepo) SetBoardAlerts(ctx context.Context, userID uuid.UUID, on bool) error {
+	_, err := r.db.Pool.Exec(ctx, `INSERT INTO user_engagement (user_id, board_alerts) VALUES ($1,$2)
+		ON CONFLICT (user_id) DO UPDATE SET board_alerts = EXCLUDED.board_alerts, updated_at = NOW()`, userID, on)
+	return err
+}
+
+func (r *EngageRepo) NewBoardCargo(ctx context.Context, since time.Time, limit int) ([]*entity.BoardAd, error) {
+	if limit <= 0 || limit > 2000 {
+		limit = 500
+	}
+	rows, err := r.db.Pool.Query(ctx, `SELECT id, COALESCE(from_country,''), COALESCE(from_region,''),
+			COALESCE(to_country,''), COALESCE(to_region,''), COALESCE(cargo_desc,''), weight_kg,
+			COALESCE(vehicle_type,''), COALESCE(price_text,''), COALESCE(contact_phone,''), created_at
+		FROM board_ads
+		WHERE kind = $1 AND created_at > $2
+		ORDER BY created_at ASC LIMIT $3`, entity.BoardKindCargo, since, limit)
+	if err != nil {
+		return nil, fmt.Errorf("EngageRepo.NewBoardCargo: %w", err)
+	}
+	defer rows.Close()
+	var out []*entity.BoardAd
+	for rows.Next() {
+		a := &entity.BoardAd{Kind: entity.BoardKindCargo}
+		if err := rows.Scan(&a.ID, &a.FromCountry, &a.FromRegion, &a.ToCountry, &a.ToRegion, &a.CargoDesc,
+			&a.WeightKg, &a.VehicleType, &a.PriceText, &a.ContactPhone, &a.CreatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (r *EngageRepo) MatchRouteUsersForAd(ctx context.Context, a *entity.BoardAd, limit int) ([]uuid.UUID, error) {
+	// Пустой кузов в объявлении (ИИ не распознал) не отсекает подписки с кузовом:
+	// лучше показать лишний груз, чем потерять подходящий.
+	q := `SELECT DISTINCT s.user_id
+		FROM route_subscriptions s
+		JOIN users u ON u.id = s.user_id
+		LEFT JOIN user_engagement ue ON ue.user_id = s.user_id
+		WHERE s.is_active
+		  AND u.role = 'driver'
+		  AND u.deleted_at IS NULL AND u.status <> 'blocked'
+		  AND COALESCE(ue.board_alerts, TRUE)
+		  AND (s.from_country = '' OR s.from_country = $1)
+		  AND (s.from_region  = '' OR s.from_region  = $2)
+		  AND (s.to_country   = '' OR s.to_country   = $3)
+		  AND (s.to_region    = '' OR s.to_region    = $4)
+		  AND (s.vehicle_type = '' OR $5 = '' OR s.vehicle_type = $5)
+		LIMIT $6`
+	rows, err := r.db.Pool.Query(ctx, q, a.FromCountry, a.FromRegion, a.ToCountry, a.ToRegion, a.VehicleType, limit)
+	if err != nil {
+		return nil, fmt.Errorf("EngageRepo.MatchRouteUsersForAd: %w", err)
+	}
+	return scanUUIDs(rows)
+}
+
+func (r *EngageRepo) DriverTrust(ctx context.Context, driverID uuid.UUID) (entity.DriverTrust, error) {
+	var t entity.DriverTrust
+	err := r.db.Pool.QueryRow(ctx, `SELECT
+			EXISTS (SELECT 1 FROM driver_documents d WHERE d.driver_id = $1 AND d.doc_type = 'license'
+				AND d.status = 'verified' AND (d.expiry_date IS NULL OR d.expiry_date >= CURRENT_DATE)),
+			(SELECT COUNT(*) FROM orders o WHERE o.assigned_driver_id = $1 AND o.status = 'completed')`,
+		driverID).Scan(&t.Verified, &t.Trips)
+	return t, err
+}
+
+func (r *EngageRepo) CountOnlineNear(ctx context.Context, lat, lng, radiusKm float64, fresh time.Duration) (int, error) {
+	var n int
+	err := r.db.Pool.QueryRow(ctx, `SELECT COUNT(*) FROM driver_profiles dp
+		JOIN users u ON u.id = dp.user_id
+		JOIN LATERAL (SELECT lat, lng, created_at FROM geo_snapshots gs WHERE gs.driver_id = dp.id
+			ORDER BY created_at DESC LIMIT 1) g ON true
+		WHERE u.status = 'active' AND u.deleted_at IS NULL AND g.created_at > $3
+		  AND 6371 * acos(LEAST(1, GREATEST(-1, cos(radians($1)) * cos(radians(g.lat)) *
+		      cos(radians(g.lng) - radians($2)) + sin(radians($1)) * sin(radians(g.lat))))) <= $4`,
+		lat, lng, time.Now().Add(-fresh), radiusKm).Scan(&n)
+	return n, err
+}
+
+func (r *EngageRepo) MedianAcceptMinutes(ctx context.Context, region string, since time.Time) (float64, int, error) {
+	var med *float64
+	var n int
+	err := r.db.Pool.QueryRow(ctx, `SELECT
+			percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (l.changed_at - o.created_at)) / 60),
+			COUNT(*)
+		FROM orders o
+		JOIN LATERAL (SELECT changed_at FROM order_status_log s WHERE s.order_id = o.id AND s.to_status = 'driver_picked'
+			ORDER BY changed_at LIMIT 1) l ON true
+		WHERE o.created_at >= $1 AND ($2 = '' OR o.from_region = $2) AND l.changed_at >= o.created_at`,
+		since, region).Scan(&med, &n)
+	if err != nil || med == nil {
+		return 0, n, err
+	}
+	return *med, n, nil
+}
+
+func (r *EngageRepo) ListDocuments(ctx context.Context, status string, limit int) ([]entity.AdminDocument, error) {
+	if limit <= 0 || limit > 500 {
+		limit = 200
+	}
+	rows, err := r.db.Pool.Query(ctx, `SELECT d.id, d.driver_id, d.doc_type, d.doc_number, d.expiry_date, d.file_url,
+			d.status, d.created_at, d.updated_at, u.id, COALESCE(u.full_name,''), COALESCE(u.phone,'')
+		FROM driver_documents d
+		JOIN driver_profiles dp ON dp.id = d.driver_id
+		JOIN users u ON u.id = dp.user_id
+		WHERE ($1 = '' OR d.status = $1) AND u.deleted_at IS NULL
+		ORDER BY d.created_at DESC LIMIT $2`, status, limit)
+	if err != nil {
+		return nil, fmt.Errorf("EngageRepo.ListDocuments: %w", err)
+	}
+	defer rows.Close()
+	var out []entity.AdminDocument
+	for rows.Next() {
+		var a entity.AdminDocument
+		if err := rows.Scan(&a.ID, &a.DriverID, &a.DocType, &a.DocNumber, &a.ExpiryDate, &a.FileURL, &a.Status,
+			&a.CreatedAt, &a.UpdatedAt, &a.DriverUserID, &a.DriverName, &a.DriverPhone); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+func (r *EngageRepo) SetDocumentStatus(ctx context.Context, id uuid.UUID, status string) (uuid.UUID, string, error) {
+	var userID uuid.UUID
+	var docType string
+	err := r.db.Pool.QueryRow(ctx, `UPDATE driver_documents d SET status = $2, updated_at = NOW()
+		FROM driver_profiles dp WHERE d.id = $1 AND dp.id = d.driver_id
+		RETURNING dp.user_id, d.doc_type`, id, status).Scan(&userID, &docType)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return uuid.Nil, "", domainerrors.ErrNotFound
+	}
+	return userID, docType, err
 }
 
 func (r *EngageRepo) ClaimDigest(ctx context.Context, userID uuid.UUID, day time.Time) (bool, error) {

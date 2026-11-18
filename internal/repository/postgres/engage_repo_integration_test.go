@@ -227,10 +227,141 @@ func TestEngageRepoAgainstPostgres(t *testing.T) {
 	if ok, _ := r.ClaimDigest(ctx, drvUser, day.AddDate(0, 0, 2)); ok {
 		t.Fatal("выключенная сводка не отправляется")
 	}
+	// Грузы с доски по маршрутам: только водители, выключатель работает,
+	// пустой кузов в объявлении не отсекает подписку с кузовом.
+	bd1 := mkUser(t, db, "driver", "active")
+	bd2 := mkUser(t, db, "driver", "active")
+	bFleet := mkUser(t, db, "fleet_owner", "active")
+	for _, u := range []uuid.UUID{bd1, bd2, bFleet} {
+		_ = r.CreateRoute(ctx, &entity.RouteSubscription{ID: uuid.New(), UserID: u, FromRegion: tash, ToCountry: "RU",
+			VehicleType: "closed", IsActive: true, CreatedAt: now})
+	}
+	_ = r.SetBoardAlerts(ctx, bd2, false)
+	br := NewBoardRepo(db)
+	w := 20000.0
+	ad := &entity.BoardAd{ID: uuid.New(), Kind: entity.BoardKindCargo, FromCountry: "UZ", FromRegion: tash,
+		ToCountry: "RU", ToRegion: "Москва", WeightKg: &w, OriginalText: "тест " + run, SourceChannel: "@test_" + run,
+		CreatedAt: time.Now()}
+	if err := br.CreateAd(ctx, ad); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := r.NewBoardCargo(ctx, time.Now().Add(-time.Minute), 2000)
+	found := false
+	for _, a := range fresh {
+		found = found || a.ID == ad.ID
+	}
+	if err != nil || !found {
+		t.Fatalf("NewBoardCargo не вернул свежий груз: %v", err)
+	}
+	ids, err = r.MatchRouteUsersForAd(ctx, ad, 1000)
+	gotAd := map[uuid.UUID]bool{}
+	for _, id := range ids {
+		gotAd[id] = true
+	}
+	if err != nil || !gotAd[bd1] || gotAd[bd2] || gotAd[bFleet] {
+		t.Fatalf("MatchRouteUsersForAd: водитель %v, выключивший %v, автопарк %v (%v)", gotAd[bd1], gotAd[bd2], gotAd[bFleet], err)
+	}
+	if e, _ := r.GetEngagement(ctx, bd2); e.BoardAlerts {
+		t.Fatal("board_alerts должен быть выключен")
+	}
+
 	if err := r.DeleteRoute(ctx, fleetUser, sub.ID); err == nil {
 		t.Fatal("удалить чужой маршрут нельзя")
 	}
 	if err := r.DeleteRoute(ctx, drvUser, sub.ID); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestTrustRepoAgainstPostgres(t *testing.T) {
+	db := testDB(t)
+	ctx := context.Background()
+	r := NewEngageRepo(db)
+	now := time.Now()
+	run := uuid.NewString()[:8]
+	reg := "Trust-" + run
+	customer := mkUser(t, db, "customer", "active")
+	du := mkUser(t, db, "driver", "active")
+	drv := mkDriver(t, db, du)
+
+	// Без документов — не проверен, рейсов нет.
+	if tr, err := r.DriverTrust(ctx, drv); err != nil || tr.Verified || tr.Trips != 0 {
+		t.Fatalf("новый водитель: %+v %v", tr, err)
+	}
+	addDoc := func(typ, status string, expiry *time.Time) uuid.UUID {
+		id := uuid.New()
+		if _, err := db.Pool.Exec(ctx, `INSERT INTO driver_documents (id, driver_id, doc_type, doc_number, expiry_date, status)
+			VALUES ($1,$2,$3,'N1',$4,$5)`, id, drv, typ, expiry, status); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	past := now.AddDate(0, -1, 0)
+	addDoc("license", "verified", &past) // просрочены — не считаются
+	addDoc("insurance", "verified", nil) // не права — не считаются
+	lic := addDoc("license", "pending", nil)
+	for i := 0; i < 3; i++ {
+		mkOrder(t, db, customer, reg, reg, "closed", "completed", 100, &drv, now)
+	}
+	mkOrder(t, db, customer, reg, reg, "closed", "cancelled", 100, &drv, now)
+	if tr, _ := r.DriverTrust(ctx, drv); tr.Verified || tr.Trips != 3 {
+		t.Fatalf("до проверки: %+v", tr)
+	}
+
+	// Админка: документ в очереди, принимаем — водитель «Проверен».
+	pend, err := r.ListDocuments(ctx, "pending", 500)
+	found := false
+	for _, d := range pend {
+		if d.ID == lic {
+			found = d.DriverUserID == du && d.DocType == "license"
+		}
+	}
+	if err != nil || !found {
+		t.Fatalf("ListDocuments: %v %v", found, err)
+	}
+	owner, typ, err := r.SetDocumentStatus(ctx, lic, "verified")
+	if err != nil || owner != du || typ != "license" {
+		t.Fatalf("SetDocumentStatus: %v %v %v", owner, typ, err)
+	}
+	if tr, _ := r.DriverTrust(ctx, drv); !tr.Verified {
+		t.Fatal("после проверки должен быть «Проверен»")
+	}
+	if _, _, err := r.SetDocumentStatus(ctx, uuid.New(), "verified"); err == nil {
+		t.Fatal("несуществующий документ")
+	}
+
+	// Водители на линии: точка посреди океана, чтобы чужие данные не мешали.
+	lat, lng := -40.0+float64(now.UnixNano()%1000)/10000, -140.0
+	base, _ := r.CountOnlineNear(ctx, lat, lng, 100, 30*time.Minute)
+	put := func(d uuid.UUID, la, ln float64, at time.Time) {
+		if _, err := db.Pool.Exec(ctx, `INSERT INTO geo_snapshots (driver_id, lat, lng, created_at) VALUES ($1,$2,$3,$4)`,
+			d, la, ln, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put(drv, lat+0.1, lng, now) // ~11 км
+	far := mkDriver(t, db, mkUser(t, db, "driver", "active"))
+	put(far, lat+3, lng, now) // ~330 км
+	stale := mkDriver(t, db, mkUser(t, db, "driver", "active"))
+	put(stale, lat, lng, now.Add(-2*time.Hour))
+	if n, err := r.CountOnlineNear(ctx, lat, lng, 100, 30*time.Minute); err != nil || n != base+1 {
+		t.Fatalf("CountOnlineNear: %d (база %d) %v", n, base, err)
+	}
+
+	// Медиана отклика по области: 4, 10, 30 минут → 10.
+	for _, m := range []int{4, 10, 30} {
+		created := now.Add(-time.Hour)
+		oid := mkOrder(t, db, customer, reg, reg, "closed", "completed", 100, &drv, created)
+		if _, err := db.Pool.Exec(ctx, `INSERT INTO order_status_log (order_id, from_status, to_status, changed_at)
+			VALUES ($1,'searching','driver_picked',$2)`, oid, created.Add(time.Duration(m)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	med, n, err := r.MedianAcceptMinutes(ctx, reg, now.AddDate(0, 0, -30))
+	if err != nil || n != 3 || med < 9.9 || med > 10.1 {
+		t.Fatalf("MedianAcceptMinutes: %.2f n=%d %v", med, n, err)
+	}
+	if _, n, _ := r.MedianAcceptMinutes(ctx, "нет-"+run, now.AddDate(0, 0, -30)); n != 0 {
+		t.Fatalf("пустая область: n=%d", n)
 	}
 }

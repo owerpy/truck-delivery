@@ -186,6 +186,14 @@ func (r *UserRepo) TouchLastSeen(ctx context.Context, id uuid.UUID, source strin
 		`UPDATE users SET last_seen_at = NOW(),
 		 last_seen_source = COALESCE(NULLIF($2,''), last_seen_source)
 		 WHERE id = $1`, id, source)
+	if err != nil {
+		return err
+	}
+	// История заходов по дням — для DAU/WAU/MAU в аналитике.
+	_, err = r.db.Pool.Exec(ctx,
+		`INSERT INTO user_activity_days (user_id, day, source)
+		 VALUES ($1, (NOW() AT TIME ZONE 'Asia/Tashkent')::date, $2)
+		 ON CONFLICT (user_id, day) DO NOTHING`, id, source)
 	return err
 }
 

@@ -62,6 +62,12 @@ func ButtonText(open string) string {
 		return "🚛 Открыть заявку"
 	case strings.HasPrefix(open, "return:"):
 		return "↩️ Смотреть обратный груз"
+	case strings.HasPrefix(open, "ad:"):
+		return "📦 Открыть груз"
+	case open == "board":
+		return "📋 Открыть доску"
+	case open == "documents":
+		return "📄 Мои документы"
 	default:
 		return "🚛 Открыть приложение"
 	}

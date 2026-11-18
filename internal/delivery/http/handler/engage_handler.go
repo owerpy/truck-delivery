@@ -35,7 +35,7 @@ func (h *EngageHandler) userErr(c *gin.Context, err error) {
 	case errors.Is(err, engageUC.ErrTooManyRoutes), errors.Is(err, engageUC.ErrEmptyRoute),
 		errors.Is(err, engageUC.ErrUnknownRegion), errors.Is(err, engageUC.ErrUnknownCountry),
 		errors.Is(err, engageUC.ErrUnknownVehicle), errors.Is(err, engageUC.ErrNotWorkedWith),
-		errors.Is(err, engageUC.ErrBadGoal):
+		errors.Is(err, engageUC.ErrBadGoal), errors.Is(err, engageUC.ErrBadDocStatus):
 		dto.BadRequest(c, err.Error())
 	case domainerrors.Is(err, domainerrors.ErrNotFound):
 		dto.NotFound(c)
@@ -78,11 +78,11 @@ func (h *EngageHandler) ListRoutes(c *gin.Context) {
 		out = append(out, toRouteDTO(r))
 	}
 	eng, _ := h.svc.GetEngagement(c.Request.Context(), middleware.MustUserID(c))
-	digest := true
+	digest, board := true, true
 	if eng != nil {
-		digest = eng.DigestEnabled
+		digest, board = eng.DigestEnabled, eng.BoardAlerts
 	}
-	dto.OK(c, gin.H{"routes": out, "max": engageUC.MaxRoutes, "digest_enabled": digest})
+	dto.OK(c, gin.H{"routes": out, "max": engageUC.MaxRoutes, "digest_enabled": digest, "board_alerts": board})
 }
 
 // POST /me/routes
@@ -145,6 +145,68 @@ func (h *EngageHandler) SetDigest(c *gin.Context) {
 		return
 	}
 	if err := h.svc.SetDigest(c.Request.Context(), middleware.MustUserID(c), req.Enabled); err != nil {
+		h.userErr(c, err)
+		return
+	}
+	dto.NoContent(c)
+}
+
+// PATCH /me/board-alerts {enabled} — грузы с доски по маршрутам вкл/выкл
+func (h *EngageHandler) SetBoardAlerts(c *gin.Context) {
+	var req struct {
+		Enabled bool `json:"enabled"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	if err := h.svc.SetBoardAlerts(c.Request.Context(), middleware.MustUserID(c), req.Enabled); err != nil {
+		h.userErr(c, err)
+		return
+	}
+	dto.NoContent(c)
+}
+
+// GET /admin/documents?status=pending — документы водителей на проверку
+func (h *EngageHandler) AdminListDocuments(c *gin.Context) {
+	docs, err := h.svc.ListDocuments(c.Request.Context(), c.Query("status"), 300)
+	if err != nil {
+		h.userErr(c, err)
+		return
+	}
+	out := make([]gin.H, 0, len(docs))
+	for _, d := range docs {
+		var expiry, file *string
+		if d.ExpiryDate != nil {
+			s := d.ExpiryDate.Format("2006-01-02")
+			expiry = &s
+		}
+		file = d.FileURL
+		out = append(out, gin.H{
+			"id": d.ID, "driver_user_id": d.DriverUserID, "driver_name": d.DriverName, "driver_phone": d.DriverPhone,
+			"doc_type": d.DocType, "doc_number": d.DocNumber, "expiry_date": expiry, "file_url": file,
+			"status": d.Status, "expired": d.ExpiryDate != nil && d.ExpiryDate.Before(time.Now().Truncate(24*time.Hour)),
+			"created_at": d.CreatedAt,
+		})
+	}
+	dto.OK(c, out)
+}
+
+// PATCH /admin/documents/:id {status: verified|rejected}
+func (h *EngageHandler) AdminReviewDocument(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid document id")
+		return
+	}
+	var req struct {
+		Status string `json:"status"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	if err := h.svc.ReviewDocument(c.Request.Context(), id, req.Status); err != nil {
 		h.userErr(c, err)
 		return
 	}

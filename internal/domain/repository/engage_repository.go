@@ -37,6 +37,26 @@ type EngageRepository interface {
 	GetEngagement(ctx context.Context, userID uuid.UUID) (*entity.Engagement, error)
 	SetWeeklyGoal(ctx context.Context, userID uuid.UUID, goal float64) error
 	SetDigestEnabled(ctx context.Context, userID uuid.UUID, on bool) error
+	SetBoardAlerts(ctx context.Context, userID uuid.UUID, on bool) error
+
+	// NewBoardCargo — грузы доски, добавленные после since (по возрастанию времени).
+	NewBoardCargo(ctx context.Context, since time.Time, limit int) ([]*entity.BoardAd, error)
+	// MatchRouteUsersForAd — водители, чьи активные маршруты подходят под груз с доски
+	// и у кого не выключены уведомления о доске.
+	MatchRouteUsersForAd(ctx context.Context, a *entity.BoardAd, limit int) ([]uuid.UUID, error)
+
+	// DriverTrust — проверены ли права и сколько выполнено перевозок (driverID — профиль водителя).
+	DriverTrust(ctx context.Context, driverID uuid.UUID) (entity.DriverTrust, error)
+	// CountOnlineNear — водители со свежими координатами в радиусе от точки.
+	CountOnlineNear(ctx context.Context, lat, lng, radiusKm float64, fresh time.Duration) (int, error)
+	// MedianAcceptMinutes — медиана минут от создания заявки до принятия водителем;
+	// region пустой — по всем заявкам. n — на скольких заявках посчитано.
+	MedianAcceptMinutes(ctx context.Context, region string, since time.Time) (minutes float64, n int, err error)
+	// Документы водителей для админки.
+	ListDocuments(ctx context.Context, status string, limit int) ([]entity.AdminDocument, error)
+	// SetDocumentStatus — verified|rejected; возвращает пользователя-водителя и тип документа.
+	SetDocumentStatus(ctx context.Context, id uuid.UUID, status string) (driverUserID uuid.UUID, docType string, err error)
+
 	// ClaimDigest помечает сводку за день отправленной; false — уже отправлена или выключена.
 	ClaimDigest(ctx context.Context, userID uuid.UUID, day time.Time) (bool, error)
 }

@@ -27,6 +27,32 @@
   .btn{width:100%;padding:13px;background:var(--blue);color:#fff;border:none;border-radius:10px;font-size:15px;font-weight:600}
   .btn:hover{background:var(--blue-d)}
   .btn.sec{background:#EEF2F7;color:var(--blue)}
+  .btn:disabled{opacity:.45;cursor:not-allowed}
+  /* аналитика */
+  .viz{--series-1:#1565C0;--series-2:#F57C00;--grid:#ECEEF2;--ink2:#52514e}
+  .seg{display:inline-flex;background:#EEF2F7;border-radius:10px;padding:3px;gap:2px}
+  .seg button{border:0;background:transparent;padding:7px 14px;border-radius:8px;font-weight:600;color:var(--muted);cursor:pointer}
+  .seg button.on{background:#fff;color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px;margin-bottom:16px}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .kpi .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+  .kpi .l{font-size:12.5px;color:var(--muted);margin-top:2px}
+  .kpi .h{font-size:11.5px;color:var(--muted);margin-top:6px;line-height:1.35}
+  .vgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+  @media(max-width:1000px){.vgrid{grid-template-columns:1fr}}
+  .vcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;position:relative}
+  .vcard h3{font-size:15px;margin:0 0 2px}
+  .vcard .sub{font-size:12px;color:var(--muted);margin-bottom:10px}
+  .legend{display:flex;gap:14px;font-size:12.5px;color:var(--ink2);margin-bottom:6px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  .vtip{position:absolute;pointer-events:none;background:#1F2937;color:#fff;font-size:12px;line-height:1.45;padding:7px 10px;border-radius:8px;white-space:nowrap;display:none;z-index:3}
+  .frow{display:grid;grid-template-columns:170px 1fr 92px;align-items:center;gap:10px;margin:7px 0;font-size:13px}
+  .ftrack{height:22px;background:#F2F4F7;border-radius:6px;overflow:hidden}
+  .ftrack span{display:block;height:100%;background:var(--series-1);border-radius:0 4px 4px 0;min-width:2px}
+  .frow .n{text-align:right;font-variant-numeric:tabular-nums;color:var(--ink2)}
+  .vtable{font-size:12.5px;margin-top:8px}
+  .vtable td,.vtable th{padding:6px 10px;text-align:right}
+  .vtable td:first-child,.vtable th:first-child{text-align:left}
   .err{color:var(--red);font-size:13px;margin-bottom:10px;min-height:16px}
   .hint{font-size:12px;color:var(--muted);margin-top:10px;text-align:center}
   /* ---- shell ---- */
@@ -178,11 +204,13 @@
     <div class="brand"><span class="dot"></span> Truck Delivery</div>
     <nav class="nav" id="nav">
       <a data-tab="dash" class="active" onclick="go('dash')">📊 Обзор</a>
+      <a data-tab="analytics" id="navAnalytics" onclick="go('analytics')" style="display:none">📈 Аналитика</a>
       <a data-tab="map" onclick="go('map')">🗺️ Карта</a>
       <a data-tab="orders" onclick="go('orders')">📦 Заявки</a>
       <a data-tab="people" onclick="go('people')">👤 <span id="peopleLabel">Пользователи</span></a>
       <a data-tab="board" id="navBoard" onclick="go('board')" style="display:none">📋 Доска</a>
       <a data-tab="support" id="navSupport" onclick="go('support')" style="display:none">💬 Поддержка <span id="supportBadge" class="badge" style="display:none"></span></a>
+      <a data-tab="docs" id="navDocs" onclick="go('docs')" style="display:none">🪪 Документы <span id="docsBadge" class="badge" style="display:none"></span></a>
       <a data-tab="deletion" id="navDeletion" onclick="go('deletion')" style="display:none">🗑 Удаление <span id="deletionBadge" class="badge" style="display:none"></span></a>
       <a data-tab="apps" id="navApps" onclick="go('apps')" style="display:none">📲 Версии</a>
     </nav>
@@ -198,6 +226,21 @@
       <div style="display:flex;align-items:center;gap:12px">
         <span class="refresh" id="refreshInfo"></span>
         <span class="role-badge" id="roleBadge"></span>
+      </div>
+    </div>
+
+    <!-- ПРОДУКТОВАЯ АНАЛИТИКА -->
+    <div id="tab-analytics" style="display:none">
+      <div class="content">
+        <div class="toolbar" style="margin-bottom:14px">
+          <div class="seg" id="anDays">
+            <button data-d="14" onclick="setAnDays(14)">14 дней</button>
+            <button data-d="30" class="on" onclick="setAnDays(30)">30 дней</button>
+            <button data-d="90" onclick="setAnDays(90)">90 дней</button>
+          </div>
+          <span class="refresh">Дни — по Ташкенту. Активный — открывал приложение или мини-апп.</span>
+        </div>
+        <div id="anWrap"><div class="empty">Загружаем…</div></div>
       </div>
     </div>
 
@@ -288,6 +331,26 @@
           <span id="supportCount" class="refresh"></span>
         </div>
         <div id="supportWrap"></div>
+      </div>
+    </div>
+
+    <!-- ПРОВЕРКА ДОКУМЕНТОВ ВОДИТЕЛЕЙ -->
+    <div id="tab-docs" style="display:none">
+      <div class="content">
+        <div class="note" style="margin-bottom:14px">
+          Проверенные <b>права</b> дают водителю значок «Проверен» на карточке у заказчика.
+          Сверьте номер и срок с фото. Водитель получит уведомление о решении.
+        </div>
+        <div class="toolbar">
+          <select id="docsStatus" class="field" style="max-width:200px" onchange="loadDocs()">
+            <option value="pending">На проверке</option>
+            <option value="verified">Проверенные</option>
+            <option value="rejected">Отклонённые</option>
+            <option value="">Все</option>
+          </select>
+          <span id="docsCount" class="refresh"></span>
+        </div>
+        <div id="docsWrap"></div>
       </div>
     </div>
 
@@ -583,6 +646,8 @@ function startApp(){
   document.getElementById("navApps").style.display = isAdmin?"flex":"none";
   document.getElementById("navSupport").style.display = isAdmin?"flex":"none";
   document.getElementById("navDeletion").style.display = isAdmin?"flex":"none";
+  document.getElementById("navDocs").style.display = isAdmin?"flex":"none";
+  document.getElementById("navAnalytics").style.display = isAdmin?"flex":"none";
   initMap();
   go("dash");
   loadCounters();
@@ -594,23 +659,25 @@ function startApp(){
 
 // ============ НАВИГАЦИЯ ============
 function go(tab){
-  ["dash","map","orders","people","board","support","deletion","apps"].forEach(t=>{
+  ["dash","analytics","map","orders","people","board","support","docs","deletion","apps"].forEach(t=>{
     const el = document.getElementById("tab-"+t);
     if(el) el.style.display = t===tab?"block":"none";
   });
   document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active", a.dataset.tab===tab));
-  const titles={dash:"Обзор",map:"Карта и водители",orders:"Заявки",
+  const titles={dash:"Обзор",analytics:"Продуктовая аналитика",map:"Карта и водители",orders:"Заявки",
     people:role==="admin"?"Пользователи":"Водители",board:"Доска объявлений",
-    support:"Обращения в поддержку", deletion:"Заявки на удаление аккаунта",
+    support:"Обращения в поддержку", docs:"Документы водителей", deletion:"Заявки на удаление аккаунта",
     apps:"Версии приложения"};
   document.getElementById("pageTitle").textContent=titles[tab];
   if(tab==="dash") loadDash();
+  if(tab==="analytics") loadAnalytics();
   if(tab==="map"){ setTimeout(()=>map.invalidateSize(),50); loadMap(); }
   if(tab==="orders") loadOrders();
   if(tab==="people") loadPeople();
   if(tab==="board"){ loadChannels(); loadAds(); }
   if(tab==="support") loadTickets();
   if(tab==="deletion") loadDeletions();
+  if(tab==="docs") loadDocs();
   if(tab==="apps") loadReleases();
 }
 
@@ -806,6 +873,227 @@ async function setDeletion(id, status){
   }catch(e){ alert("Не удалось изменить статус: "+e.message); }
 }
 
+// ============ ПРОДУКТОВАЯ АНАЛИТИКА ============
+// DAU/WAU/MAU, заявки в день, время до отклика, воронки регистрации.
+let anDays = 30, anData = null;
+function setAnDays(d){
+  anDays = d;
+  document.querySelectorAll("#anDays button").forEach(b => b.classList.toggle("on", +b.dataset.d === d));
+  loadAnalytics();
+}
+async function loadAnalytics(){
+  const wrap = document.getElementById("anWrap");
+  if(!anData) wrap.innerHTML = '<div class="empty">Загружаем…</div>';
+  try{
+    const r = await api("/admin/analytics?days=" + anDays);
+    anData = r.data || r;
+    renderAnalytics(anData);
+  }catch(e){ wrap.innerHTML = '<div class="empty">Не удалось загрузить: '+esc(e.message)+'</div>'; }
+}
+const fmtN = v => (v ?? 0).toLocaleString("ru-RU");
+const fmtD = iso => { const [y,m,d] = iso.split("-"); return d+"."+m; };
+function fmtMin(m){
+  if(!m) return "—";
+  if(m < 60) return Math.round(m) + " мин";
+  const h = Math.floor(m/60), r = Math.round(m%60);
+  return h + " ч" + (r ? " " + r + " мин" : "");
+}
+
+function renderAnalytics(a){
+  const s = a.summary || {}, days = a.days || [];
+  const kpi = (v,l,h) => `<div class="kpi"><div class="v">${v}</div><div class="l">${l}</div>${h?`<div class="h">${h}</div>`:''}</div>`;
+  const html = `
+  <div class="viz">
+    <div class="kpis">
+      ${kpi(fmtN(s.dau_today), "Активных сегодня", "WAU " + fmtN(s.wau) + " · MAU " + fmtN(s.mau))}
+      ${kpi((s.stickiness||0) + "%", "Вовлечённость DAU/MAU", "Какую часть месяца человек заходит; 20%+ — хорошо")}
+      ${kpi(fmtN(s.orders_per_day_7), "Заявок в день", "Среднее за 7 дней")}
+      ${kpi(fmtMin(s.median_accept_min_7), "До отклика водителя", "Медиана за 7 дней · за 30: " + fmtMin(s.median_accept_min_30))}
+      ${kpi((s.accept_rate_30||0) + "%", "Заявок нашли водителя", "За 30 дней, из " + fmtN(s.orders_30))}
+      ${kpi((s.complete_rate_30||0) + "%", "Довезли до конца", "За 30 дней")}
+      ${kpi((s.retention_7||0) + "%", "Вернулись через неделю", "Зарегистрированы 8–14 дней назад, заходили за последние 7 дней")}
+    </div>
+    <div class="vgrid">
+      <div class="vcard" id="vDau"><h3>Активные пользователи по дням</h3><div class="sub">Открывали приложение или мини-апп</div>
+        <div class="legend"><span><i style="background:var(--series-1)"></i>Водители</span><span><i style="background:var(--series-2)"></i>Заказчики</span></div>
+        ${stackedBars(days, [["dau_drivers","Водители","var(--series-1)"],["dau_customers","Заказчики","var(--series-2)"]])}
+        <div class="vtip"></div></div>
+      <div class="vcard" id="vOrd"><h3>Заявки по дням</h3><div class="sub">Создано и принято водителями</div>
+        <div class="legend"><span><i style="background:var(--series-1)"></i>Создано</span><span><i style="background:var(--series-2)"></i>Принято</span></div>
+        ${lines(days, [["orders_created","Создано","var(--series-1)"],["orders_accepted","Принято","var(--series-2)"]])}
+        <div class="vtip"></div></div>
+    </div>
+    <div class="vgrid">
+      <div class="vcard"><h3>Воронка водителя</h3><div class="sub">Зарегистрированы за выбранный период</div>${funnel(a.driver_funnel)}</div>
+      <div class="vcard"><h3>Воронка заказчика</h3><div class="sub">Зарегистрированы за выбранный период</div>${funnel(a.customer_funnel)}</div>
+    </div>
+    <div class="vgrid">
+      <div class="vcard"><h3>Сколько ждали отклика</h3><div class="sub">Заявки за выбранный период</div>${funnel(a.accept_time, true)}</div>
+      <div class="vcard"><h3>Таблица по дням</h3><div class="sub">Те же данные, что на графиках</div>
+        <details><summary style="cursor:pointer;font-size:13px;color:var(--blue)">Показать таблицу</summary>
+        <table class="vtable"><tr><th>День</th><th>Активные</th><th>Водители</th><th>Заказчики</th><th>Заявки</th><th>Приняты</th><th>Завершены</th><th>Регистрации</th></tr>
+        ${days.slice().reverse().map(d=>`<tr><td>${fmtD(d.date)}</td><td>${d.dau}</td><td>${d.dau_drivers}</td><td>${d.dau_customers}</td><td>${d.orders_created}</td><td>${d.orders_accepted}</td><td>${d.orders_completed}</td><td>${d.registrations}</td></tr>`).join("")}
+        </table></details></div>
+    </div>
+  </div>`;
+  document.getElementById("anWrap").innerHTML = html;
+  bindTips("vDau", days, [["dau_drivers","Водители"],["dau_customers","Заказчики"],["dau","Всего"]]);
+  bindTips("vOrd", days, [["orders_created","Создано"],["orders_accepted","Принято"],["orders_completed","Завершено"]]);
+}
+
+// Геометрия общая для двух графиков: 640×200, слева место под ось.
+const VW = 640, VH = 200, PL = 34, PR = 8, PT = 8, PB = 22;
+// Верх оси — 4 ровных деления целыми числами (1, 2, 5 × 10ⁿ).
+function niceMax(v){
+  const raw = Math.max(1, v / 4), p = Math.pow(10, Math.floor(Math.log10(raw)));
+  const step = [1, 2, 5, 10].map(m => m * p).find(x => x >= raw);
+  return Math.max(4, Math.ceil(step) * 4);
+}
+function axes(max, days){
+  const y = v => PT + (VH - PT - PB) * (1 - v / max);
+  let g = "";
+  for(let i = 0; i <= 4; i++){
+    const v = max * i / 4, yy = y(v);
+    g += `<line x1="${PL}" x2="${VW-PR}" y1="${yy}" y2="${yy}" stroke="var(--grid)"/>`;
+    g += `<text x="${PL-6}" y="${yy+4}" font-size="10.5" fill="#8A8F98" text-anchor="end">${Math.round(v)}</text>`;
+  }
+  const step = Math.ceil(days.length / 8), bw = (VW - PL - PR) / days.length;
+  days.forEach((d, i) => { if((days.length - 1 - i) % step === 0) // от последнего дня, ровным шагом
+    g += `<text x="${PL + bw*i + bw/2}" y="${VH-6}" font-size="10.5" fill="#8A8F98" text-anchor="middle">${fmtD(d.date)}</text>`; });
+  return {g, y, bw};
+}
+function stackedBars(days, series){
+  const max = niceMax(Math.max(1, ...days.map(d => series.reduce((s, [k]) => s + (d[k]||0), 0))));
+  const {g, y, bw} = axes(max, days);
+  const w = Math.max(2, Math.min(18, bw - 4));
+  let bars = "";
+  days.forEach((d, i) => {
+    const x = PL + bw*i + (bw - w)/2;
+    const segs = series.map(([k,, c]) => [d[k] || 0, c]).filter(([v]) => v > 0);
+    let acc = 0;
+    segs.forEach(([v, c], si) => {
+      const yBot = y(acc), yTop = y(acc + v); acc += v;
+      const gap = si > 0 ? 2 : 0;                       // 2px зазор между сегментами
+      const h = Math.max(1, yBot - yTop - gap), yb = yBot - gap;
+      if(si === segs.length - 1){                        // верхний сегмент — скруглённый верх
+        const r = Math.min(4, h, w/2);
+        bars += `<path d="M${x},${yb} V${yb-h+r} Q${x},${yb-h} ${x+r},${yb-h} H${x+w-r} Q${x+w},${yb-h} ${x+w},${yb-h+r} V${yb} Z" fill="${c}"/>`;
+      } else {
+        bars += `<rect x="${x}" y="${yb-h}" width="${w}" height="${h}" fill="${c}"/>`;
+      }
+    });
+  });
+  return `<svg viewBox="0 0 ${VW} ${VH}" width="100%" role="img" aria-label="Активные по дням">${g}${bars}<rect class="hit" x="${PL}" y="${PT}" width="${VW-PL-PR}" height="${VH-PT-PB}" fill="transparent"/><line class="cross" y1="${PT}" y2="${VH-PB}" stroke="#9AA1AC" stroke-dasharray="3 3" style="display:none"/></svg>`;
+}
+function lines(days, series){
+  const max = niceMax(Math.max(1, ...days.flatMap(d => series.map(([k]) => d[k]||0))));
+  const {g, y, bw} = axes(max, days);
+  let paths = "";
+  series.forEach(([k, name, c]) => {
+    const pts = days.map((d, i) => [PL + bw*i + bw/2, y(d[k]||0)]);
+    paths += `<polyline points="${pts.map(p => p.join(",")).join(" ")}" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
+    const last = pts[pts.length-1];
+    paths += `<circle cx="${last[0]}" cy="${last[1]}" r="4" fill="${c}" stroke="#fff" stroke-width="2"/>`;
+  });
+  return `<svg viewBox="0 0 ${VW} ${VH}" width="100%" role="img" aria-label="Заявки по дням">${g}${paths}<rect class="hit" x="${PL}" y="${PT}" width="${VW-PL-PR}" height="${VH-PT-PB}" fill="transparent"/><line class="cross" y1="${PT}" y2="${VH-PB}" stroke="#9AA1AC" stroke-dasharray="3 3" style="display:none"/></svg>`;
+}
+// Подсказка при наведении: день и значения — цифры не нужно писать на каждом столбике.
+function bindTips(id, days, fields){
+  const card = document.getElementById(id); if(!card) return;
+  const svg = card.querySelector("svg"), tip = card.querySelector(".vtip"), cross = svg.querySelector(".cross");
+  const bw = (VW - PL - PR) / days.length;
+  svg.addEventListener("mousemove", ev => {
+    const r = svg.getBoundingClientRect(), sx = (ev.clientX - r.left) * VW / r.width;
+    const i = Math.min(days.length - 1, Math.max(0, Math.floor((sx - PL) / bw)));
+    const d = days[i], cx = PL + bw*i + bw/2;
+    cross.setAttribute("x1", cx); cross.setAttribute("x2", cx); cross.style.display = "";
+    tip.innerHTML = `<b>${fmtD(d.date)}</b><br>` + fields.map(([k,l]) => `${l}: ${fmtN(d[k])}`).join("<br>");
+    tip.style.display = "block";
+    const cr = card.getBoundingClientRect(), px = cx * r.width / VW + (r.left - cr.left);
+    tip.style.left = Math.min(cr.width - tip.offsetWidth - 8, px + 12) + "px";
+    tip.style.top = (r.top - cr.top + 10) + "px";
+  });
+  svg.addEventListener("mouseleave", () => { tip.style.display = "none"; cross.style.display = "none"; });
+}
+// Горизонтальные полосы: воронка (доля от первого шага) или распределение (доля от всех).
+function funnel(steps, share){
+  steps = steps || [];
+  const base = share ? steps.reduce((s, x) => s + x.count, 0) : (steps[0] ? steps[0].count : 0);
+  const max = Math.max(1, ...steps.map(x => x.count));
+  return steps.map(x => {
+    const pct = base ? Math.round(x.count / base * 100) : 0;
+    return `<div class="frow" title="${esc(x.label)}: ${fmtN(x.count)}"><div>${esc(x.label)}</div>
+      <div class="ftrack"><span style="width:${x.count / max * 100}%"></span></div>
+      <div class="n">${fmtN(x.count)} · ${pct}%</div></div>`;
+  }).join("") || '<div class="empty">Нет данных</div>';
+}
+
+// ============ ДОКУМЕНТЫ ВОДИТЕЛЕЙ ============
+// Проверенные права = значок «Проверен» у заказчика. Без этой вкладки
+// документы просто лежали в базе и никто их не смотрел.
+const DOC_NAMES = {license:"Водительские права", tech_passport:"Техпаспорт", insurance:"Страховка", other:"Другой документ"};
+let docs = [];
+
+async function loadDocs(){
+  const wrap = document.getElementById("docsWrap");
+  wrap.innerHTML = '<div class="empty">Загружаем…</div>';
+  const st = document.getElementById("docsStatus").value;
+  try{
+    const d = await api("/admin/documents" + (st ? "?status="+st : ""));
+    docs = d.data || d || [];
+    renderDocs();
+    if(st === "pending") setBadge("docsBadge", docs.length);
+  }catch(e){
+    wrap.innerHTML = '<div class="empty">Не удалось загрузить: '+esc(e.message)+'</div>';
+  }
+}
+
+function renderDocs(){
+  document.getElementById("docsCount").textContent = docs.length ? docs.length + " шт." : "";
+  if(!docs.length){
+    document.getElementById("docsWrap").innerHTML = '<div class="empty">Документов нет</div>';
+    return;
+  }
+  const stMap = {
+    pending:  {label:"На проверке", bg:"#FFF3E0", fg:"#EF6C00"},
+    verified: {label:"Проверен",    bg:"#E8F5E9", fg:"#2E7D32"},
+    rejected: {label:"Отклонён",    bg:"#FFEBEE", fg:"#C62828"},
+  };
+  document.getElementById("docsWrap").innerHTML = docs.map(d => {
+    const st = stMap[d.status] || {label:d.status, bg:"#EEF2F7", fg:"#555"};
+    const exp = d.expiry_date
+      ? `<span style="color:${d.expired ? '#C62828' : 'inherit'}">до ${esc(new Date(d.expiry_date).toLocaleDateString("ru-RU"))}${d.expired ? ' — просрочен' : ''}</span>`
+      : 'срок не указан';
+    const file = d.file_url && /^https?:\/\//.test(d.file_url)
+      ? `<a href="${esc(d.file_url)}" target="_blank" rel="noopener">Открыть фото</a>` : 'фото не приложено';
+    return `
+      <div class="card2">
+        <div class="head">
+          <div>
+            <div style="font-weight:700;font-size:15px">${esc(DOC_NAMES[d.doc_type] || d.doc_type)} · ${esc(d.doc_number || "без номера")}</div>
+            <div class="meta" style="margin-top:3px">
+              ${esc(d.driver_name || "без имени")} · <a href="tel:${esc(d.driver_phone)}">${esc(d.driver_phone)}</a>
+            </div>
+            <div class="meta" style="margin-top:3px">${exp} · ${file} · загружен ${dtFull(d.created_at)}</div>
+          </div>
+          <span class="pill" style="background:${st.bg};color:${st.fg}">${st.label}</span>
+        </div>
+        <div class="acts">
+          ${d.status !== "verified" ? `<button class="btn" ${d.expired ? 'disabled title="Срок истёк"' : ''} onclick="reviewDoc('${d.id}','verified')">✓ Проверен</button>` : ''}
+          ${d.status !== "rejected" ? `<button class="btn sec" style="color:#C62828" onclick="reviewDoc('${d.id}','rejected')">Отклонить</button>` : ''}
+        </div>
+      </div>`;
+  }).join("");
+}
+
+async function reviewDoc(id, status){
+  if(status === "rejected" && !confirm("Отклонить документ? Водитель получит просьбу загрузить его заново.")) return;
+  try{
+    await api("/admin/documents/"+id, {method:"PATCH", body:JSON.stringify({status})});
+    await loadDocs();
+  }catch(e){ alert("Не удалось сохранить: "+e.message); }
+}
+
 // ============ СЧЁТЧИКИ В МЕНЮ ============
 // Чтобы про обращение или заявку нельзя было просто забыть.
 function setBadge(id, n){
@@ -832,6 +1120,10 @@ async function loadCounters(){
     const d = await api("/admin/deletion-requests?status=new");
     const body = d.data || d;
     setBadge("deletionBadge", (body.requests || []).length);
+  }catch(e){}
+  try{
+    const d = await api("/admin/documents?status=pending");
+    setBadge("docsBadge", (d.data || d || []).length);
   }catch(e){}
 }
 

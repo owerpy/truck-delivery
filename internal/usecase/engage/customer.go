@@ -21,6 +21,8 @@ type FavoriteDriverInfo struct {
 	Rating        float64 `json:"rating"`
 	TripsTogether int     `json:"trips_together"`
 	IsFavorite    bool    `json:"is_favorite"`
+	Verified      bool    `json:"verified"`   // права проверены
+	TripsDone     int     `json:"trips_done"` // всего выполненных перевозок
 }
 
 // FavoriteDrivers — избранные водители и (отдельным списком) те, с кем уже ездили,
@@ -102,6 +104,8 @@ func (s *Service) driverInfo(ctx context.Context, ids []uuid.UUID) map[uuid.UUID
 				d.Rating = sum.Average
 			}
 		}
+		t := s.DriverTrust(ctx, id)
+		d.Verified, d.TripsDone = t.Verified, t.Trips
 		out[id] = d
 	}
 	return out

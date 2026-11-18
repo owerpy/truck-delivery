@@ -32,7 +32,14 @@ type Router struct {
 	nearbyHandler      *handler.NearbyHandler
 	releaseHandler     *handler.AppReleaseHandler
 	engageHandler      *handler.EngageHandler
+	analyticsHandler   *handler.AnalyticsHandler
 	touchLastSeen      func(uuid.UUID, string)
+}
+
+// SetAnalytics подключает продуктовые метрики для админки.
+func (r *Router) SetAnalytics(h *handler.AnalyticsHandler) *Router {
+	r.analyticsHandler = h
+	return r
 }
 
 // SetEngage подключает функции удержания: маршруты, обратный груз, заработок, избранное.
@@ -140,6 +147,7 @@ func (r *Router) Setup() *gin.Engine {
 		orders.GET("", r.orderHandler.List)
 		orders.POST("", middleware.RequireRole(entity.RoleCustomer), r.orderHandler.Create)
 		orders.GET("/:id", r.orderHandler.GetByID)
+		orders.GET("/:id/market", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), r.orderHandler.Market)
 		orders.PATCH("/:id/cancel", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), r.orderHandler.Cancel)
 		orders.PATCH("/:id/accept", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Accept)
 		orders.PATCH("/:id/to-pickup", middleware.RequireRole(entity.RoleDriver), r.orderHandler.ToPickup)
@@ -168,6 +176,7 @@ func (r *Router) Setup() *gin.Engine {
 			routes.DELETE("/:id", e.DeleteRoute)
 		}
 		api.PATCH("/me/digest", authMW, middleware.RequireRole(entity.RoleDriver, entity.RoleFleetOwner), e.SetDigest)
+		api.PATCH("/me/board-alerts", authMW, middleware.RequireRole(entity.RoleDriver), e.SetBoardAlerts)
 		api.PUT("/me/goal", authMW, middleware.RequireRole(entity.RoleDriver), e.SetGoal)
 		api.GET("/drivers/me/earnings", authMW, middleware.RequireRole(entity.RoleDriver), e.DriverEarnings)
 		api.GET("/fleet/earnings", authMW, middleware.RequireRole(entity.RoleFleetOwner), e.FleetEarnings)
@@ -249,6 +258,9 @@ func (r *Router) Setup() *gin.Engine {
 	admin.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
 	{
 		admin.GET("/stats", r.adminHandler.GetStats)
+		if r.analyticsHandler != nil {
+			admin.GET("/analytics", r.analyticsHandler.Get)
+		}
 		admin.GET("/map", r.fleetHandler.AdminMap)
 		admin.GET("/users", r.adminHandler.ListUsers)
 		admin.PATCH("/users/:id/block", r.adminHandler.BlockUser)
@@ -266,6 +278,10 @@ func (r *Router) Setup() *gin.Engine {
 		// выгружается ровно то, что админ видит на экране.
 		// Заявки на удаление аккаунта с сайта: Google требует разобрать
 		// каждую в течение 30 дней.
+		if e := r.engageHandler; e != nil {
+			admin.GET("/documents", e.AdminListDocuments)
+			admin.PATCH("/documents/:id", e.AdminReviewDocument)
+		}
 		admin.GET("/deletion-requests", r.deletionHandler.List)
 		admin.PATCH("/deletion-requests/:id", r.deletionHandler.SetStatus)
 		admin.POST("/deletion-requests/:id/execute", r.deletionHandler.Execute)

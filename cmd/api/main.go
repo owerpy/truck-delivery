@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"syscall"
 	"time"
 
@@ -148,7 +149,7 @@ func main() {
 			defer cancel()
 			_ = userRepo.TouchLastSeen(ctx, id, source)
 		},
-	).SetEngage(engageHandler)
+	).SetEngage(engageHandler).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db)))
 
 	port := cfg.App.Port
 	if port == 0 {
@@ -170,6 +171,12 @@ func main() {
 
 	// Утренняя сводка: «по вашим маршрутам N новых грузов» в 08:00 по Ташкенту.
 	engageService.StartDigest(cleanupCtx, logger.L())
+	// BOARD_ALERTS_TICK_SEC — только для проверок: на бою доска проверяется раз в 2 минуты.
+	boardTick := time.Duration(0)
+	if v, err := strconv.Atoi(os.Getenv("BOARD_ALERTS_TICK_SEC")); err == nil && v > 0 {
+		boardTick = time.Duration(v) * time.Second
+	}
+	engageService.StartBoardAlerts(cleanupCtx, logger.L(), boardTick)
 
 	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
 	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)

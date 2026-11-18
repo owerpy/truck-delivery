@@ -9,6 +9,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	domainerrors "github.com/truck-delivery/platform/internal/domain/errors"
 )
 
 var tz = time.FixedZone("UZT", 5*3600)
@@ -25,11 +26,19 @@ type fakeRepo struct {
 	claimed   map[string]bool
 	digestOff map[uuid.UUID]bool
 	goal      float64
+	board     []*entity.BoardAd  // грузы доски для NewBoardCargo
+	boardOff  map[uuid.UUID]bool // кто выключил уведомления о доске
+	// доверие и «рынок»
+	trust     map[uuid.UUID]entity.DriverTrust
+	online    int
+	medRegion map[string][2]float64 // регион → {медиана, n}
+	docs      map[uuid.UUID]string  // id документа → статус
+	docOwner  uuid.UUID
 }
 
 func newFake() *fakeRepo {
 	return &fakeRepo{worked: map[uuid.UUID]int{}, favs: map[uuid.UUID]bool{}, open: map[uuid.UUID]int{},
-		claimed: map[string]bool{}, digestOff: map[uuid.UUID]bool{}}
+		claimed: map[string]bool{}, digestOff: map[uuid.UUID]bool{}, boardOff: map[uuid.UUID]bool{}}
 }
 
 func (f *fakeRepo) ListRoutes(_ context.Context, u uuid.UUID) ([]*entity.RouteSubscription, error) {
@@ -123,6 +132,34 @@ func (f *fakeRepo) SetWeeklyGoal(_ context.Context, _ uuid.UUID, g float64) erro
 func (f *fakeRepo) SetDigestEnabled(_ context.Context, u uuid.UUID, on bool) error {
 	f.digestOff[u] = !on
 	return nil
+}
+func (f *fakeRepo) SetBoardAlerts(_ context.Context, u uuid.UUID, on bool) error {
+	f.boardOff[u] = !on
+	return nil
+}
+func (f *fakeRepo) NewBoardCargo(_ context.Context, since time.Time, _ int) ([]*entity.BoardAd, error) {
+	var out []*entity.BoardAd
+	for _, a := range f.board {
+		if a.CreatedAt.After(since) {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) MatchRouteUsersForAd(_ context.Context, a *entity.BoardAd, _ int) ([]uuid.UUID, error) {
+	seen := map[uuid.UUID]bool{}
+	var out []uuid.UUID
+	for _, r := range f.routes {
+		ok := r.IsActive && !f.boardOff[r.UserID] &&
+			(r.FromCountry == "" || r.FromCountry == a.FromCountry) && (r.FromRegion == "" || r.FromRegion == a.FromRegion) &&
+			(r.ToCountry == "" || r.ToCountry == a.ToCountry) && (r.ToRegion == "" || r.ToRegion == a.ToRegion) &&
+			(r.VehicleType == "" || a.VehicleType == "" || r.VehicleType == a.VehicleType)
+		if ok && !seen[r.UserID] {
+			seen[r.UserID] = true
+			out = append(out, r.UserID)
+		}
+	}
+	return out, nil
 }
 func (f *fakeRepo) ClaimDigest(_ context.Context, u uuid.UUID, day time.Time) (bool, error) {
 	k := u.String() + day.Format("2006-01-02")
@@ -454,4 +491,31 @@ func TestLabels(t *testing.T) {
 	if Place("KZ", "Шымкент") != "Казахстан · Шымкент" || Place("UZ", "Бухара") != "Бухара" || Place("RU", "") != "Россия · все области" {
 		t.Fatal("Place")
 	}
+}
+
+func (f *fakeRepo) DriverTrust(_ context.Context, id uuid.UUID) (entity.DriverTrust, error) {
+	return f.trust[id], nil
+}
+func (f *fakeRepo) CountOnlineNear(_ context.Context, _, _, _ float64, _ time.Duration) (int, error) {
+	return f.online, nil
+}
+func (f *fakeRepo) MedianAcceptMinutes(_ context.Context, region string, _ time.Time) (float64, int, error) {
+	v := f.medRegion[region]
+	return v[0], int(v[1]), nil
+}
+func (f *fakeRepo) ListDocuments(_ context.Context, status string, _ int) ([]entity.AdminDocument, error) {
+	var out []entity.AdminDocument
+	for id, st := range f.docs {
+		if status == "" || st == status {
+			out = append(out, entity.AdminDocument{DriverDocument: entity.DriverDocument{ID: id, Status: st, DocType: "license"}})
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) SetDocumentStatus(_ context.Context, id uuid.UUID, status string) (uuid.UUID, string, error) {
+	if _, ok := f.docs[id]; !ok {
+		return uuid.Nil, "", domainerrors.ErrNotFound
+	}
+	f.docs[id] = status
+	return f.docOwner, "license", nil
 }

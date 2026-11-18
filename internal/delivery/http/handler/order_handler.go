@@ -33,6 +33,12 @@ type EngageHooks interface {
 	SuggestReturnLoads(ctx context.Context, driverUserID uuid.UUID, o *entity.Order, event string) int
 }
 
+// TrustHooks — значок «Проверен», число рейсов и «рынок» для заказчика (engage.Service).
+type TrustHooks interface {
+	DriverTrust(ctx context.Context, driverID uuid.UUID) entity.DriverTrust
+	Market(ctx context.Context, o *entity.Order) entity.MarketStats
+}
+
 // SetEngage подключает рассылку заявок водителям и подсказки обратного груза.
 func (h *OrderHandler) SetEngage(e EngageHooks) *OrderHandler {
 	h.engage = e
@@ -87,6 +93,10 @@ func (h *OrderHandler) enrichOrder(c *gin.Context, order *entity.Order) dto.Orde
 				if sum, rerr := h.ratingRepo.GetSummaryByDriverID(ctx, profile.ID); rerr == nil && sum != nil {
 					info.Rating = sum.Average
 				}
+			}
+			if t, ok := h.engage.(TrustHooks); ok {
+				tr := t.DriverTrust(ctx, profile.ID)
+				info.Verified, info.TripsDone = tr.Verified, tr.Trips
 			}
 			resp.Driver = info
 		}
@@ -240,6 +250,34 @@ func (h *OrderHandler) GetByID(c *gin.Context) {
 		return
 	}
 	dto.OK(c, h.enrichOrder(c, order))
+}
+
+// Market — GET /orders/:id/market: сколько водителей рядом на линии, у скольких это
+// направление в маршрутах и за сколько минут обычно откликаются.
+func (h *OrderHandler) Market(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	order, err := h.uc.GetByID(c.Request.Context(), id, middleware.MustUserID(c), middleware.MustRole(c))
+	if err != nil {
+		if domainerrors.Is(err, domainerrors.ErrNotFound) {
+			dto.NotFound(c)
+			return
+		}
+		if domainerrors.Is(err, domainerrors.ErrForbidden) {
+			dto.Forbidden(c)
+			return
+		}
+		dto.Internal(c, err)
+		return
+	}
+	var m entity.MarketStats
+	if t, ok := h.engage.(TrustHooks); ok {
+		m = t.Market(c.Request.Context(), order)
+	}
+	dto.OK(c, gin.H{"online_near": m.OnlineNear, "watching": m.Watching, "typical_accept_min": m.TypicalAcceptMin})
 }
 
 // notifyCustomerByOrder шлёт push заказчику заявки (если уведомления включены).

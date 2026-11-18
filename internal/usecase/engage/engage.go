@@ -55,6 +55,7 @@ type Service struct {
 	notify   Notifier
 	loc      *time.Location
 	now      func() time.Time
+	board    *boardAlerts // рассылка грузов с доски по маршрутам
 }
 
 func New(repo repository.EngageRepository, users repository.UserRepository, drivers repository.DriverRepository,
