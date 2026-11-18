@@ -21,6 +21,12 @@ type OrderRepository interface {
 	CompletedCountByDriverIDsInMonth(ctx context.Context, driverIDs []uuid.UUID, ref time.Time) (int, error)
 	LogStatusChange(ctx context.Context, orderID uuid.UUID, from, to entity.OrderStatus) error
 	CountToday(ctx context.Context) (int64, error)
+
+	// Бронь с подтверждением.
+	ReserveDriver(ctx context.Context, orderID, driverID uuid.UUID, offered *float64, until time.Time) (bool, error)
+	MarkDeclined(ctx context.Context, orderID, driverID uuid.UUID) error
+	IsDeclined(ctx context.Context, orderID, driverID uuid.UUID) (bool, error)
+	ExpiredReservations(ctx context.Context, now time.Time) ([]*entity.Order, error)
 }
 
 type OrderFilter struct {

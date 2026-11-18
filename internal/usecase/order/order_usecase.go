@@ -24,6 +24,13 @@ type UseCase interface {
 	CompleteDelivery(ctx context.Context, orderID, driverID uuid.UUID) error
 	StartWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) error
 	StopWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) (*WaitingResult, error)
+
+	// Бронь с подтверждением (reservation.go).
+	ReserveOrder(ctx context.Context, orderID, driverUserID uuid.UUID, offer *float64) (*entity.Order, error)
+	ConfirmDriver(ctx context.Context, orderID, customerUserID uuid.UUID, role entity.Role) (*entity.Order, *entity.DriverProfile, error)
+	DeclineDriver(ctx context.Context, orderID, customerUserID uuid.UUID, role entity.Role) (*entity.Order, *entity.DriverProfile, error)
+	ReleaseByDriver(ctx context.Context, orderID, driverUserID uuid.UUID) (*entity.Order, error)
+	ExpireReservations(ctx context.Context) ([]ReservationEvent, error)
 }
 
 type CreateInput struct {
@@ -49,9 +56,11 @@ type Pricer interface {
 }
 
 type orderUseCase struct {
-	orderRepo  repository.OrderRepository
-	driverRepo repository.DriverRepository
-	pricer     Pricer
+	orderRepo   repository.OrderRepository
+	driverRepo  repository.DriverRepository
+	vehicleRepo repository.VehicleRepository
+	pricer      Pricer
+	clock       func() time.Time // для тестов
 }
 
 func New(orderRepo repository.OrderRepository) UseCase {
@@ -201,47 +210,6 @@ func (uc *orderUseCase) Cancel(ctx context.Context, orderID, requesterID uuid.UU
 	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusCancelled)
 }
 
-func (uc *orderUseCase) AcceptOrder(ctx context.Context, orderID, userID uuid.UUID) error {
-	order, err := uc.orderRepo.GetByID(ctx, orderID)
-	if err != nil {
-		return err
-	}
-	if order.Status != entity.OrderStatusSearching {
-		return domainerrors.ErrInvalidTransition
-	}
-
-	profile, err := uc.driverProfile(ctx, userID)
-	if err != nil {
-		return err
-	}
-
-	// Догруз: вторую заявку можно взять, ТОЛЬКО если она в ту же сторону,
-	// что и все уже активные (иначе «еду и в Бухару, и в Андижан»).
-	active, aerr := uc.orderRepo.ActiveOrdersByDriverID(ctx, profile.ID)
-	if aerr == nil {
-		for _, a := range active {
-			if !entity.OrdersSameDirection(a, order) {
-				return domainerrors.ErrDriverNotAvail
-			}
-		}
-	}
-
-	prev := order.Status
-	order.AssignedDriverID = &profile.ID
-	order.Status = entity.OrderStatusDriverPicked
-	if err := uc.orderRepo.Update(ctx, order); err != nil {
-		return err
-	}
-	// Помечаем водителя занятым, чтобы он не появлялся в поиске.
-	if uc.driverRepo != nil {
-		profile.SetBusy()
-		_ = uc.driverRepo.Update(ctx, profile)
-	}
-	return uc.orderRepo.LogStatusChange(ctx, order.ID, prev, entity.OrderStatusDriverPicked)
-}
-
-// transitionByDriver — общий помощник: проверяет, что заявка принадлежит
-// этому водителю, и переводит её в новый статус.
 func (uc *orderUseCase) transitionByDriver(ctx context.Context, orderID, userID uuid.UUID, to entity.OrderStatus) error {
 	order, err := uc.orderRepo.GetByID(ctx, orderID)
 	if err != nil {

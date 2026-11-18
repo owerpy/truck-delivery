@@ -22,6 +22,17 @@ const (
 	OrderStatusCancelled     OrderStatus = "cancelled"
 )
 
+// Бронь: водитель взял заявку, заказчик ещё не подтвердил.
+const (
+	ConfirmPending   = "pending"
+	ConfirmConfirmed = "confirmed"
+	// ReserveFor — сколько заказчик думает над водителем.
+	ReserveFor = 15 * time.Minute
+)
+
+// ErrAwaitingConfirm — этап рейса нельзя отметить, пока заказчик не подтвердил водителя.
+var ErrAwaitingConfirm = errors.New("ждём подтверждения заказчика")
+
 type DeliveryType string
 
 const (
@@ -64,6 +75,9 @@ type Order struct {
 	WaitingStartedAt    *time.Time
 	WaitingMinutes      int
 	WaitingSurchargeUzs float64
+	ConfirmState        string     // pending | confirmed
+	OfferedPrice        *float64   // цена, которую предложил водитель (nil — согласен с ценой заказчика)
+	ReservedUntil       *time.Time // до когда заказчик может ответить
 	Waypoints           []OrderWaypoint
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
@@ -126,7 +140,14 @@ func GenerateOrderNumber() string {
 }
 
 // Transition выполняет переход статуса с проверкой допустимости
+// Pending — водитель забронировал, заказчик ещё не ответил.
+func (o *Order) Pending() bool { return o.ConfirmState == ConfirmPending }
+
 func (o *Order) Transition(next OrderStatus) error {
+	// Пока бронь не подтверждена — ехать нельзя; отменить и вернуть в поиск можно.
+	if o.Pending() && next != OrderStatusSearching && next != OrderStatusCancelled {
+		return ErrAwaitingConfirm
+	}
 	allowed, ok := validTransitions[o.Status]
 	if !ok {
 		return errors.New("unknown current status")

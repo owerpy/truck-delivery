@@ -2,7 +2,9 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -87,6 +89,8 @@ func (h *OrderHandler) enrichOrder(c *gin.Context, order *entity.Order) dto.Orde
 				if vs, verr := h.vehicleRepo.GetByDriverID(ctx, profile.ID); verr == nil && len(vs) > 0 {
 					info.PlateNumber = vs[0].PlateNumber
 					info.Model = vs[0].Model
+					info.VehicleType = string(vs[0].Type)
+					info.CapacityKg = vs[0].CapacityKg
 				}
 			}
 			if h.ratingRepo != nil {
@@ -330,31 +334,189 @@ func (h *OrderHandler) Accept(c *gin.Context) {
 		dto.BadRequest(c, "invalid order id")
 		return
 	}
+	// Тело необязательно: старые версии приложения шлют пустой PATCH.
+	var req struct {
+		OfferPrice *float64 `json:"offer_price"`
+	}
+	if c.Request.ContentLength > 0 {
+		_ = c.ShouldBindJSON(&req)
+	}
 	driverID := middleware.MustUserID(c)
-	if err := h.uc.AcceptOrder(c.Request.Context(), id, driverID); err != nil {
-		if domainerrors.Is(err, domainerrors.ErrDriverNotAvail) {
-			dto.Fail(c, http.StatusConflict,
-				"this order goes a different direction from your current trip")
-			return
+	order, err := h.uc.ReserveOrder(c.Request.Context(), id, driverID, req.OfferPrice)
+	if err != nil {
+		switch {
+		case domainerrors.Is(err, domainerrors.ErrDriverNotAvail):
+			dto.Fail(c, http.StatusConflict, "Эта заявка в другую сторону от вашего текущего рейса")
+		case domainerrors.Is(err, domainerrors.ErrInvalidTransition):
+			dto.Fail(c, http.StatusConflict, "Заявку уже взял другой водитель")
+		case errors.Is(err, orderUC.ErrVehicleMismatch):
+			dto.Fail(c, http.StatusConflict, "Ваша машина не подходит под эту заявку: не хватает грузоподъёмности или нужен другой кузов")
+		case errors.Is(err, orderUC.ErrDeclinedBefore):
+			dto.Fail(c, http.StatusConflict, "Заказчик уже выбрал другого водителя для этой заявки")
+		case errors.Is(err, orderUC.ErrBadOffer):
+			dto.BadRequest(c, "Неверная цена")
+		default:
+			dto.Internal(c, err)
 		}
-		if domainerrors.Is(err, domainerrors.ErrInvalidTransition) {
-			dto.Fail(c, http.StatusConflict, "order is no longer available")
-			return
+		return
+	}
+	go h.notifyReservation(id, driverID)
+	h.suggestReturn(id, driverID, "accepted")
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{
+		"message": "order reserved", "confirm_state": order.ConfirmState,
+		"offered_price": order.OfferedPrice, "reserved_until": reservedUntil(order),
+	}})
+}
+
+var tashkent = func() *time.Location {
+	if l, err := time.LoadLocation("Asia/Tashkent"); err == nil {
+		return l
+	}
+	return time.FixedZone("UZT", 5*3600)
+}()
+
+func fmtSum(v float64) string {
+	s := strconv.FormatInt(int64(v+0.5), 10)
+	out := make([]byte, 0, len(s)+len(s)/3)
+	for i := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			out = append(out, ' ')
 		}
+		out = append(out, s[i])
+	}
+	return string(out)
+}
+
+// notifyReservation — заказчику: «водитель хочет взять заявку», с машиной и ценой.
+func (h *OrderHandler) notifyReservation(orderID, driverUserID uuid.UUID) {
+	if h.notifUC == nil {
+		return
+	}
+	ctx := context.Background()
+	o, err := h.uc.GetByID(ctx, orderID, uuid.Nil, entity.RoleAdmin)
+	if err != nil || o == nil || !o.Pending() {
+		return
+	}
+	who := "Водитель"
+	if h.userRepo != nil {
+		if u, err := h.userRepo.GetByID(ctx, driverUserID); err == nil && u.FullName != "" {
+			who = u.FullName
+		}
+	}
+	if o.AssignedDriverID != nil && h.vehicleRepo != nil {
+		if vs, err := h.vehicleRepo.GetByDriverID(ctx, *o.AssignedDriverID); err == nil && len(vs) > 0 && vs[0].Model != "" {
+			who += ", " + vs[0].Model
+		}
+	}
+	until := ""
+	if o.ReservedUntil != nil {
+		until = o.ReservedUntil.In(tashkent).Format("15:04")
+	}
+	title := "Водитель хочет взять заявку"
+	body := who + ". Подтвердите до " + until + " — иначе подтвердится сама."
+	if o.OfferedPrice != nil {
+		title = "Водитель предлагает свою цену"
+		body = who + " — " + fmtSum(*o.OfferedPrice) + " сум"
+		if o.TotalCost != nil {
+			body += " вместо " + fmtSum(*o.TotalCost)
+		}
+		body += ". Ответьте до " + until + "."
+	}
+	h.notifUC.NotifyUser(ctx, o.CustomerID, title, body,
+		map[string]string{"order_id": orderID.String(), "type": "reservation", "open": "order:" + orderID.String()})
+}
+
+func (h *OrderHandler) notifyDriverProfile(drv *entity.DriverProfile, orderID uuid.UUID, title, body, typ, open string) {
+	if h.notifUC == nil || drv == nil {
+		return
+	}
+	data := map[string]string{"order_id": orderID.String(), "type": typ}
+	if open != "" {
+		data["open"] = open
+	}
+	go h.notifUC.NotifyUser(context.Background(), drv.UserID, title, body, data)
+}
+
+func (h *OrderHandler) reservationErr(c *gin.Context, err error) {
+	switch {
+	case domainerrors.Is(err, domainerrors.ErrNotFound):
+		dto.NotFound(c)
+	case domainerrors.Is(err, domainerrors.ErrForbidden):
+		dto.Forbidden(c)
+	case errors.Is(err, orderUC.ErrNotPending):
+		dto.Fail(c, http.StatusConflict, "Бронь уже не ждёт ответа")
+	default:
 		dto.Internal(c, err)
+	}
+}
+
+// ConfirmDriver — PATCH /orders/:id/confirm-driver: заказчик согласен.
+func (h *OrderHandler) ConfirmDriver(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	o, drv, err := h.uc.ConfirmDriver(c.Request.Context(), id, middleware.MustUserID(c), middleware.MustRole(c))
+	if err != nil {
+		h.reservationErr(c, err)
+		return
+	}
+	body := "Можно выезжать за грузом."
+	if o.TotalCost != nil {
+		body = "Цена " + fmtSum(*o.TotalCost) + " сум. Можно выезжать за грузом."
+	}
+	h.notifyDriverProfile(drv, id, "✅ Заказчик подтвердил", body, "reservation_confirmed", "order:"+id.String())
+	dto.OK(c, h.enrichOrder(c, o))
+}
+
+// DeclineDriver — PATCH /orders/:id/decline-driver: заказчик просит другого.
+func (h *OrderHandler) DeclineDriver(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	o, drv, err := h.uc.DeclineDriver(c.Request.Context(), id, middleware.MustUserID(c), middleware.MustRole(c))
+	if err != nil {
+		h.reservationErr(c, err)
+		return
+	}
+	h.notifyDriverProfile(drv, id, "Заказчик выбрал другого водителя",
+		"Эта заявка больше не ваша. Посмотрите другие грузы.", "reservation_declined", "home")
+	dto.OK(c, h.enrichOrder(c, o))
+}
+
+// ReleaseReservation — PATCH /orders/:id/release: водитель сам снял бронь.
+func (h *OrderHandler) ReleaseReservation(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	o, err := h.uc.ReleaseByDriver(c.Request.Context(), id, middleware.MustUserID(c))
+	if err != nil {
+		h.reservationErr(c, err)
 		return
 	}
 	if h.notifUC != nil {
-		order, _ := h.uc.GetByID(c.Request.Context(), id, driverID, middleware.MustRole(c))
-		if order != nil {
-			go h.notifUC.NotifyUser(context.Background(), order.CustomerID,
-				"Водитель найден! 🚛",
-				"Водитель принял вашу заявку и скоро выедет",
-				map[string]string{"order_id": id.String(), "type": "order_accepted"})
-		}
+		go h.notifUC.NotifyUser(context.Background(), o.CustomerID, "Водитель отказался от заявки",
+			"Ищем другого водителя — заявка снова в поиске.",
+			map[string]string{"order_id": id.String(), "type": "reservation_released", "open": "order:" + id.String()})
 	}
-	h.suggestReturn(id, driverID, "accepted")
-	dto.OK(c, gin.H{"message": "order accepted"})
+	dto.OK(c, gin.H{"message": "released"})
+}
+
+// stageErr — общий ответ на ошибку этапа рейса.
+func stageErr(c *gin.Context, err error) {
+	switch {
+	case domainerrors.Is(err, domainerrors.ErrForbidden):
+		dto.Forbidden(c)
+	case errors.Is(err, entity.ErrAwaitingConfirm):
+		dto.Fail(c, http.StatusConflict, "Ждём подтверждения заказчика, обычно до 15 минут")
+	default:
+		dto.Fail(c, http.StatusConflict, "cannot change status")
+	}
 }
 
 // ToPickup — водитель выехал за грузом.
@@ -366,11 +528,7 @@ func (h *OrderHandler) ToPickup(c *gin.Context) {
 	}
 	driverID := middleware.MustUserID(c)
 	if err := h.uc.DepartToPickup(c.Request.Context(), id, driverID); err != nil {
-		if domainerrors.Is(err, domainerrors.ErrForbidden) {
-			dto.Forbidden(c)
-			return
-		}
-		dto.Fail(c, http.StatusConflict, "cannot change status")
+		stageErr(c, err)
 		return
 	}
 	h.notifyCustomerByOrder(id, "Водитель выехал за грузом 🚚", "Водитель направляется на погрузку", "to_pickup")
@@ -386,11 +544,7 @@ func (h *OrderHandler) Arrived(c *gin.Context) {
 	}
 	driverID := middleware.MustUserID(c)
 	if err := h.uc.ArriveAtPickup(c.Request.Context(), id, driverID); err != nil {
-		if domainerrors.Is(err, domainerrors.ErrForbidden) {
-			dto.Forbidden(c)
-			return
-		}
-		dto.Fail(c, http.StatusConflict, "cannot change status")
+		stageErr(c, err)
 		return
 	}
 	h.notifyCustomerByOrder(id, "Водитель на погрузке 📦", "Водитель прибыл на место погрузки", "arrived_pickup")
@@ -406,11 +560,7 @@ func (h *OrderHandler) Loading(c *gin.Context) {
 	}
 	driverID := middleware.MustUserID(c)
 	if err := h.uc.StartLoading(c.Request.Context(), id, driverID); err != nil {
-		if domainerrors.Is(err, domainerrors.ErrForbidden) {
-			dto.Forbidden(c)
-			return
-		}
-		dto.Fail(c, http.StatusConflict, "cannot change status")
+		stageErr(c, err)
 		return
 	}
 	dto.OK(c, gin.H{"message": "loading"})
@@ -424,11 +574,7 @@ func (h *OrderHandler) Start(c *gin.Context) {
 	}
 	driverID := middleware.MustUserID(c)
 	if err := h.uc.StartDelivery(c.Request.Context(), id, driverID); err != nil {
-		if domainerrors.Is(err, domainerrors.ErrForbidden) {
-			dto.Forbidden(c)
-			return
-		}
-		dto.Internal(c, err)
+		stageErr(c, err)
 		return
 	}
 	if h.notifUC != nil {
@@ -450,11 +596,7 @@ func (h *OrderHandler) Complete(c *gin.Context) {
 		return
 	}
 	if err := h.uc.CompleteDelivery(c.Request.Context(), id, middleware.MustUserID(c)); err != nil {
-		if domainerrors.Is(err, domainerrors.ErrForbidden) {
-			dto.Forbidden(c)
-			return
-		}
-		dto.Internal(c, err)
+		stageErr(c, err)
 		return
 	}
 	h.notifyCustomerByOrder(id, "Груз доставлен ✅", "Ваш груз успешно доставлен", "completed")
@@ -525,5 +667,23 @@ func mapOrder(o *entity.Order) dto.OrderResponse {
 		WaitingMinutes:      o.WaitingMinutes,
 		WaitingSurchargeUzs: o.WaitingSurchargeUzs,
 		CreatedAt:           o.CreatedAt.Format(time.RFC3339),
+		ConfirmState:        confirmState(o),
+		OfferedPrice:        o.OfferedPrice,
+		ReservedUntil:       reservedUntil(o),
 	}
+}
+
+func confirmState(o *entity.Order) string {
+	if o.ConfirmState == "" {
+		return entity.ConfirmConfirmed
+	}
+	return o.ConfirmState
+}
+
+func reservedUntil(o *entity.Order) *string {
+	if o.ReservedUntil == nil {
+		return nil
+	}
+	s := o.ReservedUntil.UTC().Format(time.RFC3339)
+	return &s
 }

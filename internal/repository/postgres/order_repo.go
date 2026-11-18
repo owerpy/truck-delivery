@@ -28,7 +28,8 @@ const orderColumns = `
 	weight_kg, volume_m3, vehicle_type_req,
 	delivery_type, scheduled_at, status, total_cost,
 	waiting_started_at, waiting_minutes, waiting_surcharge_uzs,
-	created_at, updated_at
+	created_at, updated_at,
+	confirm_state, offered_price, reserved_until
 `
 
 func (r *OrderRepo) Create(ctx context.Context, o *entity.Order) error {
@@ -108,12 +109,18 @@ func (r *OrderRepo) Update(ctx context.Context, o *entity.Order) error {
 		UPDATE orders
 		SET assigned_driver_id=$2, status=$3, total_cost=$4,
 		    waiting_started_at=$5, waiting_minutes=$6, waiting_surcharge_uzs=$7,
+		    confirm_state=$8, offered_price=$9, reserved_until=$10,
 		    updated_at=NOW()
 		WHERE id=$1
 	`
+	cs := o.ConfirmState
+	if cs == "" {
+		cs = entity.ConfirmConfirmed
+	}
 	_, err := r.db.Pool.Exec(ctx, q,
 		o.ID, o.AssignedDriverID, o.Status, o.TotalCost,
 		o.WaitingStartedAt, o.WaitingMinutes, o.WaitingSurchargeUzs,
+		cs, o.OfferedPrice, o.ReservedUntil,
 	)
 	if err != nil {
 		return fmt.Errorf("OrderRepo.Update: %w", err)
@@ -355,6 +362,7 @@ func scanOrder(row pgx.Row) (*entity.Order, error) {
 		&o.DeliveryType, &o.ScheduledAt, &o.Status, &o.TotalCost,
 		&o.WaitingStartedAt, &o.WaitingMinutes, &o.WaitingSurchargeUzs,
 		&o.CreatedAt, &o.UpdatedAt,
+		&o.ConfirmState, &o.OfferedPrice, &o.ReservedUntil,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -363,6 +371,52 @@ func scanOrder(row pgx.Row) (*entity.Order, error) {
 		return nil, fmt.Errorf("scanOrder: %w", err)
 	}
 	return &o, nil
+}
+
+// ReserveDriver атомарно бронирует заявку за водителем: только если она ещё в
+// поиске (двое нажали «Взять» одновременно — бронь получит один).
+func (r *OrderRepo) ReserveDriver(ctx context.Context, orderID, driverID uuid.UUID, offered *float64, until time.Time) (bool, error) {
+	tag, err := r.db.Pool.Exec(ctx, `UPDATE orders
+		SET assigned_driver_id=$2, status='driver_picked', confirm_state='pending',
+		    offered_price=$3, reserved_until=$4, updated_at=NOW()
+		WHERE id=$1 AND status='searching'`, orderID, driverID, offered, until)
+	if err != nil {
+		return false, fmt.Errorf("OrderRepo.ReserveDriver: %w", err)
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (r *OrderRepo) MarkDeclined(ctx context.Context, orderID, driverID uuid.UUID) error {
+	_, err := r.db.Pool.Exec(ctx, `INSERT INTO order_declined_drivers (order_id, driver_id) VALUES ($1,$2)
+		ON CONFLICT DO NOTHING`, orderID, driverID)
+	return err
+}
+
+func (r *OrderRepo) IsDeclined(ctx context.Context, orderID, driverID uuid.UUID) (bool, error) {
+	var ok bool
+	err := r.db.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM order_declined_drivers WHERE order_id=$1 AND driver_id=$2)`,
+		orderID, driverID).Scan(&ok)
+	return ok, err
+}
+
+// ExpiredReservations — брони, на которые заказчик не ответил вовремя.
+func (r *OrderRepo) ExpiredReservations(ctx context.Context, now time.Time) ([]*entity.Order, error) {
+	rows, err := r.db.Pool.Query(ctx, `SELECT `+orderColumns+` FROM orders
+		WHERE confirm_state='pending' AND reserved_until IS NOT NULL AND reserved_until <= $1
+		ORDER BY reserved_until LIMIT 200`, now)
+	if err != nil {
+		return nil, fmt.Errorf("OrderRepo.ExpiredReservations: %w", err)
+	}
+	defer rows.Close()
+	var out []*entity.Order
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
 }
 
 // GetActiveIDByDriver — id активной заявки водителя (для привязки точек из Telegram).

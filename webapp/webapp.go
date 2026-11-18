@@ -10,6 +10,7 @@ import (
 	"embed"
 	"html/template"
 	"io/fs"
+	"mime"
 	"net/http"
 	"os"
 	"strings"
@@ -26,6 +27,9 @@ var adminFS embed.FS
 
 //go:embed pages/*.html
 var pagesFS embed.FS
+
+// Шрифт мини-аппа (Manrope) лежит рядом со сборкой; без этого тип угадывается как octet-stream.
+func init() { _ = mime.AddExtensionType(".woff2", "font/woff2") }
 
 // Register вешает маршруты мини-аппа, админ-панели и служебный /api/v1/meta.
 func Register(e *gin.Engine, botUsername string) {

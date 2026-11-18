@@ -220,7 +220,9 @@ func TestEngagementEndToEnd(t *testing.T) {
 
 	// ── водитель принимает → заказчику «Водитель найден», водителю — обратный груз ──
 	driver.do("PATCH", "/orders/"+orderID+"/accept", nil, 200)
-	tg.wait(t, tgBase+1, "Водитель найден")
+	tg.wait(t, tgBase+1, "Водитель хочет взять заявку")
+	customer.do("PATCH", "/orders/"+orderID+"/confirm-driver", nil, 200)
+	tg.wait(t, tgBase+2, "Заказчик подтвердил")
 	ret := tg.wait(t, tgBase+2, "Не возвращайтесь пустым")
 	if !strings.Contains(ret.Text, "обратно домой (Ташкент)") || !strings.Contains(ret.Markup.Inline[0][0].WebApp.URL, "open=return%3A"+orderID) {
 		t.Fatalf("обратный груз: %+v", ret)

@@ -18,6 +18,7 @@ import (
 	deliveryHTTP "github.com/truck-delivery/platform/internal/delivery/http"
 	"github.com/truck-delivery/platform/internal/delivery/http/handler"
 	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
+	"github.com/truck-delivery/platform/internal/domain/repository"
 	"github.com/truck-delivery/platform/internal/repository/postgres"
 	adminUC "github.com/truck-delivery/platform/internal/usecase/admin"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
@@ -108,6 +109,11 @@ func main() {
 		cfg.JWT.AccessTTL, cfg.JWT.RefreshTTL)
 	tariffUseCase := tariffUC.New(tariffRepo)
 	orderUseCase := orderUC.NewWithPricer(orderRepo, driverRepo, tariffUseCase)
+	if v, ok := orderUseCase.(interface {
+		SetVehicleRepo(repository.VehicleRepository)
+	}); ok {
+		v.SetVehicleRepo(vehicleRepo) // бронь проверяет грузоподъёмность и спецкузов
+	}
 	ratingUseCase := ratingUC.New(ratingRepo, orderRepo)
 	fleetUseCase := fleetUC.New(fleetRepo, driverRepo, geoRepo, userRepo, vehicleRepo)
 	boardUseCase := boardUC.New(boardRepo)
@@ -177,6 +183,12 @@ func main() {
 		boardTick = time.Duration(v) * time.Second
 	}
 	engageService.StartBoardAlerts(cleanupCtx, logger.L(), boardTick)
+	// Брони с подтверждением: заказчик не ответил за 15 минут.
+	resTick := 30 * time.Second
+	if v, err := strconv.Atoi(os.Getenv("RESERVATION_TICK_SEC")); err == nil && v > 0 {
+		resTick = time.Duration(v) * time.Second
+	}
+	orderUC.StartReservationWorker(cleanupCtx, orderUseCase, notifUseCase, logger.L(), resTick)
 
 	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
 	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)

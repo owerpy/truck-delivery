@@ -171,6 +171,10 @@ type OrderResponse struct {
 	Waypoints           []WaypointDTO      `json:"waypoints"`
 	Driver              *OrderDriverInfo   `json:"driver"`
 	Customer            *OrderCustomerInfo `json:"customer"`
+	// Бронь: pending — водитель взял, заказчик ещё не подтвердил.
+	ConfirmState  string   `json:"confirm_state"`
+	OfferedPrice  *float64 `json:"offered_price"`  // цена, предложенная водителем
+	ReservedUntil *string  `json:"reserved_until"` // до когда ждём ответа заказчика
 }
 
 // OrderDriverInfo — данные назначенного водителя (для экрана заказчика).
@@ -182,6 +186,8 @@ type OrderDriverInfo struct {
 	Rating      float64 `json:"rating"`
 	Verified    bool    `json:"verified"`   // права проверены администратором
 	TripsDone   int     `json:"trips_done"` // выполненных перевозок
+	VehicleType string  `json:"vehicle_type"`
+	CapacityKg  float64 `json:"capacity_kg"`
 }
 
 // OrderCustomerInfo — данные заказчика (для экрана водителя).

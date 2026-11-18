@@ -114,6 +114,7 @@ func TestTrustEndToEnd(t *testing.T) {
 
 	// ── водитель принял → заказчик видит «Проверен» и число рейсов ──
 	driver.do("PATCH", "/orders/"+orderID+"/accept", nil, 200)
+	customer.do("PATCH", "/orders/"+orderID+"/confirm-driver", nil, 200)
 	got := data(customer.do("GET", "/orders/"+orderID, nil, 200))
 	drv, _ := got["driver"].(map[string]any)
 	if drv == nil || drv["verified"] != true || drv["trips_done"] != float64(0) {
