@@ -77,6 +77,11 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid or expired otp"})
 			return
 		}
+		if domainerrors.Is(err, domainerrors.ErrTooManyAttempts) {
+			c.JSON(http.StatusTooManyRequests, gin.H{
+				"error": "Слишком много неверных кодов. Попробуйте через 15 минут."})
+			return
+		}
 		dto.Internal(c, err)
 		return
 	}

@@ -11,6 +11,7 @@ var (
 	ErrInvalidInput      = errors.New("invalid input")
 	ErrOTPInvalid        = errors.New("otp is invalid or expired")
 	ErrOTPAlreadyUsed    = errors.New("otp already used")
+	ErrTooManyAttempts   = errors.New("too many wrong codes")
 	ErrDriverNotAvail    = errors.New("driver is not available")
 	ErrOrderNotFound     = errors.New("order not found")
 	ErrInvalidTransition = errors.New("invalid status transition")

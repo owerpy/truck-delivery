@@ -63,6 +63,9 @@ jobs:
             docker compose pull backend
             # Миграции: --no-deps ниже их не запускает, поэтому накатываем явно
             docker compose up migrate
+            # Вход для проверяющих магазинов: секрет REVIEW_LOGINS в GitHub (если задан)
+            # перекрывает значение из .env на сервере.
+            if [ -n "${{ secrets.REVIEW_LOGINS }}" ]; then export REVIEW_LOGINS='${{ secrets.REVIEW_LOGINS }}'; fi
             docker compose up -d --no-deps --force-recreate backend
             docker image prune -f
             sleep 5

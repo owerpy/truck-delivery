@@ -81,6 +81,8 @@ type authUseCase struct {
 	jwtSvc       *jwt.Service
 	smsSvc       sms.Sender
 	otpGen       *otp.Generator
+	reviewLogins otp.ReviewLogins // постоянные коды для проверяющих магазинов
+	limiter      *otp.Limiter     // защита от перебора кода
 	tgSender     TelegramSender
 	accessTTL    time.Duration
 	refreshTTL   time.Duration
@@ -121,6 +123,8 @@ func New(
 		jwtSvc:       jwtSvc,
 		smsSvc:       smsSvc,
 		otpGen:       otp.NewGenerator(),
+		reviewLogins: otp.LoadReviewLogins(),
+		limiter:      otp.NewLimiter(5, 15*time.Minute),
 		telegramRepo: telegramRepo,
 		accessTTL:    accessTTL,
 		refreshTTL:   refreshTTL,
@@ -173,6 +177,15 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Ro
 				return "", createErr
 			}
 		}
+	}
+
+	// Номер проверяющего Google Play / App Store: код постоянный, никуда не
+	// отправляем — проверяющий берёт его из анкеты магазина.
+	if code, ok := uc.reviewLogins.Code(phone); ok {
+		if err := uc.otpRepo.Create(ctx, entity.NewOTP(phone, code, entity.OTPChannelSMS)); err != nil {
+			return "", fmt.Errorf("SendOTP create: %w", err)
+		}
+		return string(entity.OTPChannelSMS), nil
 	}
 
 	code := uc.otpGen.Generate()
@@ -231,14 +244,24 @@ func (uc *authUseCase) LastOTPChannel(ctx context.Context, phone string) string 
 }
 
 func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string, role entity.Role) (*TokenPair, error) {
+	// Пять неверных кодов подряд — номер блокируется на 15 минут: без этого
+	// шестизначный код перебирается за минуты.
+	if uc.limiter.Blocked(phone) {
+		return nil, domainerrors.ErrTooManyAttempts
+	}
 	o, err := uc.otpRepo.GetLatestByPhone(ctx, phone)
 	if err != nil {
+		uc.limiter.Fail(phone)
 		return nil, domainerrors.ErrOTPInvalid
 	}
 
 	if !o.IsValid(code) {
+		if uc.limiter.Fail(phone) {
+			return nil, domainerrors.ErrTooManyAttempts
+		}
 		return nil, domainerrors.ErrOTPInvalid
 	}
+	uc.limiter.Success(phone)
 
 	if err := uc.otpRepo.MarkUsed(ctx, o.ID); err != nil {
 		return nil, fmt.Errorf("VerifyOTP mark used: %w", err)

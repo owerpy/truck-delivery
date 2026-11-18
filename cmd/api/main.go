@@ -33,6 +33,7 @@ import (
 	"github.com/truck-delivery/platform/pkg/fcm"
 	"github.com/truck-delivery/platform/pkg/jwt"
 	"github.com/truck-delivery/platform/pkg/logger"
+	"github.com/truck-delivery/platform/pkg/otp"
 	"github.com/truck-delivery/platform/pkg/sms"
 	"github.com/truck-delivery/platform/pkg/tgbot"
 	"github.com/truck-delivery/platform/webapp"
@@ -96,6 +97,9 @@ func main() {
 				"коды подтверждения печатаются в лог и никому не отправляются. " +
 				"Задайте SMS_PROVIDER=eskiz, SMS_EMAIL и SMS_PASSWORD")
 		}
+	}
+	if n := len(otp.LoadReviewLogins()); n > 0 {
+		logger.L().Info(fmt.Sprintf("вход для проверяющих магазинов включён: номеров %d", n))
 	}
 	fcmSender := fcm.New()
 
