@@ -120,6 +120,8 @@ func main() {
 	adminUseCase := adminUC.New(userRepo, orderRepo)
 	tgBot := tgbot.New(os.Getenv("TELEGRAM_BOT_TOKEN"), os.Getenv("TG_WEBAPP_URL"), logger.L())
 	notifUseCase := notifUC.New(userRepo, fcmSender, telegramRepo, tgBot)
+	notifRepo := postgres.NewNotificationRepo(db)
+	notifUseCase.SetStore(notifRepo)
 	// Коды входа уходят в Telegram тем, кто делился номером с ботом.
 	authUseCase.SetTelegramSender(tgBot)
 
@@ -155,7 +157,7 @@ func main() {
 			defer cancel()
 			_ = userRepo.TouchLastSeen(ctx, id, source)
 		},
-	).SetEngage(engageHandler).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db)))
+	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db)))
 
 	port := cfg.App.Port
 	if port == 0 {

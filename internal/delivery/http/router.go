@@ -33,12 +33,19 @@ type Router struct {
 	releaseHandler     *handler.AppReleaseHandler
 	engageHandler      *handler.EngageHandler
 	analyticsHandler   *handler.AnalyticsHandler
+	notifHandler       *handler.NotificationHandler
 	touchLastSeen      func(uuid.UUID, string)
 }
 
 // SetAnalytics подключает продуктовые метрики для админки.
 func (r *Router) SetAnalytics(h *handler.AnalyticsHandler) *Router {
 	r.analyticsHandler = h
+	return r
+}
+
+// SetNotifications подключает ленту уведомлений (колокольчик).
+func (r *Router) SetNotifications(h *handler.NotificationHandler) *Router {
+	r.notifHandler = h
 	return r
 }
 
@@ -133,6 +140,12 @@ func (r *Router) Setup() *gin.Engine {
 	}
 
 	api.POST("/me/fcm-token", authMW, r.fcmHandler.SaveToken)
+	api.DELETE("/me/fcm-token", authMW, r.fcmHandler.DeleteToken)
+	if r.notifHandler != nil {
+		api.GET("/me/notifications", authMW, r.notifHandler.List)
+		api.GET("/me/notifications/unread", authMW, r.notifHandler.Unread)
+		api.POST("/me/notifications/read", authMW, r.notifHandler.Read)
+	}
 	api.GET("/me", authMW, r.authHandler.Me)
 	api.PATCH("/me", authMW, r.authHandler.UpdateMe)
 	// Удаление аккаунта: из приложения — по токену, с сайта — заявкой.

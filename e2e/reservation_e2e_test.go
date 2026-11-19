@@ -111,6 +111,29 @@ func TestReservationEndToEnd(t *testing.T) {
 		t.Fatalf("заказчик видит бронь: %v", o)
 	}
 
+	// ── 1б. то же уведомление лежит под колокольчиком, прочитать — счётчик 0 ──
+	feed := data(customer.do("GET", "/me/notifications", nil, 200))
+	items, _ := feed["items"].([]any)
+	if len(items) == 0 || feed["unread"].(float64) < 1 {
+		t.Fatalf("лента уведомлений пуста: %v", feed)
+	}
+	first := items[0].(map[string]any)
+	if !strings.Contains(first["title"].(string)+first["body"].(string), "предлагает свою цену") || first["open"] != "order:"+o1 || first["read_at"] != nil {
+		t.Fatalf("уведомление в ленте: %v", first)
+	}
+	customer.do("POST", "/me/notifications/read", map[string]any{"id": first["id"]}, 204)
+	if u := data(customer.do("GET", "/me/notifications/unread", nil, 200)); u["unread"].(float64) != feed["unread"].(float64)-1 {
+		t.Fatalf("после прочтения одного: %v", u)
+	}
+	customer.do("POST", "/me/notifications/read", nil, 204)
+	if u := data(customer.do("GET", "/me/notifications/unread", nil, 200)); u["unread"].(float64) != 0 {
+		t.Fatalf("после «прочитать все»: %v", u)
+	}
+	customer.do("POST", "/me/notifications/read", map[string]any{"id": "x"}, 400)
+	if f := data(d2.do("GET", "/me/notifications", nil, 200)); len(f["items"].([]any)) != 0 {
+		t.Fatalf("чужие уведомления видны: %v", f)
+	}
+
 	// ── 2. заказчик просит другого → водитель узнаёт, повторно взять нельзя ──
 	customer.do("PATCH", "/orders/"+o1+"/decline-driver", nil, 200)
 	tg.wait(t, tgBase+2, "выбрал другого водителя")

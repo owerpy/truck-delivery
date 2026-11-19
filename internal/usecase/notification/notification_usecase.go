@@ -20,7 +20,16 @@ type UseCase struct {
 	fcm      *fcm.Sender
 	tgRepo   repository.TelegramRepository
 	tg       TgSender
+	store    Store
 }
+
+// Store — лента уведомлений в приложении (колокольчик).
+type Store interface {
+	Add(ctx context.Context, userID uuid.UUID, title, body, open string) error
+}
+
+// SetStore включает запись уведомлений в ленту.
+func (uc *UseCase) SetStore(s Store) { uc.store = s }
 
 func New(userRepo repository.UserRepository, sender *fcm.Sender,
 	tgRepo repository.TelegramRepository, tg TgSender) *UseCase {
@@ -31,6 +40,10 @@ func (uc *UseCase) NotifyUser(ctx context.Context, userID uuid.UUID, title, body
 	user, err := uc.userRepo.GetByID(ctx, userID)
 	if err != nil {
 		return
+	}
+	// Сначала в ленту: даже без пуша и Telegram человек увидит уведомление под колокольчиком.
+	if uc.store != nil {
+		_ = uc.store.Add(ctx, userID, title, body, data["open"])
 	}
 	if user.FCMToken != "" {
 		uc.fcm.Send(ctx, user.FCMToken, title, body, data)

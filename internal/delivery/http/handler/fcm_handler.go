@@ -38,3 +38,20 @@ func (h *FCMHandler) SaveToken(c *gin.Context) {
 	}
 	dto.OK(c, gin.H{"message": "fcm token saved"})
 }
+
+// DELETE /me/fcm-token — человек выключил уведомления в приложении: пуши больше не шлём
+// (в Telegram и в ленту под колокольчиком они по-прежнему попадают).
+func (h *FCMHandler) DeleteToken(c *gin.Context) {
+	userID := middleware.MustUserID(c)
+	user, err := h.userRepo.GetByID(c.Request.Context(), userID)
+	if err != nil {
+		dto.NotFound(c)
+		return
+	}
+	user.FCMToken = ""
+	if err := h.userRepo.Update(c.Request.Context(), user); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.NoContent(c)
+}
