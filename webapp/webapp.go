@@ -48,12 +48,18 @@ func Register(e *gin.Engine, botUsername string) {
 		if p != "" {
 			if f, openErr := sub.Open(p); openErr == nil {
 				_ = f.Close()
+				// Файлы сборки с хешем в имени не меняются — пусть Telegram держит их в кэше.
+				if strings.HasPrefix(p, "assets/") {
+					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				}
 				c.Request.URL.Path = "/" + p
 				fileServer.ServeHTTP(c.Writer, c.Request)
 				return
 			}
 		}
-		// SPA fallback: любой внутренний маршрут → index.html
+		// SPA fallback: любой внутренний маршрут → index.html.
+		// index.html не кэшируем, иначе после выкладки Telegram показывает старую версию.
+		c.Header("Cache-Control", "no-cache")
 		c.Request.URL.Path = "/"
 		fileServer.ServeHTTP(c.Writer, c.Request)
 	})
