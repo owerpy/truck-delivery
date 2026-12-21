@@ -84,7 +84,7 @@ func Load(_ string) (*Config, error) {
 			RefreshTTL: time.Duration(getEnvInt("JWT_REFRESH_TTL_DAYS", 30)) * 24 * time.Hour,
 		},
 		SMS: SMSConfig{
-			Provider: getEnv("SMS_PROVIDER", "stub"),
+			Provider: getEnv("SMS_PROVIDER", ""),
 			Email:    getEnv("SMS_EMAIL", ""),
 			Password: getEnv("SMS_PASSWORD", ""),
 		},

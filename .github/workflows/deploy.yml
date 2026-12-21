@@ -51,7 +51,15 @@ jobs:
           overwrite: true
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          # Eskiz: логин и пароль — секреты репозитория, текст SMS и отправитель —
+          # переменные (Settings → Secrets and variables → Actions).
+          SMS_EMAIL: ${{ secrets.SMS_EMAIL }}
+          SMS_PASSWORD: ${{ secrets.SMS_PASSWORD }}
+          ESKIZ_FROM: ${{ vars.ESKIZ_FROM }}
+          SMS_OTP_TEXT: ${{ vars.SMS_OTP_TEXT }}
         with:
+          envs: SMS_EMAIL,SMS_PASSWORD,ESKIZ_FROM,SMS_OTP_TEXT
           host: ${{ secrets.SERVER_HOST }}
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
@@ -66,6 +74,11 @@ jobs:
             # Вход для проверяющих магазинов: секрет REVIEW_LOGINS в GitHub (если задан)
             # перекрывает значение из .env на сервере.
             if [ -n "${{ secrets.REVIEW_LOGINS }}" ]; then export REVIEW_LOGINS='${{ secrets.REVIEW_LOGINS }}'; fi
+            # Пустые значения не должны затирать .env на сервере: если секрет
+            # в GitHub не задан, берётся то, что прописано на сервере.
+            for v in SMS_EMAIL SMS_PASSWORD ESKIZ_FROM SMS_OTP_TEXT; do
+              if [ -z "$(printenv $v)" ]; then unset $v; fi
+            done
             docker compose up -d --no-deps --force-recreate backend
             docker image prune -f
             sleep 5

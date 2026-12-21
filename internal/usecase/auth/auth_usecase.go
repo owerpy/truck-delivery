@@ -2,7 +2,11 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -15,7 +19,9 @@ import (
 )
 
 type UseCase interface {
-	SendOTP(ctx context.Context, phone string, role entity.Role) (string, error)
+	// SendOTP отправляет код. prefer: "" — сам выбор (Telegram, если номер
+	// связан с ботом, иначе SMS), "sms" — только SMS, "telegram" — как "".
+	SendOTP(ctx context.Context, phone string, role entity.Role, prefer string) (string, error)
 	VerifyOTP(ctx context.Context, phone, code string, role entity.Role) (*TokenPair, error)
 	RegisterCustomer(ctx context.Context, in RegisterCustomerInput) (*entity.User, error)
 	IssueTokens(ctx context.Context, user *entity.User) (*TokenPair, error)
@@ -83,6 +89,8 @@ type authUseCase struct {
 	otpGen       *otp.Generator
 	reviewLogins otp.ReviewLogins // постоянные коды для проверяющих магазинов
 	limiter      *otp.Limiter     // защита от перебора кода
+	sendLimiter  *otp.SendLimiter // защита от частых отправок и SMS-накрутки
+	smsText      string           // шаблон SMS, одобренный в Eskiz; {code} — код
 	tgSender     TelegramSender
 	accessTTL    time.Duration
 	refreshTTL   time.Duration
@@ -125,6 +133,13 @@ func New(
 		otpGen:       otp.NewGenerator(),
 		reviewLogins: otp.LoadReviewLogins(),
 		limiter:      otp.NewLimiter(5, 15*time.Minute),
+		sendLimiter: otp.NewSendLimiter(
+			time.Duration(envInt("OTP_RESEND_SECONDS", 60))*time.Second,
+			envInt("SMS_PER_PHONE_HOUR", 5),
+			envInt("SMS_PER_PHONE_DAY", 10),
+			envInt("SMS_DAILY_LIMIT", 1000),
+		),
+		smsText:      os.Getenv("SMS_OTP_TEXT"),
 		telegramRepo: telegramRepo,
 		accessTTL:    accessTTL,
 		refreshTTL:   refreshTTL,
@@ -154,10 +169,33 @@ func (uc *authUseCase) createPendingUser(ctx context.Context, phone string, role
 	return nil
 }
 
+// RateLimitError — код запрашивают слишком часто. RetryAfter — через сколько
+// можно снова: приложение показывает обратный отсчёт.
+type RateLimitError struct {
+	RetryAfter time.Duration
+	Reason     otp.LimitReason
+}
+
+func (e *RateLimitError) Error() string {
+	return fmt.Sprintf("слишком частые запросы кода (%s), повторите через %s", e.Reason, e.RetryAfter.Round(time.Second))
+}
+
+// ErrSMSUnavailable — SMS на сервере не подключены, а Telegram у номера нет
+// (или человек сам выбрал SMS). Войти можно через Telegram-бота.
+var ErrSMSUnavailable = errors.New("sms недоступны")
+
+// DeliveryError — SMS не ушло: Eskiz отказал или не ответил.
+type DeliveryError struct{ Err error }
+
+func (e *DeliveryError) Error() string {
+	return "код не удалось доставить: " + e.Err.Error()
+}
+func (e *DeliveryError) Unwrap() error { return e.Err }
+
 // SendOTP отправляет код и возвращает канал, которым он ушёл: telegram или sms.
 // Канал возвращается, а не угадывается потом, потому что бот может не
 // достучаться, и тогда код уходит в SMS — человеку надо сказать правду.
-func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Role) (string, error) {
+func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Role, prefer string) (string, error) {
 	// Старое приложение роль не шлёт. Чтобы не ломать вход существующим
 	// водителям/владельцам и не плодить дубли — при пустой роли ищем по телефону.
 	if role == "" {
@@ -180,12 +218,30 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Ro
 	}
 
 	// Номер проверяющего Google Play / App Store: код постоянный, никуда не
-	// отправляем — проверяющий берёт его из анкеты магазина.
+	// отправляем — проверяющий берёт его из анкеты магазина. Лимиты не
+	// применяем: проверяющий может входить много раз подряд.
 	if code, ok := uc.reviewLogins.Code(phone); ok {
 		if err := uc.otpRepo.Create(ctx, entity.NewOTP(phone, code, entity.OTPChannelSMS)); err != nil {
 			return "", fmt.Errorf("SendOTP create: %w", err)
 		}
 		return string(entity.OTPChannelSMS), nil
+	}
+
+	// Если человек делился номером с ботом — шлём код в Telegram: доходит
+	// мгновенно и ничего не стоит. SMS — для тех, кто ботом не пользуется,
+	// и для тех, кто сам попросил SMS (нет Telegram под рукой, бот не пишет).
+	channel := entity.OTPChannelSMS
+	var tgID int64
+	wantSMS := strings.EqualFold(strings.TrimSpace(prefer), string(entity.OTPChannelSMS))
+	if !wantSMS && uc.tgSender != nil && uc.telegramRepo != nil {
+		if id, ok := uc.telegramRepo.GetTelegramIDByPhone(ctx, phone); ok {
+			channel = entity.OTPChannelTelegram
+			tgID = id
+		}
+	}
+
+	if wait, reason := uc.sendLimiter.Allow(phone, channel == entity.OTPChannelSMS); reason != "" {
+		return "", &RateLimitError{RetryAfter: wait, Reason: reason}
 	}
 
 	code := uc.otpGen.Generate()
@@ -195,26 +251,17 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Ro
 		return "", fmt.Errorf("SendOTP: не удалось сгенерировать код")
 	}
 
-	// Если человек делился номером с ботом — шлём код в Telegram: доходит
-	// мгновенно и ничего не стоит. SMS остаётся запасным путём для тех,
-	// кто ботом не пользуется.
-	channel := entity.OTPChannelSMS
-	var tgID int64
-	if uc.tgSender != nil && uc.telegramRepo != nil {
-		if id, ok := uc.telegramRepo.GetTelegramIDByPhone(ctx, phone); ok {
-			channel = entity.OTPChannelTelegram
-			tgID = id
-		}
-	}
-
-	text := "Ваш код для входа: " + code + "\n\nНикому его не сообщайте."
 	if channel == entity.OTPChannelTelegram {
+		text := "Ваш код для входа: " + code + "\n\nНикому его не сообщайте."
 		if err := uc.tgSender.SendMessage(ctx, tgID, text); err != nil {
 			// Бот не достучался (человек заблокировал его или удалил чат) —
 			// не оставляем вход сломанным, уходим в SMS. Канал меняем до
 			// записи, чтобы в базе не осталось следа об отправке,
-			// которой не было.
+			// которой не было. Лимиты SMS проверяем и здесь.
 			channel = entity.OTPChannelSMS
+			if wait, reason := uc.sendLimiter.AllowSMS(phone); reason != "" {
+				return "", &RateLimitError{RetryAfter: wait, Reason: reason}
+			}
 		}
 	}
 
@@ -225,10 +272,24 @@ func (uc *authUseCase) SendOTP(ctx context.Context, phone string, role entity.Ro
 	if channel == entity.OTPChannelTelegram {
 		return string(entity.OTPChannelTelegram), nil
 	}
-	if err := uc.smsSvc.Send(ctx, phone, "Ваш код подтверждения: "+code); err != nil {
-		return "", fmt.Errorf("SendOTP: код не удалось доставить: %w", err)
+	if err := uc.smsSvc.Send(ctx, phone, sms.OTPText(uc.smsText, code)); err != nil {
+		// SMS не ушло — не засчитываем его в лимиты: человек не виноват.
+		uc.sendLimiter.Undo(phone)
+		if errors.Is(err, sms.ErrNotConfigured) {
+			return "", ErrSMSUnavailable
+		}
+		return "", &DeliveryError{Err: err}
 	}
 	return string(entity.OTPChannelSMS), nil
+}
+
+// envInt — число из окружения; пусто или мусор — значение по умолчанию.
+// 0 и меньше отключает соответствующий лимит.
+func envInt(key string, def int) int {
+	if v, err := strconv.Atoi(strings.TrimSpace(os.Getenv(key))); err == nil {
+		return v
+	}
+	return def
 }
 
 // LastOTPChannel — куда ушёл код последнего запроса по номеру. Нужно, чтобы

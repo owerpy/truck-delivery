@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -16,6 +17,36 @@ import (
 type Sender interface {
 	Send(ctx context.Context, phone, message string) error
 }
+
+// ErrNotConfigured — SMS на этом сервере не подключены. Отличаем от сбоя
+// доставки: человеку честно говорим "войдите через Telegram", а не "ошибка".
+var ErrNotConfigured = errors.New("sms: отправка не настроена")
+
+// DefaultOTPText — текст SMS с кодом. Eskiz пропускает только тексты,
+// одобренные в кабинете (раздел шаблонов), поэтому на бою его задают через
+// SMS_OTP_TEXT ровно так, как его одобрили. {code} заменяется кодом.
+// Кириллица уходит в UCS-2: в одном SMS 70 знаков, текст укладывается в одно.
+const DefaultOTPText = "Код для входа в Truck Delivery: {code}. Никому его не сообщайте."
+
+// OTPText подставляет код в шаблон. Шаблон без {code} бесполезен — тогда
+// берём текст по умолчанию, чтобы код всё-таки дошёл.
+func OTPText(template, code string) string {
+	t := strings.TrimSpace(template)
+	if !strings.Contains(t, "{code}") {
+		t = DefaultOTPText
+	}
+	return strings.ReplaceAll(t, "{code}", code)
+}
+
+// ─── Disabled (боевой сервер без Eskiz) ───────────────────────────────────────
+
+// DisabledSender — SMS не подключены. Заглушка на бою печатала бы коды в лог
+// (это дыра) и отвечала "отправлено", хотя SMS никто не получал.
+type DisabledSender struct{}
+
+func NewDisabledSender() *DisabledSender { return &DisabledSender{} }
+
+func (DisabledSender) Send(context.Context, string, string) error { return ErrNotConfigured }
 
 // ─── Stub (dev/test) ──────────────────────────────────────────────────────────
 
@@ -45,6 +76,7 @@ type EskizSender struct {
 	email    string
 	password string
 	from     string
+	base     string // адрес API; в тестах — подставной сервер
 	client   *http.Client
 
 	mu    sync.Mutex
@@ -61,8 +93,23 @@ func NewEskizSender(email, password, from string) *EskizSender {
 		email:    email,
 		password: password,
 		from:     from,
+		base:     eskizBase,
 		client:   &http.Client{Timeout: eskizTimeout},
 	}
+}
+
+// WithBaseURL — другой адрес API (для тестов на подставном сервере).
+func (s *EskizSender) WithBaseURL(u string) *EskizSender {
+	s.base = strings.TrimRight(u, "/")
+	return s
+}
+
+// Check проверяет, что Eskiz пускает с этими логином и паролем. Вызывается
+// при старте сервера: о неверном пароле лучше узнать из лога сразу, а не от
+// первого человека, которому не пришёл код.
+func (s *EskizSender) Check(ctx context.Context) error {
+	_, err := s.ensureToken(ctx, true)
+	return err
 }
 
 func (s *EskizSender) Send(ctx context.Context, phone, message string) error {
@@ -86,7 +133,7 @@ func (s *EskizSender) Send(ctx context.Context, phone, message string) error {
 			lastErr = fmt.Errorf("eskiz: токен отклонён (%d)", status)
 			continue
 		}
-		return fmt.Errorf("eskiz: ответ %d: %s", status, trim(body))
+		return fmt.Errorf("eskiz: ответ %d: %s", status, eskizMessage(body))
 	}
 	return lastErr
 }
@@ -104,7 +151,7 @@ func (s *EskizSender) ensureToken(ctx context.Context, force bool) (string, erro
 
 	form := strings.NewReader(
 		"email=" + urlEscape(s.email) + "&password=" + urlEscape(s.password))
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, eskizBase+"/auth/login", form)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.base+"/auth/login", form)
 	if err != nil {
 		return "", err
 	}
@@ -146,7 +193,7 @@ func (s *EskizSender) send(ctx context.Context, token, phone, message string) (i
 			"&message=" + urlEscape(message) +
 			"&from=" + urlEscape(s.from))
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, eskizBase+"/message/sms/send", body)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.base+"/message/sms/send", body)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -190,6 +237,20 @@ func urlEscape(s string) string {
 		}
 	}
 	return b.String()
+}
+
+// eskizMessage достаёт поле message из ответа Eskiz: там причина отказа
+// ("текст не прошёл модерацию", "недостаточно средств"). Иначе — сам ответ.
+func eskizMessage(b []byte) string {
+	var out struct {
+		Message any `json:"message"`
+	}
+	if json.Unmarshal(b, &out) == nil && out.Message != nil {
+		if m := strings.TrimSpace(fmt.Sprint(out.Message)); m != "" {
+			return trim([]byte(m))
+		}
+	}
+	return trim(b)
 }
 
 func trim(b []byte) string {

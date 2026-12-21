@@ -3,6 +3,7 @@ package handler
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -35,14 +36,66 @@ func (h *AuthHandler) SendOTP(c *gin.Context) {
 		dto.BadRequest(c, err.Error())
 		return
 	}
-	channel, err := h.uc.SendOTP(c.Request.Context(), req.Phone, parseAuthRole(req.Role))
+	channel, err := h.uc.SendOTP(c.Request.Context(), req.Phone, parseAuthRole(req.Role), req.Channel)
 	if err != nil {
-		dto.Internal(c, err)
+		h.sendOTPError(c, req.Phone, err)
 		return
 	}
 	// Сообщаем, куда ушёл код: иначе человек будет ждать SMS,
 	// пока сообщение лежит в Telegram.
 	dto.OK(c, gin.H{"message": "otp sent", "channel": channel})
+}
+
+// sendOTPError — понятный ответ вместо "ошибка сервера". code — для
+// приложения (оно пишет фразу на языке человека), error — для старых версий,
+// которые показывают текст сервера как есть.
+func (h *AuthHandler) sendOTPError(c *gin.Context, phone string, err error) {
+	var rl *authUC.RateLimitError
+	var de *authUC.DeliveryError
+	switch {
+	case errors.As(err, &rl):
+		secs := int(rl.RetryAfter.Round(time.Second) / time.Second)
+		if secs < 1 {
+			secs = 1
+		}
+		msg := "Код уже отправлен. Повторить можно через " + humanWait(secs) + "."
+		if rl.Reason != "cooldown" {
+			msg = "Слишком много SMS на этот номер. Попробуйте через " + humanWait(secs) +
+				" или войдите через Telegram-бота."
+		}
+		logger.L().Warn("лимит отправки кода",
+			zap.String("phone", maskPhone(phone)), zap.String("reason", string(rl.Reason)))
+		c.Header("Retry-After", strconv.Itoa(secs))
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"error": msg, "code": "rate_limited", "reason": string(rl.Reason), "retry_after": secs})
+	case errors.Is(err, authUC.ErrSMSUnavailable):
+		logger.L().Warn("SMS не подключены — код по SMS не отправлен",
+			zap.String("phone", maskPhone(phone)))
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error": "Отправка SMS пока недоступна. Войдите через Telegram-бота: " +
+				"поделитесь в нём номером, и код придёт туда.",
+			"code": "sms_unavailable"})
+	case errors.As(err, &de):
+		logger.L().Error("SMS с кодом не доставлено",
+			zap.String("phone", maskPhone(phone)), zap.Error(de.Err))
+		c.JSON(http.StatusBadGateway, gin.H{
+			"error": "Не удалось отправить SMS. Попробуйте ещё раз через минуту " +
+				"или войдите через Telegram-бота.",
+			"code": "sms_failed"})
+	default:
+		dto.Internal(c, err)
+	}
+}
+
+// humanWait — "45 сек." или "3 мин." для текста ошибки.
+func humanWait(secs int) string {
+	if secs < 60 {
+		return strconv.Itoa(secs) + " сек."
+	}
+	if secs < 3600 {
+		return strconv.Itoa((secs+59)/60) + " мин."
+	}
+	return strconv.Itoa((secs+3599)/3600) + " ч."
 }
 
 // POST /api/v1/auth/verify-otp

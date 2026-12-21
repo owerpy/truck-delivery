@@ -72,6 +72,9 @@ func errorRef() string {
 type SendOTPRequest struct {
 	Phone string `json:"phone" binding:"required,min=9,max=20"`
 	Role  string `json:"role"`
+	// Channel — куда прислать код: "sms" или пусто (Telegram, если номер
+	// связан с ботом, иначе SMS). Старые версии приложения поле не шлют.
+	Channel string `json:"channel"`
 }
 
 type VerifyOTPRequest struct {

@@ -88,17 +88,39 @@ func main() {
 	// Отправка кодов входа. На бою — Eskiz; заглушка печатает код в лог,
 	// и это нормально только при разработке. Если на боевом сервере остаётся
 	// заглушка, пишем об этом в лог громко: вход по коду из логов — дыра.
+	// Eskiz включается сам, если заданы логин и пароль, — отдельный флаг
+	// SMS_PROVIDER=eskiz больше не обязателен (его легко забыть).
 	var smsSender sms.Sender
-	if strings.EqualFold(cfg.SMS.Provider, "eskiz") {
-		smsSender = sms.NewEskizSender(cfg.SMS.Email, cfg.SMS.Password, os.Getenv("ESKIZ_FROM"))
+	provider := strings.ToLower(strings.TrimSpace(cfg.SMS.Provider))
+	hasEskiz := cfg.SMS.Email != "" && cfg.SMS.Password != ""
+	switch {
+	case provider == "eskiz" || (provider == "" && hasEskiz):
+		eskiz := sms.NewEskizSender(cfg.SMS.Email, cfg.SMS.Password, os.Getenv("ESKIZ_FROM"))
+		smsSender = eskiz
 		logger.L().Info("SMS: Eskiz подключён")
-	} else {
-		smsSender = sms.NewStubSender()
-		if cfg.App.Env == "production" {
-			logger.L().Warn("SMS: включена заглушка на боевом сервере — " +
-				"коды подтверждения печатаются в лог и никому не отправляются. " +
-				"Задайте SMS_PROVIDER=eskiz, SMS_EMAIL и SMS_PASSWORD")
+		// Проверяем логин и пароль сразу: о неверных данных лучше узнать из
+		// лога при деплое, чем от человека, которому не пришёл код.
+		go func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+			defer cancel()
+			if err := eskiz.Check(ctx); err != nil {
+				logger.L().Error("SMS: Eskiz не пускает — проверьте SMS_EMAIL и SMS_PASSWORD: " + err.Error())
+				return
+			}
+			logger.L().Info("SMS: вход в Eskiz проверен")
+		}()
+		if t := os.Getenv("SMS_OTP_TEXT"); t != "" && !strings.Contains(t, "{code}") {
+			logger.L().Error("SMS_OTP_TEXT без {code} — будет отправляться текст по умолчанию")
 		}
+	case cfg.App.Env == "production":
+		// Заглушка на бою печатала бы коды в лог — это дыра — и отвечала бы
+		// "отправлено", хотя SMS никто не получит. Лучше честный отказ:
+		// приложение предложит войти через Telegram-бота.
+		smsSender = sms.NewDisabledSender()
+		logger.L().Warn("SMS: Eskiz не настроен — вход по SMS выключен, работает только код в Telegram. " +
+			"Задайте SMS_EMAIL и SMS_PASSWORD")
+	default:
+		smsSender = sms.NewStubSender()
 	}
 	if n := len(otp.LoadReviewLogins()); n > 0 {
 		logger.L().Info(fmt.Sprintf("вход для проверяющих магазинов включён: номеров %d", n))

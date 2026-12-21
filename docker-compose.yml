@@ -68,6 +68,15 @@ services:
       TG_WEBAPP_URL:      ${TG_WEBAPP_URL:-}
       # вход для проверяющих Google Play / App Store: "998XXXXXXXXX:123456" (код — только в .env)
       REVIEW_LOGINS:      ${REVIEW_LOGINS:-}
+      # SMS с кодом через Eskiz: включаются сами, если заданы логин и пароль
+      # (секреты GitHub SMS_EMAIL/SMS_PASSWORD или .env на сервере).
+      # SMS_OTP_TEXT — текст, одобренный в кабинете Eskiz; {code} заменяется кодом.
+      SMS_PROVIDER:       ${SMS_PROVIDER:-}
+      SMS_EMAIL:          ${SMS_EMAIL:-}
+      SMS_PASSWORD:       ${SMS_PASSWORD:-}
+      ESKIZ_FROM:         ${ESKIZ_FROM:-}
+      SMS_OTP_TEXT:       ${SMS_OTP_TEXT:-}
+      SMS_DAILY_LIMIT:    ${SMS_DAILY_LIMIT:-1000}
       FCM_CREDENTIALS_FILE: /app/fcm-key.json
     volumes:
       - ./fcm-key.json:/app/fcm-key.json:ro
