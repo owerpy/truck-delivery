@@ -165,7 +165,7 @@ func (b *Bot) sendStart(ctx context.Context, chatID int64) {
 		"resize_keyboard":   true,
 		"one_time_keyboard": true,
 	}
-	text := "🚛 Truck Delivery\n\nЧтобы войти в приложение, поделитесь номером телефона — нажмите кнопку ниже."
+	text := "Karvon\n\nЧтобы войти в приложение, поделитесь номером телефона — нажмите кнопку ниже."
 	_ = b.send(ctx, chatID, text, kb)
 }
 

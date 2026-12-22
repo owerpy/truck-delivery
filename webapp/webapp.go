@@ -97,7 +97,7 @@ func registerPublicPages(e *gin.Engine) {
 		return
 	}
 	data := map[string]string{
-		"AppName": env("APP_PUBLIC_NAME", "Truck Delivery UZ"),
+		"AppName": env("APP_PUBLIC_NAME", "Karvon"),
 		"Owner":   env("LEGAL_OWNER", "Владелец приложения — физическое лицо"),
 		"Email":   env("CONTACT_EMAIL", "support@example.com"),
 		"Updated": env("PRIVACY_UPDATED", time.Now().Format("02.01.2006")),
