@@ -3,11 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Karvon — Панель</title>
+<title>Karvon – панель управления</title>
 <!-- Иконка вкладки встроенная: иначе браузер просит /favicon.ico
      и получает 404 на каждое открытие панели. -->
-<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="%231565C0"/><path d="M5 11h12v10H5z" fill="%23fff"/><path d="M17 14h5l4 4v3h-9z" fill="%23fff" opacity=".85"/><circle cx="10" cy="23" r="2.4" fill="%23fff"/><circle cx="22" cy="23" r="2.4" fill="%23fff"/></svg>'>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024"><defs><linearGradient id="b" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1024" y2="1024"><stop offset="0" stop-color="%23FFAE3D"/><stop offset="1" stop-color="%23F06A0C"/></linearGradient><linearGradient id="n" gradientUnits="userSpaceOnUse" x1="0" y1="230" x2="0" y2="800"><stop offset="0" stop-color="%2317377A"/><stop offset="1" stop-color="%230A2152"/></linearGradient><mask id="c" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="%23fff"/><line x1="332" y1="292" x2="332" y2="732" stroke="%23000" stroke-width="172" stroke-linecap="round"/></mask></defs><path d="M1024,512 L1023.6,684 L1022.2,738.8 L1020,778.3 L1016.9,810.2 L1013,837.2 L1008,860.7 L1002.2,881.4 L995.4,900 L987.6,916.7 L978.7,931.8 L968.8,945.4 L957.7,957.7 L945.4,968.8 L931.8,978.7 L916.7,987.6 L900,995.4 L881.4,1002.2 L860.7,1008 L837.2,1013 L810.2,1016.9 L778.3,1020 L738.8,1022.2 L684,1023.6 L512,1024 L340,1023.6 L285.2,1022.2 L245.7,1020 L213.8,1016.9 L186.8,1013 L163.3,1008 L142.6,1002.2 L124,995.4 L107.3,987.6 L92.2,978.7 L78.6,968.8 L66.3,957.7 L55.2,945.4 L45.3,931.8 L36.4,916.7 L28.6,900 L21.8,881.4 L16,860.7 L11,837.2 L7.1,810.2 L4,778.3 L1.8,738.8 L0.4,684 L0,512 L0.4,340 L1.8,285.2 L4,245.7 L7.1,213.8 L11,186.8 L16,163.3 L21.8,142.6 L28.6,124 L36.4,107.3 L45.3,92.2 L55.2,78.6 L66.3,66.3 L78.6,55.2 L92.2,45.3 L107.3,36.4 L124,28.6 L142.6,21.8 L163.3,16 L186.8,11 L213.8,7.1 L245.7,4 L285.2,1.8 L340,0.4 L512,0 L684,0.4 L738.8,1.8 L778.3,4 L810.2,7.1 L837.2,11 L860.7,16 L881.4,21.8 L900,28.6 L916.7,36.4 L931.8,45.3 L945.4,55.2 L957.7,66.3 L968.8,78.6 L978.7,92.2 L987.6,107.3 L995.4,124 L1002.2,142.6 L1008,163.3 L1013,186.8 L1016.9,213.8 L1020,245.7 L1022.2,285.2 L1023.6,340.0Z" fill="url(%23b)"/><g mask="url(%23c)"><path d="M700,292 L332,650 M512,476 L700,732" fill="none" stroke="url(%23n)" stroke-width="128" stroke-linecap="round" stroke-linejoin="round"/></g><line x1="332" y1="292" x2="332" y2="732" stroke="%23fff" stroke-width="128" stroke-linecap="round"/></svg>'>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
 <style>
   :root{
     --blue:#1565C0; --blue-d:#0E4C97; --orange:#FF8A1E;
@@ -146,13 +148,7 @@
 
   /* ── Мобильная версия ── */
   @media (max-width: 820px){
-    #app{grid-template-columns:1fr !important;grid-template-rows:auto 1fr !important}
-    .side{position:sticky;top:0;z-index:50;height:auto;padding:6px 8px;
-      display:flex;align-items:center;overflow-x:auto}
-    .side .brand{display:none}
-    .side .nav{display:flex;flex-direction:row;gap:4px}
-    .side .nav a{white-space:nowrap;padding:9px 12px;font-size:14px;border-radius:10px}
-    .side-foot{display:none}
+    /* меню на узком экране теперь выезжает сбоку, правила ниже, в блоке max-width:900px */
     .topbar{padding:10px 14px;gap:8px;flex-wrap:wrap}
     .topbar h2{font-size:17px;flex:1 1 auto;min-width:0}
     /* Время обновления на узком экране налезало на заголовок */
@@ -166,65 +162,342 @@
     #map{height:52vh}
     #nearbyWrap:not(:empty){left:10px;right:10px;bottom:10px;width:auto;max-height:42vh}
   }
+
+  /* ===== Karvon: новый вид панели (этап 1) ===== */
+  :root{--blue:#1557C0;--blue-d:#0E469F;--orange:#F58A1F;--navy:#0B2A5B;--bg:#F4F6FA;--line:#E1E7EF;--muted:#4A5A72;--text:#0F1E36;--green:#17663A;--red:#A32418}
+  body{font-family:Manrope,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+  #login{background:var(--navy)}
+  #app{grid-template-columns:248px 1fr}
+  .side{background:var(--navy);padding:20px 14px 14px;overflow-y:auto}
+  .brand{padding:4px 8px 10px;gap:12px;font-size:18px;line-height:1.2}
+  .brand small{display:block;font-size:12.5px;font-weight:500;color:#A9BCE0;margin-top:1px}
+  .nav{display:flex;flex-direction:column;gap:2px}
+  .nav .grp{font-size:11.5px;font-weight:800;letter-spacing:1px;text-transform:uppercase;color:#8FA6D2;padding:14px 12px 6px}
+  body:not(.is-admin) .nav .grp.adm{display:none}
+  body:not(.is-admin) .adm-only{display:none!important}
+  .nav a{min-height:44px;padding:0 12px;border-left:0;border-radius:10px;font-weight:600;font-size:14.5px;color:#C9D6EE;cursor:pointer}
+  .nav a.active{background:#1F4A8F}
+  .nav a svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .nav a .badge{margin-left:auto;background:var(--orange);color:var(--navy);font-weight:800;font-size:12px;border-radius:999px;padding:2px 8px;min-width:0}
+  .side-foot{padding:14px 8px 0;font-size:12.5px;color:#A9BCE0}
+  .side-foot b{display:block;color:#fff;font-size:14px;font-weight:700}
+  .side-foot button{color:#C9D6EE;font-size:13.5px;font-weight:600;min-height:36px}
+  .topbar{padding:14px 28px}
+  .topbar h2{font-size:22px;font-weight:800}
+  .content{padding:24px 28px 48px}
+  .role-badge{background:#E3EDFB;color:#1549A0;font-weight:700;padding:5px 12px}
+  table{border-radius:14px}
+  th{background:#F8FAFC;font-weight:700;font-size:12px}
+  th,td{font-size:14px;padding:13px 14px;vertical-align:top}
+  .pill{font-size:12.5px;font-weight:700;padding:4px 10px;white-space:nowrap}
+  .sub2{font-size:13px;color:var(--muted);line-height:1.45}
+  .seg button{min-height:36px}
+  .ov{display:flex;flex-direction:column;gap:20px}
+  .ov-band{background:var(--navy);border-radius:18px;padding:22px 24px;color:#fff}
+  .ov-band h3{margin:0;font-size:18px;font-weight:800;flex:1 1 200px}
+  .ov-band .asof{font-size:13.5px;color:#C9D6EE}
+  .ov-tot{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin-top:18px}
+  .ov-tot .v{font-size:36px;font-weight:800;letter-spacing:-.5px;line-height:1.15}
+  .ov-tot .l{font-size:14px;line-height:1.4;color:#C9D6EE;margin-top:4px}
+  .ov-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px;align-items:start}
+  .ov-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px;min-width:0}
+  .ov-card h3{margin:0;font-size:18px;font-weight:800}
+  .ov-head{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:14px}
+  .ov-head h3{flex:1 1 200px}
+  .ov-bars{display:flex;align-items:flex-end;gap:10px;height:200px;border-bottom:1px solid #DFE5EE;padding-bottom:2px}
+  .ov-bars .c{flex:1;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:6px}
+  .ov-bars .c b{font-size:13.5px;font-weight:800}
+  .ov-bars .c i{display:block;width:62%;max-width:46px;background:var(--blue);border-radius:4px 4px 0 0;min-height:2px}
+  .ov-x{display:flex;gap:10px;margin-top:8px}
+  .ov-x span{flex:1;text-align:center;font-size:13px;color:var(--muted)}
+  .ov-hb{margin-top:10px}
+  .ov-hb .r{display:flex;justify-content:space-between;gap:10px;font-size:14.5px;margin-bottom:4px}
+  .ov-hb i{display:block;height:12px;border-radius:4px;background:var(--blue);min-width:2px}
+  .ov-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+  .ov-kpi{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+  .ov-kpi .l{font-size:13.5px;font-weight:700;color:var(--muted)}
+  .ov-kpi .v{font-size:32px;font-weight:800;letter-spacing:-.5px;margin:6px 0}
+  .ov-kpi .d{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  .chip{display:inline-block;padding:4px 10px;border-radius:999px;font-size:12.5px;font-weight:700;white-space:nowrap}
+  .chip.up{background:#E3F4E8;color:#17663A}
+  .chip.down{background:#FCE8E6;color:#A32418}
+  .chip.flat{background:#EDF0F5;color:#33435B}
+  .att{display:flex;align-items:center;gap:14px;padding:12px 14px;background:#F8FAFC;border-radius:12px;margin-top:10px}
+  .att .n{min-width:40px;text-align:center;font-size:22px;font-weight:800;color:#A34A00}
+  .att .tx{flex:1;min-width:0}
+  .att .tx b{display:block;font-size:14.5px}
+  .btn2{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid #CBD5E3;background:#fff;color:var(--text);font-weight:700;font-size:14px}
+  .btn2:hover{background:#F1F5FA}
+  .btn2.on{background:var(--navy);border-color:var(--navy);color:#fff}
+  .stack{display:flex;gap:2px;height:14px;border-radius:999px;overflow:hidden;margin:4px 0 12px}
+  .lg{display:flex;align-items:center;gap:10px;font-size:14.5px;margin-top:8px}
+  .lg i{width:10px;height:10px;border-radius:3px;flex:none}
+  .lg span{flex:1}
+  .fbar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+  .tscroll{overflow-x:auto;border-radius:14px}
+  .sub2 a{color:inherit;text-decoration:none}
+  .sub2 a:hover{text-decoration:underline}
+
+  /* ===== Karvon: общие элементы, вход, телефон ===== */
+  :focus-visible{outline:3px solid #7FB0FF;outline-offset:2px}
+  .refresh{font-size:13px}
+  .ov-card table{min-width:0;border:0}
+  .ov-card th,.ov-card td{padding:11px 12px}
+  .content input:not([type=checkbox]):not([type=radio]):not([type=file]),.content select,.content textarea,.toolbar input,.toolbar select{min-height:44px;padding:0 14px;border:1px solid #CBD5E3;border-radius:10px;background:#fff;color:var(--text);font:inherit;font-size:14.5px}
+  .content textarea{padding:10px 14px}
+  .content input:focus,.content select:focus,.content textarea:focus{border-color:var(--blue)}
+  .content .btn{width:auto;min-height:44px;padding:0 16px;border-radius:10px;font-size:14px;font-weight:700}
+  .content .btn.sec{background:#fff;border:1px solid #CBD5E3;color:var(--text)}
+  .content .btn.sec:hover{background:#F1F5FA}
+  .empty{padding:48px 24px;font-size:15px}
+  #ordersWrap.busy{opacity:.55;transition:opacity .15s}
+  .truck-ic{width:30px;height:30px;border-radius:50%;background:#fff;border:2px solid currentColor;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(11,30,60,.3)}
+  .truck-ic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  /* вход */
+  .login-card{width:400px;max-width:calc(100vw - 32px);padding:32px;border-radius:20px}
+  .login-brand{display:flex;align-items:center;gap:14px;margin-bottom:22px}
+  .login-brand b{display:block;font-size:22px;font-weight:800;line-height:1.2}
+  .login-brand span{font-size:13.5px;color:var(--muted)}
+  .login-card .field{min-height:48px;padding:0 14px;border-color:#CBD5E3;font-family:inherit;background:#fff;color:var(--text)}
+  .login-card .btn{min-height:48px;font-weight:700;font-family:inherit}
+  .login-card .btn.sec{background:#fff;border:1px solid #CBD5E3;color:var(--text)}
+  .login-card .hint{font-size:13px;line-height:1.5}
+  .login-lang{display:flex;justify-content:center;margin-top:16px}
+  /* телефон и планшет: меню выезжает поверх */
+  .menu-btn{display:none;align-items:center;justify-content:center;width:44px;height:44px;border-radius:10px;border:1px solid #CBD5E3;background:#fff;color:var(--text);flex:none}
+  .veil{display:none;position:fixed;inset:0;z-index:20;border:0;background:rgba(11,30,60,.45)}
+  .topbar{gap:12px}
+  .topbar h2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  @media(max-width:900px){
+    #app{grid-template-columns:1fr}
+    .side{position:fixed;top:0;bottom:0;left:0;width:272px;z-index:30;transform:translateX(-100%);transition:transform .2s}
+    body.menu-open .side{transform:none;box-shadow:12px 0 40px rgba(11,30,60,.3)}
+    body.menu-open .veil{display:block}
+    .menu-btn{display:inline-flex}
+    .topbar{padding:10px 14px}
+    .topbar h2{font-size:18px}
+    .role-badge{display:none}
+    .content{padding:16px 14px 40px}
+    .ov-row{grid-template-columns:1fr}
+    .ov-band{padding:18px}
+    .ov-tot .v{font-size:30px}
+    .ov-kpi .v{font-size:28px}
+    .att{flex-wrap:wrap}
+  }
+  @media(prefers-reduced-motion:reduce){.side,#ordersWrap.busy{transition:none}}
+
+  /* ===== вход: слева фирменная часть, справа форма ===== */
+  #login{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(400px,1fr);align-items:stretch;justify-content:stretch;background:#fff;overflow:auto}
+  .lg-brand{position:relative;background:var(--navy);color:#fff;overflow:hidden;display:flex}
+  .lg-art{position:absolute;inset:0;width:100%;height:100%}
+  .lg-in{position:relative;display:flex;flex-direction:column;width:100%;padding:44px 56px}
+  .lg-mark{display:flex;align-items:center;gap:14px;font-size:24px;font-weight:800}
+  .lg-hero{margin:auto 0;padding:40px 0;max-width:560px}
+  .lg-chip{display:inline-block;background:rgba(255,255,255,.12);color:#DCE6F7;font-size:13px;font-weight:700;letter-spacing:.3px;padding:6px 12px;border-radius:999px}
+  .lg-hero h1{margin:18px 0 0;font-size:46px;line-height:1.1;font-weight:800;letter-spacing:-.6px}
+  .lg-feats{list-style:none;margin:30px 0 0;padding:0;display:flex;flex-direction:column;gap:14px}
+  .lg-feats li{display:flex;align-items:center;gap:14px;font-size:16.5px;line-height:1.4;color:#E6EDF9}
+  .lg-feats svg{flex:none;width:22px;height:22px;fill:none;stroke:#F9A44A;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .lg-foot{font-size:13px;color:#A9BCE0}
+  .lg-form{position:relative;display:flex;flex-direction:column;justify-content:center;padding:88px 56px 48px}
+  .lg-top{position:absolute;top:24px;right:28px}
+  .lg-inner{width:100%;max-width:380px;margin:0 auto}
+  .lg-form h2{margin:0 0 8px;font-size:30px;font-weight:800;letter-spacing:-.3px;color:var(--text)}
+  .lg-lead{margin:0 0 22px;font-size:15px;line-height:1.5;color:var(--muted)}
+  .lg-lbl{display:block;margin:0 0 6px;font-size:13px;font-weight:700;color:var(--muted)}
+  .lg-form .field{min-height:50px;padding:0 14px;margin-bottom:16px;border:1px solid #CBD5E3;border-radius:12px;background:#fff;color:var(--text);font-family:inherit;font-size:16px}
+  .lg-form .field:focus{border-color:var(--blue);box-shadow:0 0 0 3px rgba(21,87,192,.16)}
+  .lg-form .btn{min-height:50px;border-radius:12px;font-family:inherit;font-size:16px;font-weight:700;margin-top:4px}
+  .lg-form .btn.sec{background:#fff;border:1px solid #CBD5E3;color:var(--text)}
+  .lg-form .err{font-size:14px;margin:0 0 12px;min-height:0}
+  .lg-form .err:empty{display:none}
+  .lg-note{margin:22px 0 0;font-size:13px;line-height:1.5;color:var(--muted)}
+  @media(max-width:900px){
+    #login{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+    .lg-in{padding:22px}
+    .lg-hero{margin:18px 0 0;padding:0}
+    .lg-hero h1{font-size:26px;margin-top:12px}
+    .lg-feats,.lg-foot{display:none}
+    .lg-form{padding:22px 22px 40px;justify-content:flex-start}
+    .lg-top{position:static;display:flex;justify-content:flex-end;margin-bottom:18px}
+  }
+
+  /* ===== обзор: карта, лента, цели, режим показа; общий поиск; карточка человека ===== */
+  th,td{padding:10px 14px}
+  .ov-two{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
+  #ovMap{height:340px;border-radius:12px;overflow:hidden;background:#E9EFF7;position:relative;z-index:0}
+  #ovMap .leaflet-tile-pane{filter:saturate(.45) brightness(1.05)}
+  .ov-pin{border-radius:50%;background:var(--blue);color:#fff;font-weight:800;font-size:12.5px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 2px #fff,0 2px 8px rgba(11,30,60,.35)}
+  .feed{display:flex;gap:12px;align-items:flex-start;margin-top:12px}
+  .feed i{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
+  .feed div{flex:1;min-width:0;font-size:14.5px;line-height:1.45}
+  .ov-bars .c2{flex:1;height:100%;display:flex;align-items:flex-end;justify-content:center;gap:2px}
+  .ov-bars .c2 .s{width:36%;max-width:30px;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:4px}
+  .ov-bars .c2 b{font-size:13px;font-weight:800}
+  .ov-bars .c2 i{display:block;width:100%;border-radius:4px 4px 0 0;min-height:2px}
+  .goal{margin-top:14px}
+  .goal .r{display:flex;justify-content:space-between;gap:10px;font-size:14.5px;margin-bottom:6px}
+  .goal .tr{height:12px;border-radius:999px;background:#EDF0F5;overflow:hidden}
+  .goal .tr i{display:block;height:100%;border-radius:999px;background:var(--blue)}
+  .goal-form{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end;margin-top:12px}
+  .goal-form label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:var(--muted);flex:1 1 120px}
+  .goal-form input{width:100%}
+  .att.urgent{background:#FDF1EF}
+  .att.urgent .n{color:#A32418}
+  .chip.red{background:#A32418;color:#fff}
+  .gsearch{position:relative;flex:1 1 220px;max-width:360px}
+  .gsearch input{width:100%;min-height:40px;padding:0 14px;border:1px solid #CBD5E3;border-radius:10px;background:#fff;color:var(--text);font:inherit;font-size:14.5px}
+  .gres{position:absolute;top:46px;left:0;right:0;z-index:40;background:#fff;border:1px solid #CBD5E3;border-radius:12px;box-shadow:0 12px 30px rgba(11,30,60,.18);padding:6px;max-height:70vh;overflow:auto}
+  .gres h4{margin:8px 12px 4px;font-size:11.5px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--muted)}
+  .gres button{display:block;width:100%;text-align:left;border:0;background:none;border-radius:8px;padding:8px 12px;min-height:44px;color:var(--text)}
+  .gres button:hover,.gres button:focus-visible{background:#F1F5FA}
+  .gres button b{display:block;font-size:14.5px}
+  /* контейнер карточки вне потока, иначе он занимает ячейку сетки и сдвигает страницу */
+  #userCard{position:fixed;top:0;left:0;width:0;height:0;z-index:60}
+  .nw{white-space:nowrap}
+  @media(max-width:1400px){#ordersWrap th,#ordersWrap td{padding-left:9px;padding-right:9px}}
+  .ucard-veil{position:fixed;inset:0;z-index:60;border:0;background:rgba(11,30,60,.45)}
+  .ucard{position:fixed;top:0;right:0;bottom:0;z-index:61;width:440px;max-width:100%;background:#fff;box-shadow:-12px 0 40px rgba(11,30,60,.18);padding:22px 24px 28px;overflow-y:auto;display:flex;flex-direction:column;gap:16px}
+  .ucard h3{margin:0;font-size:22px;font-weight:800;flex:1}
+  .ucard dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:0}
+  .ucard dt{font-size:12.5px;font-weight:700;color:var(--muted)}
+  .ucard dd{margin:2px 0 0;font-weight:700;font-size:15px}
+  .ucard a{color:var(--blue);text-decoration:none}
+  .ucard a:hover{text-decoration:underline}
+  .btn2.danger{border-color:#E3B5AE;color:#A32418}
+  .btn2.danger:hover{background:#FCEFED}
+  body.present .side,body.present .menu-btn,body.present .gsearch,body.present .role-badge,body.present #langSeg{display:none}
+  body.present #app{grid-template-columns:1fr}
+  body.present .content{padding:28px 40px 48px}
+  body.present .ov-band{padding:30px 34px}
+  .ov-tot .v{white-space:nowrap}
+  body.present .ov-tot .v{font-size:clamp(32px,4vw,60px)}
+  body.present .ov-tot .l{font-size:16px}
+  body.present #ovMap{height:420px}
+  @media(max-width:1180px){.ov-tot,.ov-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+  @media(max-width:900px){#presentBtn{display:none!important}#ovMap{height:280px}}
+  @media(max-width:560px){.ov-tot,.ov-kpis{grid-template-columns:1fr}}
+  body.present .ov-tot{grid-template-columns:repeat(4,minmax(0,1fr))}
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs>
+<linearGradient id="kmBg" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1024" y2="1024"><stop offset="0" stop-color="#FFAE3D"/><stop offset="1" stop-color="#F06A0C"/></linearGradient>
+<radialGradient id="kmGlow" gradientUnits="userSpaceOnUse" cx="307.2" cy="51.2" r="921.6"><stop offset="0" stop-color="#FFFFFF" stop-opacity="0.22"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/></radialGradient>
+<linearGradient id="kmNavy" gradientUnits="userSpaceOnUse" x1="0" y1="230" x2="0" y2="800"><stop offset="0" stop-color="#17377A"/><stop offset="1" stop-color="#0A2152"/></linearGradient>
+<filter id="kmSh" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="18"/></filter>
+<mask id="kmCut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><rect width="1024" height="1024" fill="#fff"/><line x1="332" y1="292" x2="332" y2="732" stroke="#000" stroke-width="172" stroke-linecap="round"/></mask>
+<path id="kmSq" d="M1024,512 L1023.6,684 L1022.2,738.8 L1020,778.3 L1016.9,810.2 L1013,837.2 L1008,860.7 L1002.2,881.4 L995.4,900 L987.6,916.7 L978.7,931.8 L968.8,945.4 L957.7,957.7 L945.4,968.8 L931.8,978.7 L916.7,987.6 L900,995.4 L881.4,1002.2 L860.7,1008 L837.2,1013 L810.2,1016.9 L778.3,1020 L738.8,1022.2 L684,1023.6 L512,1024 L340,1023.6 L285.2,1022.2 L245.7,1020 L213.8,1016.9 L186.8,1013 L163.3,1008 L142.6,1002.2 L124,995.4 L107.3,987.6 L92.2,978.7 L78.6,968.8 L66.3,957.7 L55.2,945.4 L45.3,931.8 L36.4,916.7 L28.6,900 L21.8,881.4 L16,860.7 L11,837.2 L7.1,810.2 L4,778.3 L1.8,738.8 L0.4,684 L0,512 L0.4,340 L1.8,285.2 L4,245.7 L7.1,213.8 L11,186.8 L16,163.3 L21.8,142.6 L28.6,124 L36.4,107.3 L45.3,92.2 L55.2,78.6 L66.3,66.3 L78.6,55.2 L92.2,45.3 L107.3,36.4 L124,28.6 L142.6,21.8 L163.3,16 L186.8,11 L213.8,7.1 L245.7,4 L285.2,1.8 L340,0.4 L512,0 L684,0.4 L738.8,1.8 L778.3,4 L810.2,7.1 L837.2,11 L860.7,16 L881.4,21.8 L900,28.6 L916.7,36.4 L931.8,45.3 L945.4,55.2 L957.7,66.3 L968.8,78.6 L978.7,92.2 L987.6,107.3 L995.4,124 L1002.2,142.6 L1008,163.3 L1013,186.8 L1016.9,213.8 L1020,245.7 L1022.2,285.2 L1023.6,340.0Z"/>
+<!-- Знак Karvon, тот же, что на значке приложения: белая стойка и две синие дороги на оранжевом -->
+<symbol id="kmark" viewBox="0 0 1024 1024"><use href="#kmSq" fill="url(#kmBg)"/><use href="#kmSq" fill="url(#kmGlow)"/>
+<g transform="translate(0,22)" opacity="0.3" filter="url(#kmSh)"><line x1="332" y1="292" x2="332" y2="732" stroke="#7A2E00" stroke-width="128" stroke-linecap="round"/><path d="M700,292 L332,650 M512,476 L700,732" fill="none" stroke="#7A2E00" stroke-width="128" stroke-linecap="round" stroke-linejoin="round"/></g>
+<g mask="url(#kmCut)"><path d="M700,292 L332,650 M512,476 L700,732" fill="none" stroke="url(#kmNavy)" stroke-width="128" stroke-linecap="round" stroke-linejoin="round"/></g>
+<line x1="332" y1="292" x2="332" y2="732" stroke="#FFFFFF" stroke-width="128" stroke-linecap="round"/></symbol>
+</defs></svg>
+
 
 <!-- ================= LOGIN ================= -->
 <div id="login">
-  <div class="login-card">
-    <h1>Karvon</h1>
-    <p>Панель управления автопарком</p>
-    <div id="loginErr" class="err"></div>
-
-    <div id="stepPhone">
-      <select id="role" class="field" onchange="syncPassField()">
-        <option value="admin">Администратор</option>
-        <option value="fleet_owner">Владелец автопарка</option>
-      </select>
-      <input id="phone" class="field" type="tel" placeholder="Телефон (напр. +998901234567)"/>
-      <input id="adminPass" class="field" type="password" placeholder="Пароль администратора"
-             autocomplete="current-password"/>
-      <button class="btn" onclick="sendOtp()">Получить код</button>
+  <section class="lg-brand">
+    <svg class="lg-art" aria-hidden="true" viewBox="0 0 800 900" preserveAspectRatio="xMidYMid slice">
+      <defs><pattern id="lgDots" width="34" height="34" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1.6" fill="#fff" opacity=".09"/></pattern></defs>
+      <rect width="800" height="900" fill="url(#lgDots)"/>
+      <g fill="none" stroke-linecap="round">
+        <path d="M-40 250C150 210 240 330 400 300S640 150 860 210" stroke="#fff" stroke-opacity=".13" stroke-width="3" stroke-dasharray="2 14"/>
+        <path d="M-40 520C120 560 250 440 420 470S690 600 860 540" stroke="#fff" stroke-opacity=".13" stroke-width="3" stroke-dasharray="2 14"/>
+        <path d="M210 -30C240 150 150 260 260 400S420 600 380 930" stroke="#fff" stroke-opacity=".1" stroke-width="3" stroke-dasharray="2 14"/>
+        <path d="M300 800C420 790 470 700 560 690S690 650 740 600" stroke="#F58A1F" stroke-width="4"/>
+      </g>
+      <g fill="#0B2A5B" stroke="#F58A1F" stroke-width="4"><circle cx="300" cy="800" r="9"/><circle cx="560" cy="690" r="9"/></g>
+      <circle cx="740" cy="600" r="13" fill="#F58A1F"/>
+      <g fill="#fff" fill-opacity=".35"><circle cx="640" cy="170" r="6"/><circle cx="700" cy="300" r="6"/><circle cx="470" cy="130" r="6"/><circle cx="690" cy="800" r="6"/></g>
+    </svg>
+    <div class="lg-in">
+      <div class="lg-mark"><svg aria-hidden="true" width="44" height="44"><use href="#kmark"/></svg>Karvon</div>
+      <div class="lg-hero">
+        <span class="lg-chip" data-i18n="brand.sub">Панель управления</span>
+        <h1 data-i18n="login.hero">Грузовые перевозки по Узбекистану</h1>
+        <ul class="lg-feats">
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/></svg><span data-i18n="login.f1">Заявки, рейсы и водители на одном экране</span></li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6zM8.5 12l2.5 2.5 4.5-5"/></svg><span data-i18n="login.f2">Проверка документов и поддержка пользователей</span></li>
+          <li><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3zM9 3v15M15 6v15"/></svg><span data-i18n="login.f3">Карта водителей по всей стране</span></li>
+        </ul>
+      </div>
+      <div class="lg-foot">© 2026 Karvon</div>
     </div>
+  </section>
 
-    <div id="stepCode" style="display:none">
-      <div id="codeHint" class="hint" style="margin:0 0 10px"></div>
-      <input id="code" class="field" type="text" inputmode="numeric" maxlength="6" placeholder="Код (6 цифр)"/>
-      <button class="btn" onclick="verifyOtp()">Войти</button>
-      <button class="btn sec" style="margin-top:8px" onclick="backToPhone()">Назад</button>
+  <section class="lg-form">
+    <div class="lg-top"><div class="seg langseg" role="group" aria-label="Til / Язык"><button data-l="ru" onclick="setLang('ru')">Русский</button><button data-l="uz" onclick="setLang('uz')">O‘zbekcha</button></div></div>
+    <div class="lg-inner">
+      <h2 data-i18n="login.title">Вход в панель</h2>
+      <p class="lg-lead" data-i18n="login.lead">Укажите телефон, и мы отправим код для входа.</p>
+      <div id="loginErr" class="err" role="alert"></div>
+
+      <div id="stepPhone">
+        <label class="lg-lbl" for="role" data-i18n="login.role">Роль</label>
+        <select id="role" class="field" onchange="syncPassField()">
+          <option value="admin" data-i18n="role.admin">Администратор</option>
+          <option value="fleet_owner" data-i18n="role.fleet">Владелец автопарка</option>
+        </select>
+        <label class="lg-lbl" for="phone" data-i18n="login.phoneLabel">Телефон</label>
+        <input id="phone" class="field" type="tel" autocomplete="tel" placeholder="+998 90 123 45 67" onkeydown="if(event.key==='Enter')sendOtp()"/>
+        <div id="adminPassWrap">
+          <label class="lg-lbl" for="adminPass" data-i18n="login.pass">Пароль администратора</label>
+          <input id="adminPass" class="field" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')sendOtp()"/>
+        </div>
+        <button class="btn" onclick="sendOtp()" data-i18n="login.getCode">Получить код</button>
+      </div>
+
+      <div id="stepCode" style="display:none">
+        <div id="codeHint" class="hint" style="margin:0 0 12px;text-align:left"></div>
+        <label class="lg-lbl" for="code" data-i18n="login.code">Код из 6 цифр</label>
+        <input id="code" class="field" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" onkeydown="if(event.key==='Enter')verifyOtp()"/>
+        <button class="btn" onclick="verifyOtp()" data-i18n="login.enter">Войти</button>
+        <button class="btn sec" style="margin-top:10px" onclick="backToPhone()" data-i18n="login.back">Назад</button>
+      </div>
+      <p class="lg-note" data-i18n="login.hint">Доступ только для администраторов и владельцев автопарков.</p>
     </div>
-    <div class="hint">Доступ только для администраторов и владельцев автопарков.</div>
-  </div>
+  </section>
 </div>
 
 <!-- ================= APP ================= -->
 <div id="app">
   <aside class="side">
-    <div class="brand"><span class="dot"></span> Karvon</div>
+    <div class="brand"><svg aria-hidden="true" width="34" height="34"><use href="#kmark"/></svg><div>Karvon<small data-i18n="brand.sub">Панель управления</small></div></div>
     <nav class="nav" id="nav">
-      <a data-tab="dash" class="active" onclick="go('dash')">📊 Обзор</a>
-      <a data-tab="analytics" id="navAnalytics" onclick="go('analytics')" style="display:none">📈 Аналитика</a>
-      <a data-tab="map" onclick="go('map')">🗺️ Карта</a>
-      <a data-tab="orders" onclick="go('orders')">📦 Заявки</a>
-      <a data-tab="people" onclick="go('people')">👤 <span id="peopleLabel">Пользователи</span></a>
-      <a data-tab="board" id="navBoard" onclick="go('board')" style="display:none">📋 Доска</a>
-      <a data-tab="support" id="navSupport" onclick="go('support')" style="display:none">💬 Поддержка <span id="supportBadge" class="badge" style="display:none"></span></a>
-      <a data-tab="docs" id="navDocs" onclick="go('docs')" style="display:none">🪪 Документы <span id="docsBadge" class="badge" style="display:none"></span></a>
-      <a data-tab="deletion" id="navDeletion" onclick="go('deletion')" style="display:none">🗑 Удаление <span id="deletionBadge" class="badge" style="display:none"></span></a>
-      <a data-tab="apps" id="navApps" onclick="go('apps')" style="display:none">📲 Версии</a>
+      <div class="grp" data-i18n="grp.work">Работа</div>
+      <a href="#" data-tab="dash" class="active" onclick="go('dash');return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h7V3H3zM14 21h7v-9h-7zM14 3v5h7V3zM3 21h7v-5H3z"/></svg><span data-i18n="nav.dash">Обзор</span></a>
+      <a href="#" data-tab="orders" onclick="go('orders');return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/></svg><span data-i18n="nav.orders">Заявки</span><span id="ordersBadge" class="badge" style="display:none"></span></a>
+      <a href="#" data-tab="people" onclick="go('people');return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span id="peopleLabel">Пользователи</span></a>
+      <a href="#" data-tab="map" onclick="go('map');return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3zM9 3v15M15 6v15"/></svg><span data-i18n="nav.map">Карта</span></a>
+      <div class="grp adm" data-i18n="grp.checks">Проверки</div>
+      <a href="#" data-tab="docs" id="navDocs" onclick="go('docs');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM8 10h3M8 14h8M15 9.5h2"/></svg><span data-i18n="nav.docs">Документы</span><span id="docsBadge" class="badge" style="display:none"></span></a>
+      <a href="#" data-tab="support" id="navSupport" onclick="go('support');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg><span data-i18n="nav.support">Поддержка</span><span id="supportBadge" class="badge" style="display:none"></span></a>
+      <a href="#" data-tab="deletion" id="navDeletion" onclick="go('deletion');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg><span data-i18n="nav.deletion">Удаление</span><span id="deletionBadge" class="badge" style="display:none"></span></a>
+      <div class="grp adm" data-i18n="grp.data">Данные</div>
+      <a href="#" data-tab="analytics" id="navAnalytics" onclick="go('analytics');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i18n="nav.analytics">Аналитика</span></a>
+      <a href="#" data-tab="board" id="navBoard" onclick="go('board');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v12H4zM8 20h8M12 16v4"/></svg><span data-i18n="nav.board">Доска объявлений</span></a>
+      <div class="grp adm" data-i18n="grp.system">Система</div>
+      <a href="#" data-tab="apps" id="navApps" onclick="go('apps');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 2h10v20H7zM11 18h2"/></svg><span data-i18n="nav.apps">Версии приложений</span></a>
     </nav>
     <div class="side-foot">
-      <div id="whoami">—</div>
-      <button onclick="logout()">Выйти →</button>
+      <b id="roleName">–</b><span id="whoami">–</span>
+      <div><button onclick="logout()" data-i18n="logout">Выйти</button></div>
     </div>
   </aside>
+  <button class="veil" aria-label="Закрыть меню" onclick="document.body.classList.remove('menu-open')"></button>
+  <div id="userCard"></div>
 
   <div class="main">
     <div class="topbar">
-      <h2 id="pageTitle">Карта</h2>
+      <div style="display:flex;align-items:center;gap:12px;min-width:0"><button class="menu-btn" aria-label="Меню" onclick="document.body.classList.toggle('menu-open')"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h2 id="pageTitle">Обзор</h2></div>
+      <div id="gSearch" class="gsearch" style="display:none"><input id="gq" type="search" autocomplete="off" data-i18n-ph="gs.ph" aria-label="Общий поиск" placeholder="Найти заявку или человека" oninput="onGSearch()" onfocus="onGSearch()"><div id="gResults" class="gres" style="display:none"></div></div>
       <div style="display:flex;align-items:center;gap:12px">
+        <button id="presentBtn" class="btn2" style="display:none" onclick="togglePresent()" data-i18n="present.on">Режим показа</button>
+        <span class="refresh" id="langNote"></span>
         <span class="refresh" id="refreshInfo"></span>
+        <div class="seg langseg" id="langSeg" role="group" aria-label="Til / Язык"><button data-l="ru" onclick="setLang('ru')">RU</button><button data-l="uz" onclick="setLang('uz')">O‘Z</button></div>
         <span class="role-badge" id="roleBadge"></span>
       </div>
     </div>
@@ -247,15 +520,12 @@
     <!-- MAP -->
     <div id="tab-dash">
       <div class="content">
-        <div id="dashCards" class="dash-grid"></div>
-        <p style="color:var(--muted);font-size:13px;margin-top:16px">
-          Данные обновляются при каждом открытии вкладки.
-        </p>
+        <div id="ovWrap"></div>
       </div>
     </div>
 
     <div id="tab-map" style="display:none">
-      <div class="toolbar" style="padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)">
+      <div class="toolbar adm-only" style="padding:10px 16px;background:#fff;border-bottom:1px solid var(--line)">
         <span style="color:var(--muted);font-size:13px">
           Клик по карте — найти водителей рядом с точкой
         </span>
@@ -291,10 +561,11 @@
     <div id="tab-orders" style="display:none">
       <div class="content">
         <div class="toolbar">
-          <input id="orderSearch" placeholder="Поиск по № / городу / водителю" oninput="renderOrders()"/>
-          <button class="btn sec" onclick="exportOrders(this)" title="Выгрузить заявки в Excel">⬇ Excel</button>
+          <input id="orderSearch" data-i18n-ph="ord.search" placeholder="Поиск по номеру, городу, заказчику или водителю" oninput="onOrderSearch()" style="flex:1 1 280px"/>
+          <button class="btn2 adm-only" onclick="exportOrders(this)" title="Выгрузить заявки в Excel">Excel</button>
           <span id="ordersCount" class="refresh"></span>
         </div>
+        <div id="ordersFilters" class="fbar" role="group"></div>
         <div id="ordersWrap"></div>
       </div>
     </div>
@@ -304,14 +575,14 @@
       <div class="content">
         <div class="toolbar">
           <input id="peopleSearch" placeholder="Поиск по имени / телефону" oninput="renderPeople()"/>
-          <select id="peopleRole" class="field" style="max-width:190px" onchange="renderPeople()">
+          <select id="peopleRole" class="field adm-only" style="max-width:190px" onchange="renderPeople()">
             <option value="">Все роли</option>
             <option value="customer">Заказчики</option>
             <option value="driver">Водители</option>
             <option value="fleet_owner">Владельцы автопарков</option>
             <option value="admin">Администраторы</option>
           </select>
-          <button class="btn sec" onclick="exportUsers(this)" title="Выгрузить список в Excel">⬇ Excel</button>
+          <button class="btn sec adm-only" onclick="exportUsers(this)" title="Выгрузить список в Excel">Excel</button>
           <span id="peopleCount" class="refresh"></span>
         </div>
         <div id="peopleWrap"></div>
@@ -414,7 +685,7 @@
         <h3 style="margin:22px 0 10px;font-size:16px">Объявления с доски</h3>
         <div class="toolbar">
           <input id="adsSearch" placeholder="Поиск по маршруту" oninput="renderAds()"/>
-          <button class="btn sec" onclick="exportBoard(this)" title="Выгрузить объявления в Excel">⬇ Excel</button>
+          <button class="btn sec" onclick="exportBoard(this)" title="Выгрузить объявления в Excel">Excel</button>
           <span id="adsCount" class="refresh"></span>
         </div>
         <div id="adsWrap"></div>
@@ -429,6 +700,199 @@
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
+// ============ ЯЗЫК ============
+// Два языка: русский и узбекский. Термины узбекского те же, что в приложении
+// (ariza, buyurtmachi, haydovchi). Переведены меню, «Обзор» и «Заявки»;
+// остальные разделы переводятся по мере переделки.
+const I18N = {
+  ru: {
+    "brand.sub":"Панель управления","login.title":"Вход в панель","login.lead":"Укажите телефон, и мы отправим код для входа.","login.role":"Роль","login.phoneLabel":"Телефон",
+    "login.hero":"Грузовые перевозки по Узбекистану","login.f1":"Заявки, рейсы и водители на одном экране","login.f2":"Проверка документов и поддержка пользователей","login.f3":"Карта водителей по всей стране",
+    "login.pass":"Пароль администратора","login.getCode":"Получить код",
+    "login.code":"Код из 6 цифр","login.enter":"Войти","login.back":"Назад","login.hint":"Доступ только для администраторов и владельцев автопарков.",
+    "ov.updated":"Обновлено в {t}","ov.refresh":"Обновить",
+    "minutes":["минуту","минуты","минут"],"ago":"{n} назад","justNow":"только что",
+    "ov.of14":"{n} из 14","ov.regions":"областей, где уже были рейсы","ov.map":"Карта перевозок","ov.openMap":"Открыть карту","ov.mapNote":"Кружок – область погрузки, число – заявки. Линии – самые частые маршруты: чем толще, тем больше заявок.","ov.feed":"Лента событий","ov.feedNone":"За последний месяц событий нет.","ov.growth":"рост ×{x} за 5 месяцев","ov.lcreated":"создано","ov.ldone":"завершено",
+    "ev.order_created":"Создана заявка {r}","ev.order_driver_picked":"Водитель взял заявку {n}: {r}","ev.order_in_progress":"Рейс начат: {r}","ev.order_completed":"Груз доставлен: {r}","ev.order_cancelled":"Заявка отменена: {r}","ev.user_driver":"Новый водитель: {name}","ev.user_customer":"Новый заказчик: {name}","ev.user_fleet_owner":"Новый автопарк: {name}","ev.ticket":"Обращение в поддержку: {text}",
+    "goals.left":"осталось {n}","goals.of":"{a} из {b}","goals.drivers":"Новых водителей","goals.none":"Цели на этот месяц не заданы.","goals.set":"Задать цели","goals.edit":"Изменить","goals.note":"План задаёт администратор, выполнение панель считает сама.","save":"Сохранить","cancel":"Отмена",
+    "att.urgent":"Срочно","present.on":"Режим показа","present.off":"Выйти из режима показа",
+    "gs.ph":"Найти заявку или человека","gs.order":"Заявка","gs.users":"Люди","gs.none":"Ничего не найдено.",
+    "r.customer":"Заказчик","r.driver":"Водитель","r.fleet_owner":"Владелец автопарка","r.dispatcher":"Диспетчер",
+    "u.active":"Активен","u.blocked":"Заблокирован","u.pending":"Не завершил регистрацию","u.pendingNote":"Человек получил код, но анкету ещё не заполнил.","u.phone":"Телефон","u.region":"Регион","u.since":"В сервисе с","u.seen":"Последний вход","u.orders":"Заявок и рейсов","u.never":"ещё не заходил","u.block":"Заблокировать","u.unblock":"Разблокировать","u.blockQ":"Заблокировать этого пользователя?","yes":"Да","no":"Нет","close":"Закрыть",
+    "logout":"Выйти","role.admin":"Администратор","role.fleet":"Владелец автопарка",
+    "mode.all":"Вся система","mode.fleet":"Мой автопарк","fl.title":"Мой автопарк","fl.drivers":"водителей в автопарке","fl.free":"свободны сейчас","fl.trip":"сейчас в рейсе","fl.month":"рейсов в этом месяце","fl.trucks":"машин: {n}","fl.ratings":["оценка","оценки","оценок"],"lang.partial":"Часть разделов пока только на русском",
+    "grp.work":"Работа","grp.checks":"Проверки","grp.data":"Данные","grp.system":"Система",
+    "nav.dash":"Обзор","nav.orders":"Заявки","nav.people":"Пользователи","nav.drivers":"Водители","nav.map":"Карта",
+    "nav.docs":"Документы","nav.support":"Поддержка","nav.deletion":"Удаление","nav.analytics":"Аналитика",
+    "nav.board":"Доска объявлений","nav.apps":"Версии приложений",
+    "title.dash":"Обзор","title.analytics":"Продуктовая аналитика","title.map":"Карта и водители","title.orders":"Заявки",
+    "title.board":"Доска объявлений","title.support":"Обращения в поддержку","title.docs":"Документы водителей",
+    "title.deletion":"Запросы на удаление аккаунта","title.apps":"Версии приложений",
+    "loading":"Загрузка…","error":"Ошибка","sum":"сум","mln":"млн","mlrd":"млрд","t":"т","kg":"кг",
+    "days":["день","дня","дней"],"hours":["час","часа","часов"],"lessDay":"меньше суток","lessHour":"меньше часа",
+    "ov.since":"Karvon с запуска","ov.asof":"на {date}","ov.users":["пользователь в сервисе","пользователя в сервисе","пользователей в сервисе"],"ov.drivers":["водитель","водителя","водителей"],"kpi.user1":"пользователя",
+    "ov.verified":"водителей с проверенными документами","ov.tons":"грузов перевезено",
+    "ov.cities":"городов, между которыми уже возили грузы",
+    "ov.months":"Заявки по месяцам","ov.monthNote":"Текущий месяц ещё не закончился.",
+    "ov.from":"Откуда везут","ov.fromSub":"Заявки по городам погрузки","ov.other":"Остальные города","ov.more":"Подробнее",
+    "d7":"7 дней","d30":"30 дней","d90":"90 дней","ov.compare":"Сравнение с таким же периодом до этого",
+    "kpi.created":"Создано заявок","kpi.completed":"Завершено рейсов","kpi.turnover":"Оборот заявок, сум","kpi.active":"Заходили в приложение",
+    "kpi.vsPrev":"к прошлому периоду","kpi.ofCreated":"от созданных","kpi.delivered":"{p}% доехали","kpi.of":"из {n}",
+    "kpi.users":"пользователей","kpi.noPrev":"не с чем сравнить",
+    "att.title":"Требует внимания","att.open":"Открыть","att.none":"Сейчас всё разобрано.",
+    "att.stale":"Заявки без водителя дольше суток","att.staleNote":"Самая старая ищет {n}",
+    "att.docs":"Документы ждут проверки","att.docsNote":"Самый старый ждёт {n}",
+    "att.tickets":"Обращения без ответа","att.ticketsNote":"Первое ждёт {n}",
+    "att.deletion":"Запросы на удаление аккаунта","att.deletionNote":"Самый старый ждёт {n}",
+    "now.title":"Сейчас в работе","now.search":"Ищут водителя","now.confirm":"Ждут подтверждения заказчика","now.way":"В рейсе","now.none":"Активных заявок нет.",
+    "rt.title":"Популярные направления","rt.route":"Маршрут","rt.orders":"Заявок","rt.done":"Доехали","rt.avg":"Средняя цена","rt.none":"Пока нет заявок.",
+    "ord.search":"Поиск по номеру, городу, заказчику или водителю",
+    "ord.all":"Все","ord.fsearch":"В поиске","ord.fconfirm":"Ждут подтверждения","ord.fway":"В рейсе","ord.fdone":"Завершены","ord.fcancelled":"Отменены",
+    "ord.cargo":"Груз","ord.customer":"Заказчик","ord.driver":"Водитель","ord.price":"Цена, сум","ord.created":"Создана","ord.status":"Статус",
+    "ord.negotiable":"договорная","ord.driverPrice":"водитель: {p}","ord.sched":"на {d}","ord.stale":"ищет {n}","ord.none":"Нет заявок",
+    "ord.shown":"Показано {a} из {b}","ord.count":["заявка","заявки","заявок"],"ord.more":"Показать ещё","ord.loadingMore":"Загружаем…",
+    "st.created":"Создана","st.searching":"Поиск водителя","st.driver_picked":"Водитель найден","st.pending":"Ждёт подтверждения",
+    "st.to_pickup":"Едет за грузом","st.arrived_pickup":"На погрузке","st.loading":"Погрузка","st.in_progress":"В пути",
+    "st.completed":"Доставлено","st.cancelled":"Отменена",
+    "v.open":"Бортовая шаланда","v.closed":"Тентованный","v.refrigerator":"Рефрижератор","v.tank":"Цистерна","v.flatbed":"Площадка",
+    "v.shacman":"Чакман","v.labo":"Лабо / Дамас","v.gazelle":"Газель","v.isuzu_5":"Исузу 3-5 т","v.isuzu_10":"Исузу 10 т"
+  },
+  uz: {
+    "brand.sub":"Boshqaruv paneli","login.title":"Panelga kirish","login.lead":"Telefon raqamingizni kiriting, kirish kodini yuboramiz.","login.role":"Rol","login.phoneLabel":"Telefon",
+    "login.hero":"O‘zbekiston bo‘ylab yuk tashish","login.f1":"Arizalar, reyslar va haydovchilar bitta ekranda","login.f2":"Hujjatlarni tekshirish va foydalanuvchilarni qo‘llab-quvvatlash","login.f3":"Butun mamlakat bo‘ylab haydovchilar xaritasi",
+    "login.pass":"Administrator paroli","login.getCode":"Kodni olish",
+    "login.code":"6 xonali kod","login.enter":"Kirish","login.back":"Orqaga","login.hint":"Faqat administratorlar va avtopark egalari uchun.",
+    "ov.updated":"{t} da yangilandi","ov.refresh":"Yangilash",
+    "minutes":"daqiqa","ago":"{n} oldin","justNow":"hozirgina",
+    "ov.of14":"{n} / 14","ov.regions":"reyslar bo‘lgan viloyatlar","ov.map":"Tashishlar xaritasi","ov.openMap":"Xaritani ochish","ov.mapNote":"Doira – yuklash viloyati, son – arizalar. Chiziqlar – eng ko‘p qatnov yo‘nalishlari: qancha qalin bo‘lsa, arizalar shuncha ko‘p.","ov.feed":"Voqealar tasmasi","ov.feedNone":"So‘nggi oyda voqealar yo‘q.","ov.growth":"5 oyda ×{x} o‘sish","ov.lcreated":"yaratilgan","ov.ldone":"yakunlangan",
+    "ev.order_created":"Ariza yaratildi: {r}","ev.order_driver_picked":"Haydovchi {n} arizani oldi: {r}","ev.order_in_progress":"Reys boshlandi: {r}","ev.order_completed":"Yuk yetkazildi: {r}","ev.order_cancelled":"Ariza bekor qilindi: {r}","ev.user_driver":"Yangi haydovchi: {name}","ev.user_customer":"Yangi buyurtmachi: {name}","ev.user_fleet_owner":"Yangi avtopark: {name}","ev.ticket":"Qo‘llab-quvvatlashga murojaat: {text}",
+    "goals.left":"{n} qoldi","goals.of":"{b} tadan {a}","goals.drivers":"Yangi haydovchilar","goals.none":"Bu oy uchun maqsadlar belgilanmagan.","goals.set":"Maqsad qo‘yish","goals.edit":"O‘zgartirish","goals.note":"Rejani administrator belgilaydi, bajarilishini panel o‘zi hisoblaydi.","save":"Saqlash","cancel":"Bekor qilish",
+    "att.urgent":"Shoshilinch","present.on":"Namoyish rejimi","present.off":"Namoyish rejimidan chiqish",
+    "gs.ph":"Ariza yoki odamni topish","gs.order":"Ariza","gs.users":"Odamlar","gs.none":"Hech narsa topilmadi.",
+    "r.customer":"Buyurtmachi","r.driver":"Haydovchi","r.fleet_owner":"Avtopark egasi","r.dispatcher":"Dispetcher",
+    "u.active":"Faol","u.blocked":"Bloklangan","u.pending":"Ro‘yxatdan o‘tishni tugatmagan","u.pendingNote":"Foydalanuvchi kod olgan, lekin anketani hali to‘ldirmagan.","u.phone":"Telefon","u.region":"Hudud","u.since":"Xizmatda","u.seen":"Oxirgi kirish","u.orders":"Arizalar va reyslar","u.never":"hali kirmagan","u.block":"Bloklash","u.unblock":"Blokdan chiqarish","u.blockQ":"Bu foydalanuvchi bloklansinmi?","yes":"Ha","no":"Yo‘q","close":"Yopish",
+    "logout":"Chiqish","role.admin":"Administrator","role.fleet":"Avtopark egasi",
+    "mode.all":"Butun tizim","mode.fleet":"Mening avtoparkim","fl.title":"Mening avtoparkim","fl.drivers":"avtoparkdagi haydovchilar","fl.free":"hozir bo‘sh","fl.trip":"hozir reysda","fl.month":"shu oydagi reyslar","fl.trucks":"mashinalar: {n}","fl.ratings":"baho","lang.partial":"Ayrim bo‘limlar hozircha faqat rus tilida",
+    "grp.work":"Ish","grp.checks":"Tekshiruvlar","grp.data":"Ma‘lumotlar","grp.system":"Tizim",
+    "nav.dash":"Umumiy ko‘rinish","nav.orders":"Arizalar","nav.people":"Foydalanuvchilar","nav.drivers":"Haydovchilar","nav.map":"Xarita",
+    "nav.docs":"Hujjatlar","nav.support":"Qo‘llab-quvvatlash","nav.deletion":"O‘chirish","nav.analytics":"Tahlil",
+    "nav.board":"E‘lonlar taxtasi","nav.apps":"Ilova versiyalari",
+    "title.dash":"Umumiy ko‘rinish","title.analytics":"Mahsulot tahlili","title.map":"Xarita va haydovchilar","title.orders":"Arizalar",
+    "title.board":"E‘lonlar taxtasi","title.support":"Qo‘llab-quvvatlashga murojaatlar","title.docs":"Haydovchilar hujjatlari",
+    "title.deletion":"Hisobni o‘chirish so‘rovlari","title.apps":"Ilova versiyalari",
+    "loading":"Yuklanmoqda…","error":"Xato","sum":"so‘m","mln":"mln","mlrd":"mlrd","t":"t","kg":"kg",
+    "days":"kun","hours":"soat","lessDay":"bir sutkadan kam","lessHour":"bir soatdan kam",
+    "ov.since":"Karvon ishga tushganidan beri","ov.asof":"{date} holatiga","ov.users":"xizmatdagi foydalanuvchilar","ov.drivers":"haydovchilar",
+    "ov.verified":"hujjatlari tekshirilgan haydovchilar","ov.tons":"yuk tashildi",
+    "ov.cities":"yuk tashilgan shaharlar",
+    "ov.months":"Oylar bo‘yicha arizalar","ov.monthNote":"Joriy oy hali tugamagan.",
+    "ov.from":"Qayerdan tashiladi","ov.fromSub":"Yuklash shaharlari bo‘yicha arizalar","ov.other":"Boshqa shaharlar","ov.more":"Batafsil",
+    "d7":"7 kun","d30":"30 kun","d90":"90 kun","ov.compare":"Oldingi shunday davr bilan taqqoslash",
+    "kpi.created":"Yaratilgan arizalar","kpi.completed":"Yakunlangan reyslar","kpi.turnover":"Arizalar aylanmasi, so‘m","kpi.active":"Ilovaga kirganlar",
+    "kpi.vsPrev":"oldingi davrga nisbatan","kpi.ofCreated":"yaratilganlardan","kpi.delivered":"{p}% yetkazildi","kpi.of":"{n} tadan",
+    "kpi.users":"foydalanuvchi","kpi.noPrev":"taqqoslash uchun ma‘lumot yo‘q",
+    "att.title":"E‘tibor talab qiladi","att.open":"Ochish","att.none":"Hozircha hammasi ko‘rib chiqilgan.",
+    "att.stale":"Bir sutkadan ortiq haydovchisiz arizalar","att.staleNote":"Eng eskisi {n} qidirmoqda",
+    "att.docs":"Hujjatlar tekshiruvni kutmoqda","att.docsNote":"Eng eskisi {n} kutmoqda",
+    "att.tickets":"Javobsiz murojaatlar","att.ticketsNote":"Birinchisi {n} kutmoqda",
+    "att.deletion":"Hisobni o‘chirish so‘rovlari","att.deletionNote":"Eng eskisi {n} kutmoqda",
+    "now.title":"Hozir ishda","now.search":"Haydovchi qidirilmoqda","now.confirm":"Buyurtmachi tasdig‘i kutilmoqda","now.way":"Reysda","now.none":"Faol arizalar yo‘q.",
+    "rt.title":"Ommabop yo‘nalishlar","rt.route":"Yo‘nalish","rt.orders":"Arizalar","rt.done":"Yetkazildi","rt.avg":"O‘rtacha narx","rt.none":"Hozircha arizalar yo‘q.",
+    "ord.search":"Raqam, shahar, buyurtmachi yoki haydovchi bo‘yicha qidirish",
+    "ord.all":"Barchasi","ord.fsearch":"Qidiruvda","ord.fconfirm":"Tasdiq kutilmoqda","ord.fway":"Reysda","ord.fdone":"Yakunlangan","ord.fcancelled":"Bekor qilingan",
+    "ord.cargo":"Yuk","ord.customer":"Buyurtmachi","ord.driver":"Haydovchi","ord.price":"Narx, so‘m","ord.created":"Yaratilgan","ord.status":"Holat",
+    "ord.negotiable":"kelishiladi","ord.driverPrice":"haydovchi: {p}","ord.sched":"{d} ga","ord.stale":"{n} qidirmoqda","ord.none":"Arizalar yo‘q",
+    "ord.shown":"{b} tadan {a} tasi ko‘rsatilgan","ord.count":"ta ariza","ord.more":"Yana ko‘rsatish","ord.loadingMore":"Yuklanmoqda…",
+    "st.created":"Yaratildi","st.searching":"Qidiruvda","st.driver_picked":"Haydovchi topildi","st.pending":"Tasdiq kutilmoqda",
+    "st.to_pickup":"Yuk uchun ketmoqda","st.arrived_pickup":"Yuklashda","st.loading":"Yuklanmoqda","st.in_progress":"Yo‘lda",
+    "st.completed":"Yetkazildi","st.cancelled":"Bekor qilindi",
+    "v.open":"Bortli shalanda","v.closed":"Tentli","v.refrigerator":"Refrijerator","v.tank":"Sisterna","v.flatbed":"Platforma",
+    "v.shacman":"Shakman","v.labo":"Labo / Damas","v.gazelle":"Gazel","v.isuzu_5":"Isuzu 3-5 t","v.isuzu_10":"Isuzu 10 t"
+  }
+};
+let lang = localStorage.getItem("td_lang") === "uz" ? "uz" : "ru";
+let currentTab = "dash";
+function t(key, vars){
+  let s = I18N[lang][key];
+  if(s === undefined) s = I18N.ru[key];
+  if(s === undefined) return key;
+  if(Array.isArray(s)) s = s[2];
+  if(vars) for(const k in vars) s = s.split("{"+k+"}").join(vars[k]);
+  return s;
+}
+// «5 дней» / «5 kun»: в русском форма слова зависит от числа, в узбекском нет.
+function tn(key, n){
+  const v = I18N[lang][key] !== undefined ? I18N[lang][key] : I18N.ru[key];
+  if(!Array.isArray(v)) return n + " " + v;
+  const a = Math.abs(n) % 100, b = a % 10;
+  return n + " " + (a > 10 && a < 20 ? v[2] : b === 1 ? v[0] : b >= 2 && b <= 4 ? v[1] : v[2]);
+}
+function tw(key, n){ return tn(key, n).slice(String(n).length + 1); }
+function locale(){ return lang === "uz" ? "uz-UZ" : "ru-RU"; }
+function applyI18n(){
+  document.documentElement.lang = lang;
+  document.querySelectorAll("[data-i18n]").forEach(el => { el.textContent = t(el.dataset.i18n); });
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => { el.placeholder = t(el.dataset.i18nPh); });
+  document.querySelectorAll(".langseg button").forEach(b => b.classList.toggle("on", b.dataset.l === lang));
+}
+function applyShellTexts(){
+  const isAdmin = role === "admin";
+  document.getElementById("roleBadge").textContent = t(isAdmin ? "role.admin" : "role.fleet");
+  document.getElementById("roleName").textContent = t(isAdmin ? "role.admin" : "role.fleet");
+  document.getElementById("whoami").textContent = t(isAdmin ? "mode.all" : "mode.fleet");
+  document.getElementById("peopleLabel").textContent = t(isAdmin ? "nav.people" : "nav.drivers");
+}
+function setLang(l){
+  lang = l === "uz" ? "uz" : "ru";
+  localStorage.setItem("td_lang", lang);
+  applyI18n();
+  if(role){ applyShellTexts(); go(currentTab); }
+}
+// Даты собираем сами: названий узбекских месяцев в браузере может не быть.
+const MONTHS_LONG = { ru:["января","февраля","марта","апреля","мая","июня","июля","августа","сентября","октября","ноября","декабря"],
+  uz:["yanvar","fevral","mart","aprel","may","iyun","iyul","avgust","sentabr","oktabr","noyabr","dekabr"] };
+function fmtDateLong(d){
+  return lang === "uz" ? `${d.getFullYear()}-yil ${d.getDate()}-${MONTHS_LONG.uz[d.getMonth()]}`
+                       : `${d.getDate()} ${MONTHS_LONG.ru[d.getMonth()]} ${d.getFullYear()}`;
+}
+function fmtDT(v){
+  if(!v) return "";
+  const d = new Date(v), p = n => String(n).padStart(2, "0");
+  return `${p(d.getDate())}.${p(d.getMonth() + 1)}, ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+const telFmt = p => { const m = /^\+?(998)(\d{2})(\d{3})(\d{2})(\d{2})$/.exec(String(p || "").replace(/[\s()-]/g, "")); return m ? `+${m[1]} ${m[2]} ${m[3]} ${m[4]} ${m[5]}` : (p || "–"); };
+function fmtInt(n){ return Math.round(n || 0).toLocaleString("ru-RU"); }
+function fmtMoney(v){
+  v = v || 0;
+  const one = x => x.toFixed(1).replace(".", ",").replace(",0", "");
+  if(v >= 1e9) return one(v / 1e9) + " " + t("mlrd");
+  if(v >= 1e6) return one(v / 1e6) + " " + t("mln");
+  return fmtInt(v);
+}
+function fmtWeight(kg){
+  if(!kg) return "";
+  return kg >= 1000 ? (kg / 1000).toFixed(1).replace(".", ",").replace(",0", "") + " " + t("t") : fmtInt(kg) + " " + t("kg");
+}
+// Регион в профиле люди пишут как придётся: латиницей, кириллицей, с «вил.» и
+// без. Приводим к одному написанию, чтобы один регион не выглядел как пять.
+const REGION_STEMS = [
+  [/каракалп|қорақалп|qoraqalp|karakalp|нукус|nukus/, "Каракалпакстан"],
+  [/андиж|андиж|andij|andiz/, "Андижанская область"], [/бухар|бухор|buxor|bukhar|buhar/, "Бухарская область"],
+  [/джизак|жиззах|jizzax|jizzakh|djizak|jizak/, "Джизакская область"], [/кашкадар|қашқадар|qashqadar|kashkadar|карши|qarshi/, "Кашкадарьинская область"],
+  [/навои|навоий|navoi/, "Навоийская область"], [/наманган|namangan/, "Наманганская область"],
+  [/самарканд|самарқанд|samarqand|samarkand/, "Самаркандская область"], [/сурхандар|сурхондар|surxondar|surkhandar|термез|termiz/, "Сурхандарьинская область"],
+  [/сырдар|сирдар|sirdar|syrdar|гулистан|guliston/, "Сырдарьинская область"], [/ферган|фарғон|фаргон|farg|fergan/, "Ферганская область"],
+  [/хорезм|хоразм|xorazm|khorezm|horezm|ургенч|urganch/, "Хорезмская область"]
+];
+function normRegion(r){
+  const s = String(r || "").trim();
+  if(!s) return "";
+  const k = s.toLowerCase().replace(/[ʻʼ’‘`']/g, "");
+  if(/ташк|тошк|toshk|tashk/.test(k)) return /обл|вил|vil|obl/.test(k) ? "Ташкентская область" : "Ташкент";
+  for(const [re, name] of REGION_STEMS) if(re.test(k)) return name;
+  return s;
+}
+
 // ============ КОНФИГ ============
 // API на том же домене, что и панель (панель встроена в бэкенд и отдаётся по /admin/).
 // Если открыть файл локально (file://) — используем прямой адрес сервера.
@@ -569,7 +1033,7 @@ function decodeRole(jwt){
 // ============ ЛОГИН ============
 // Пароль нужен только администратору — для владельца автопарка поле прячем.
 function syncPassField(){
-  const el = document.getElementById("adminPass");
+  const el = document.getElementById("adminPassWrap") || document.getElementById("adminPass");
   if(el) el.style.display =
     document.getElementById("role").value === "admin" ? "block" : "none";
 }
@@ -628,7 +1092,9 @@ function logout(){
   localStorage.removeItem("td_role");
   if(mapTimer) clearInterval(mapTimer);
   document.getElementById("app").style.display="none";
-  document.getElementById("login").style.display="flex";
+  document.getElementById("login").style.display="";
+  if(document.body.classList.contains("present")) togglePresent();
+  closeUserCard(); gClose();
   document.getElementById("stepCode").style.display="none";
   document.getElementById("stepPhone").style.display="block";
 }
@@ -639,9 +1105,10 @@ function startApp(){
   document.getElementById("login").style.display="none";
   document.getElementById("app").style.display="grid";
   const isAdmin = role==="admin";
-  document.getElementById("roleBadge").textContent = isAdmin?"Администратор":"Владелец автопарка";
-  document.getElementById("whoami").textContent = isAdmin?"Режим: вся система":"Режим: мой автопарк";
-  document.getElementById("peopleLabel").textContent = isAdmin?"Пользователи":"Водители";
+  document.body.classList.toggle("is-admin", isAdmin);
+  applyShellTexts();
+  applyI18n();
+  document.getElementById("gSearch").style.display = isAdmin ? "" : "none";
   document.getElementById("navBoard").style.display = isAdmin?"flex":"none";
   document.getElementById("navApps").style.display = isAdmin?"flex":"none";
   document.getElementById("navSupport").style.display = isAdmin?"flex":"none";
@@ -654,7 +1121,7 @@ function startApp(){
   // Обновляем счётчики раз в пять минут: админ может держать панель
   // открытой весь день, а обращения приходят в любой момент.
   if(window.__countersTimer) clearInterval(window.__countersTimer);
-  window.__countersTimer = setInterval(loadCounters, 5*60*1000);
+  window.__countersTimer = setInterval(() => { loadCounters(); if(currentTab === "dash") loadDash(); }, 5*60*1000);
 }
 
 // ============ НАВИГАЦИЯ ============
@@ -664,11 +1131,12 @@ function go(tab){
     if(el) el.style.display = t===tab?"block":"none";
   });
   document.querySelectorAll("#nav a").forEach(a=>a.classList.toggle("active", a.dataset.tab===tab));
-  const titles={dash:"Обзор",analytics:"Продуктовая аналитика",map:"Карта и водители",orders:"Заявки",
-    people:role==="admin"?"Пользователи":"Водители",board:"Доска объявлений",
-    support:"Обращения в поддержку", docs:"Документы водителей", deletion:"Заявки на удаление аккаунта",
-    apps:"Версии приложения"};
-  document.getElementById("pageTitle").textContent=titles[tab];
+  currentTab = tab;
+  document.body.classList.remove("menu-open");
+  if(tab !== "dash" && document.body.classList.contains("present")) togglePresent();
+  document.getElementById("presentBtn").style.display = (role === "admin" && tab === "dash") ? "" : "none";
+  document.getElementById("pageTitle").textContent = tab==="people" ? t(role==="admin"?"nav.people":"nav.drivers") : t("title."+tab);
+  document.getElementById("langNote").textContent = (lang==="uz" && !["dash","orders"].includes(tab)) ? t("lang.partial") : "";
   if(tab==="dash") loadDash();
   if(tab==="analytics") loadAnalytics();
   if(tab==="map"){ setTimeout(()=>map.invalidateSize(),50); loadMap(); }
@@ -1079,7 +1547,7 @@ function renderDocs(){
           <span class="pill" style="background:${st.bg};color:${st.fg}">${st.label}</span>
         </div>
         <div class="acts">
-          ${d.status !== "verified" ? `<button class="btn" ${d.expired ? 'disabled title="Срок истёк"' : ''} onclick="reviewDoc('${d.id}','verified')">✓ Проверен</button>` : ''}
+          ${d.status !== "verified" ? `<button class="btn" ${d.expired ? 'disabled title="Срок истёк"' : ''} onclick="reviewDoc('${d.id}','verified')">Проверен</button>` : ''}
           ${d.status !== "rejected" ? `<button class="btn sec" style="color:#C62828" onclick="reviewDoc('${d.id}','rejected')">Отклонить</button>` : ''}
         </div>
       </div>`;
@@ -1125,6 +1593,13 @@ async function loadCounters(){
     const d = await api("/admin/documents?status=pending");
     setBadge("docsBadge", (d.data || d || []).length);
   }catch(e){}
+  if(currentTab !== "dash"){
+    try{
+      const r = await api("/admin/overview?days=" + ovDays);
+      ovData = r.data || r;
+      setBadge("ordersBadge", ovData.attention.stale_orders);
+    }catch(e){}
+  }
 }
 
 // ============ КАРТА ============
@@ -1134,7 +1609,7 @@ function initMap(){
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(map);
   markerLayer = L.layerGroup().addTo(map);
   // Клик по карте — найти водителей рядом с этой точкой и позвать их
-  map.on("click", (e)=> pickPoint(+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)));
+  map.on("click", (e)=> { if(role === "admin") pickPoint(+e.latlng.lat.toFixed(5), +e.latlng.lng.toFixed(5)); });
   if(mapTimer) clearInterval(mapTimer);
   mapTimer = setInterval(()=>{ if(document.getElementById("tab-map").style.display!=="none") loadMap(true); }, 5000);
 }
@@ -1155,23 +1630,26 @@ function drawTrucks(points){
   const bounds=[];
   points.forEach(p=>{
     const stale = (p.stale_seconds||0) > 60;
-    const color = stale ? "#9AA3AF" : (p.has_order ? "#1565C0" : "#1E9E5A");
-    const html = `<div class="truck-ic" style="color:${color}">🚚</div>`;
+    // Свободный водитель: зелёный контур. С заявкой: синяя заливка. Давно не выходил на связь: серый.
+    const color = stale ? "#7C8CA5" : (p.has_order ? "#1557C0" : "#17663A");
+    const fill = p.has_order && !stale ? `background:${color};color:#fff;border-color:${color}` : `color:${color}`;
+    const html = `<div class="truck-ic" style="${fill}"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7h11v9H3zM14 10h4l3 3v3h-7zM7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z"/></svg></div>`;
     const icon = L.divIcon({html, className:"", iconSize:[30,30], iconAnchor:[15,15]});
     const m = L.marker([p.lat,p.lng],{icon}).addTo(markerLayer);
     const fresh = freshLabel(p.stale_seconds||0);
     m.bindPopup(`
       <b>${esc(p.full_name||"Водитель")}</b><br>
-      ${p.plate_number?("🚚 "+esc(p.plate_number)+"<br>"):""}
+      ${p.plate_number?(esc(p.plate_number)+"<br>"):""}
       ${p.vehicle_model?(esc(vLabel(p.vehicle_type))+" · "+esc(p.vehicle_model)+"<br>"):""}
-      ${p.phone?("📞 "+esc(p.phone)+"<br>"):""}
+      ${p.phone?(`<a href="tel:${esc(p.phone)}">${esc(p.phone)}</a><br>`):""}
       Статус: <b>${p.has_order?"В рейсе":"Свободен"}</b><br>
       <span style="color:${stale?'#D64545':'#6B7280'}">Обновлено: ${fresh}</span>
     `);
     bounds.push([p.lat,p.lng]);
   });
   document.getElementById("refreshInfo").textContent += "  ·  машин: "+points.length;
-  if(bounds.length && !fitted){ map.fitBounds(bounds,{padding:[50,50],maxZoom:13}); fitted=true; }
+  const inUz = bounds.filter(b => b[0] > 36.5 && b[0] < 46 && b[1] > 55.5 && b[1] < 73.5);
+  if(inUz.length && !fitted){ map.fitBounds(inUz,{padding:[50,50],maxZoom:13}); fitted=true; }
 }
 function freshLabel(s){
   if(s<30) return "только что";
@@ -1184,62 +1662,106 @@ function freshLabel(s){
 let ordersData=[];
 let ordersPage = 1, ordersTotal = 0, ordersHasNext = false;
 
+// Группы статусов для фильтра. Сервер принимает статусы через запятую.
+let ordersStatus = "all";
+const ORD_GROUPS = { all:"", search:"created,searching", confirm:"driver_picked",
+  way:"to_pickup,arrived_pickup,loading,in_progress", done:"completed", cancelled:"cancelled" };
+function ordGroupCount(g){
+  const s = ovData && ovData.statuses;
+  if(!s) return null;
+  if(g === "all") return Object.values(s).reduce((a, b) => a + b, 0);
+  return ORD_GROUPS[g].split(",").reduce((a, k) => a + (s[k] || 0), 0);
+}
+function renderOrderFilters(){
+  const el = document.getElementById("ordersFilters");
+  if(role !== "admin"){ el.innerHTML = ""; return; }
+  el.innerHTML = Object.keys(ORD_GROUPS).map(g => {
+    const n = ordGroupCount(g);
+    return `<button class="btn2${ordersStatus === g ? " on" : ""}" aria-pressed="${ordersStatus === g}" onclick="setOrdersStatus('${g}')">${t("ord." + (g === "all" ? "all" : "f" + g))}${n === null ? "" : " · " + n}</button>`;
+  }).join("");
+}
+function setOrdersStatus(g){ ordersStatus = g; loadOrders(); }
+function goOrders(g){ ordersStatus = g; go("orders"); }
+// Поиск идёт на сервере по всем заявкам, а не только по загруженной сотне.
+// Запрос уходит, когда человек перестал печатать; ответ на устаревший запрос отбрасываем.
+let ordersSeq = 0, ordSearchTimer = null;
+function onOrderSearch(){
+  if(role !== "admin"){ renderOrders(); return; }
+  clearTimeout(ordSearchTimer);
+  ordSearchTimer = setTimeout(() => loadOrders(), 350);
+}
 async function loadOrders(more){
-  if(!more){ ordersPage = 1; ordersData = []; ordersTotal = 0; ordersHasNext = false;
-    document.getElementById("ordersWrap").innerHTML='<div class="empty"><span class="spin"></span> Загрузка…</div>'; }
+  const seq = ++ordersSeq, wrap = document.getElementById("ordersWrap");
+  if(!more){ ordersPage = 1;
+    if(ordersData.length) wrap.classList.add("busy");
+    else wrap.innerHTML=`<div class="empty"><span class="spin"></span> ${t("loading")}</div>`; }
   try{
+    if(role === "admin" && !ovData){ try{ const r = await api("/admin/overview?days=" + ovDays); ovData = r.data || r; }catch(e){} }
+    renderOrderFilters();
+    const st = ORD_GROUPS[ordersStatus] ? "&status=" + ORD_GROUPS[ordersStatus] : "";
+    const q = (document.getElementById("orderSearch").value || "").trim();
     const path = role==="admin"
-      ? "/admin/orders?limit=100&page="+ordersPage
+      ? "/admin/orders?limit=100&page="+ordersPage+st+(q ? "&q="+encodeURIComponent(q) : "")
       : "/orders?type=all&limit=100&page="+ordersPage;
     const data = await api(path);
+    if(seq !== ordersSeq) return;
     const body = data.data || data;
     const batch = body.orders || (Array.isArray(body) ? body : []);
-    ordersData = ordersData.concat(Array.isArray(batch) ? batch : []);
+    ordersData = (more ? ordersData : []).concat(Array.isArray(batch) ? batch : []);
     const pg = body.pagination;
     if(pg){ ordersTotal = pg.total; ordersHasNext = pg.has_next; }
     else  { ordersTotal = ordersData.length; ordersHasNext = false; }
+    wrap.classList.remove("busy");
     renderOrders();
   }catch(e){
-    document.getElementById("ordersWrap").innerHTML='<div class="empty">Ошибка: '+esc(e.message)+'</div>';
+    if(seq !== ordersSeq) return;
+    wrap.classList.remove("busy");
+    wrap.innerHTML=`<div class="empty">${t("error")}: ${esc(e.message)}</div>`;
   }
 }
 
 async function loadMoreOrders(btn){
-  btn.disabled = true; btn.textContent = "Загружаем…";
+  btn.disabled = true; btn.textContent = t("ord.loadingMore");
   ordersPage++;
   await loadOrders(true);
 }
 function renderOrders(){
   const q=(document.getElementById("orderSearch").value||"").toLowerCase();
   const rows = ordersData.filter(o=>{
-    const s=`${o.order_number||""} ${o.from_region||""} ${o.to_region||""} ${o.customer?.full_name||""} ${o.driver?.full_name||""}`.toLowerCase();
-    return s.includes(q);
+    const s=`${o.order_number||""} ${o.from_region||""} ${o.to_region||""} ${o.customer?.full_name||""} ${o.customer?.phone||""} ${o.driver?.full_name||""} ${o.driver?.phone||""}`.toLowerCase();
+    return role === "admin" || s.includes(q);
   });
   document.getElementById("ordersCount").textContent =
-    ordersTotal > ordersData.length
-      ? `показано ${rows.length} из ${ordersTotal}`
-      : rows.length+" заявок";
-  if(!rows.length){ document.getElementById("ordersWrap").innerHTML='<div class="empty">Нет заявок</div>'; return; }
-  const fmt = d => d ? new Date(d).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}) : "—";
+    ordersTotal > ordersData.length || rows.length < ordersData.length
+      ? t("ord.shown", {a: rows.length, b: ordersTotal})
+      : tn("ord.count", rows.length);
+  if(!rows.length){ document.getElementById("ordersWrap").innerHTML=`<div class="empty">${t("ord.none")}</div>`; return; }
+  const fmt = fmtDT;
+  const person = p => p && (p.full_name || p.phone)
+    ? `${esc(p.full_name || "–")}${p.phone ? `<div class="sub2" style="white-space:nowrap"><a href="tel:${esc(p.phone)}">${esc(telFmt(p.phone))}</a></div>` : ""}` : "–";
+  const now = Date.now();
   document.getElementById("ordersWrap").innerHTML =
-    `<table><thead><tr><th>№</th><th>Маршрут</th><th>Груз</th><th>Создана</th>
-     <th>Срок доставки</th><th>Заказчик</th><th>Водитель</th><th>Статус</th></tr></thead><tbody>${
+    `<div class="tscroll"><table style="min-width:980px"><thead><tr><th>№</th><th>${t("rt.route")}</th><th>${t("ord.cargo")}</th>
+     <th>${t("ord.customer")}</th><th>${t("ord.driver")}</th><th>${t("ord.price")}</th><th>${t("ord.created")}</th><th>${t("ord.status")}</th></tr></thead><tbody>${
       rows.map(o=>{
-        const from=o.from_region||o.from_country||"—", to=o.to_region||o.to_country||"—";
-        const w = o.weight_kg ? (o.weight_kg>=1000?(o.weight_kg/1000).toFixed(1)+" т":o.weight_kg+" кг") : "";
+        const from=o.from_region||o.from_country||"–", to=o.to_region||o.to_country||"–";
+        const w = fmtWeight(o.weight_kg);
+        const price = o.total_cost > 0 ? fmtInt(o.total_cost) : t("ord.negotiable");
+        const offer = o.offered_price > 0 && o.offered_price !== o.total_cost ? `<div class="sub2">${t("ord.driverPrice", {p: fmtInt(o.offered_price)})}</div>` : "";
+        const waiting = o.status === "created" || o.status === "searching";
+        const ageDays = Math.floor((now - new Date(o.created_at).getTime()) / 864e5);
+        const stale = waiting && ageDays >= 1 ? `<div class="sub2" style="color:#A34A00;font-weight:700">${t("ord.stale", {n: tn("days", ageDays)})}</div>` : "";
         return `<tr>
-          <td><b>${esc(o.order_number||"—")}</b></td>
-          <td>${esc(from)} → ${esc(to)}</td>
-          <td>${w?`<b>${w}</b> `:""}<span style="color:var(--muted)">${esc(vLabel(o.vehicle_type))}</span></td>
-          <td style="color:var(--muted)">${fmt(o.created_at)}</td>
-          <td style="color:var(--muted)">${fmt(o.scheduled_at)}</td>
-          <td>${o.customer?.full_name ? `${esc(o.customer.full_name)}
-                ${o.customer.phone?`<div style="font-size:12px"><a href="tel:${esc(o.customer.phone)}">${esc(o.customer.phone)}</a></div>`:""}` : "—"}</td>
-          <td>${o.driver?.full_name ? `${esc(o.driver.full_name)}
-                ${o.driver.phone?`<div style="font-size:12px"><a href="tel:${esc(o.driver.phone)}">${esc(o.driver.phone)}</a></div>`:""}` : "—"}</td>
-          <td>${statusPill(o.status)}</td>
+          <td><b>${esc(o.order_number||"–")}</b></td>
+          <td><b><span class="nw">${esc(from)} →</span> <span class="nw">${esc(to)}</span></b>${o.scheduled_at ? `<div class="sub2">${t("ord.sched", {d: fmt(o.scheduled_at)})}</div>` : ""}</td>
+          <td>${esc(o.cargo_description||o.cargo_desc||"")}<div class="sub2">${w ? w + " · " : ""}${esc(vLabel(o.vehicle_type))}</div></td>
+          <td>${person(o.customer)}</td>
+          <td>${person(o.driver)}</td>
+          <td style="white-space:nowrap"><b>${price}</b>${offer}</td>
+          <td style="white-space:nowrap">${fmt(o.created_at)}</td>
+          <td>${statusPill(o.status, o.confirm_state)}${stale}</td>
         </tr>`;
-      }).join("")}</tbody></table>` + moreButton(ordersHasNext, "loadMoreOrders", ordersData.length, ordersTotal);
+      }).join("")}</tbody></table></div>` + moreButton(ordersHasNext, "loadMoreOrders", ordersData.length, ordersTotal);
 }
 
 // ============ ЛЮДИ (водители / пользователи) ============
@@ -1285,15 +1807,28 @@ function renderPeople(){
       ? `показано ${rows.length} из ${peopleTotal}`
       : rows.length+" из "+peopleData.length;
   if(!rows.length){ document.getElementById("peopleWrap").innerHTML='<div class="empty">Никого нет</div>'; return; }
+  if(role !== "admin"){
+    document.getElementById("peopleWrap").innerHTML =
+      `<table><thead><tr><th>Водитель</th><th>Телефон</th><th>Машина</th><th>Рейтинг</th><th>Сейчас</th><th>Статус</th></tr></thead><tbody>${
+        rows.map(u => `<tr>
+          <td><b>${esc(u.full_name || "–")}</b></td>
+          <td style="white-space:nowrap">${u.phone ? `<a href="tel:${esc(u.phone)}">${esc(telFmt(u.phone))}</a>` : "–"}</td>
+          <td>${u.vehicle_model || u.plate_number ? `${esc(u.vehicle_model || "")}<div class="sub2">${esc(u.plate_number || "")}</div>` : "–"}</td>
+          <td>${u.total_ratings ? `${(+u.avg_rating).toFixed(1).replace(".", ",")}<span class="sub2"> · ${tn("fl.ratings", u.total_ratings)}</span>` : "–"}</td>
+          <td>${u.active_order_number ? `<b>${esc(u.active_order_route || ((u.active_order_from || "–") + " → " + (u.active_order_to || "–")))}</b><div class="sub2">${esc(u.active_order_number)} · ${t("st." + u.active_order_status)}</div>` : "Свободен"}</td>
+          <td>${u.status === "blocked" ? '<span class="pill" style="background:#FDECEC;color:#D64545">Заблокирован</span>' : '<span class="pill" style="background:#E7F6EE;color:#1E9E5A">Активен</span>'}</td>
+        </tr>`).join("")}</tbody></table>`;
+    return;
+  }
   const fmt = d => d ? new Date(d).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"}) : "—";
   document.getElementById("peopleWrap").innerHTML =
     `<table><thead><tr><th>ФИО</th><th>Телефон</th><th>Роль</th><th>Регион</th>
      <th>Регистрация</th><th>Последняя активность</th><th>Статус</th></tr></thead><tbody>${
       rows.map(u=>`<tr>
         <td><b>${esc(u.full_name||"—")}</b>${u.company_name?`<div style="color:var(--muted);font-size:12px">${esc(u.company_name)}</div>`:""}</td>
-        <td>${u.phone?`<a href="tel:${esc(u.phone)}">${esc(u.phone)}</a>`:"—"}</td>
+        <td style="white-space:nowrap">${u.phone?`<a href="tel:${esc(u.phone)}">${esc(telFmt(u.phone))}</a>`:"—"}</td>
         <td>${roleLabel(u.role)}</td>
-        <td style="color:var(--muted)">${esc(u.region||"—")}</td>
+        <td style="color:var(--muted)">${esc(normRegion(u.region)||"–")}</td>
         <td style="color:var(--muted)">${fmt(u.created_at)}</td>
         <td style="color:var(--muted)">${fmt(u.last_seen_at)}${
           u.last_seen_source ? `<div style="font-size:11px">${
@@ -1312,25 +1847,25 @@ function moreButton(hasNext, fn, shown, total){
   if(!hasNext) return "";
   return `<div style="text-align:center;padding:16px">
     <button class="btn sec" style="width:auto;padding:10px 22px" onclick="${fn}(this)">
-      Показать ещё${total ? ` · осталось ${total - shown}` : ""}
+      ${t("ord.more")}${total ? ` · ${total - shown}` : ""}
     </button></div>`;
 }
 
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
-function vLabel(t){ return ({open:"Бортовая шаланда",closed:"Тентованный",
-  refrigerator:"Рефрижератор",tank:"Цистерна",flatbed:"Площадка",shacman:"Чакман",
-  labo:"Лабо / Дамас",gazelle:"Газель",isuzu_5:"Исузу 3-5 т",isuzu_10:"Исузу 10 т"})[t]||t||"—"; }
+function vLabel(v){ const k = "v." + v; const s = t(k); return s === k ? (v || "–") : s; }
 function roleLabel(r){ return ({customer:"Заказчик",driver:"Водитель",fleet_owner:"Владелец",admin:"Админ",dispatcher:"Диспетчер"})[r]||r||"—"; }
-function statusPill(s){
+function statusPill(s, confirmState){
   const map={
-    created:["Создана","#EEF2F7","#475569"], searching:["Поиск","#FFF4E5","#B7791F"],
-    driver_picked:["Назначен","#E8F0FE","#1565C0"], to_pickup:["Едет за грузом","#FFF4E5","#B7791F"],
-    arrived_pickup:["На погрузке","#FFF4E5","#B7791F"], loading:["На погрузке","#FFF4E5","#B7791F"],
-    in_progress:["В пути","#E8F0FE","#1565C0"], completed:["Доставлено","#E7F6EE","#1E9E5A"],
-    cancelled:["Отменена","#FDE7E7","#D64545"]
+    created:["#EDF0F5","#33435B"], searching:["#FFF1D6","#7A4A00"],
+    driver_picked:["#E3EDFB","#1549A0"], pending:["#ECE8FB","#4A33A8"], to_pickup:["#E3EDFB","#1549A0"],
+    arrived_pickup:["#E3EDFB","#1549A0"], loading:["#E3EDFB","#1549A0"],
+    in_progress:["#E3EDFB","#1549A0"], completed:["#E3F4E8","#17663A"],
+    cancelled:["#FCE8E6","#A32418"]
   };
-  const m=map[s]||[s,"#EEF2F7","#475569"];
-  return `<span class="pill" style="background:${m[1]};color:${m[2]}">${m[0]}</span>`;
+  const key = s === "driver_picked" && confirmState === "pending" ? "pending" : s;
+  const m = map[key] || ["#EDF0F5","#33435B"];
+  const label = t("st." + key);
+  return `<span class="pill" style="background:${m[0]};color:${m[1]}">${esc(label === "st." + key ? s : label)}</span>`;
 }
 
 // ============ ДОСКА: КАНАЛЫ ============
@@ -1414,27 +1949,228 @@ async function removeChannel(id, name){
 
 
 // ============ ОБЗОР ============
+// ============ ОБЗОР ============
+// Сверху итог с запуска, рост и города. Ниже цифры за период и то, что
+// ждёт решения оператора. Владелец автопарка видит прежние плитки.
+let ovDays = 30, ovData = null, ovAt = null;
+const MONTHS = { ru:["янв","фев","мар","апр","май","июн","июл","авг","сен","окт","ноя","дек"],
+  uz:["yan","fev","mar","apr","may","iyun","iyul","avg","sen","okt","noy","dek"] };
+function setOvDays(d){ ovDays = d; loadDash(); }
 async function loadDash(){
-  const el = document.getElementById("dashCards");
-  el.innerHTML = '<p style="color:var(--muted)">Загрузка…</p>';
+  const el = document.getElementById("ovWrap");
+  if(role !== "admin") return loadDashLegacy(el);
+  if(!ovData) el.innerHTML = `<div class="empty"><span class="spin"></span> ${t("loading")}</div>`;
   try{
-    const r = await api("/admin/stats");
-    const d = r.data || r;
-    const card = (v,l,accent) =>
-      `<div class="dash-card${accent?' accent':''}"><div class="v">${v ?? 0}</div><div class="l">${l}</div></div>`;
-    el.innerHTML =
-      card(d.total_users, "Всего пользователей", true) +
-      card(d.customers, "Заказчики") +
-      card(d.drivers, "Водители") +
-      card(d.fleet_owners, "Владельцы автопарков") +
-      card(d.active_drivers, "Активные водители") +
-      card(d.blocked, "Заблокированы") +
-      card(d.orders_total, "Заявок всего", true) +
-      card(d.orders_today, "Заявок сегодня") +
-      card(d.orders_open, "Ждут водителя") +
-      card(d.orders_completed, "Завершено") +
-      card(d.orders_cancelled, "Отменено");
-  }catch(e){ el.innerHTML = `<p style="color:#D64545">${esc(e.message)}</p>`; }
+    const r = await api("/admin/overview?days=" + ovDays);
+    ovData = r.data || r;
+    ovAt = new Date();
+    renderOverview();
+    setBadge("ordersBadge", ovData.attention.stale_orders);
+  }catch(e){ el.innerHTML = `<div class="empty">${t("error")}: ${esc(e.message)}</div>`; }
+}
+function ovDelta(cur, prev){
+  if(!prev) return `<span class="chip flat">${t("kpi.noPrev")}</span>`;
+  const p = Math.round((cur - prev) / prev * 100);
+  return `<span class="chip ${p > 0 ? "up" : p < 0 ? "down" : "flat"}">${p > 0 ? "+" : p < 0 ? "−" : ""}${Math.abs(p)}%</span><span class="sub2">${t("kpi.vsPrev")}</span>`;
+}
+function ovAge(n, unit){ return n < 1 ? t(unit === "hours" ? "lessHour" : "lessDay") : tn(unit, n); }
+// Центры областей Узбекистана: заявки хранят область, а не координаты.
+const UZ_GEO = {"Ташкент":[41.311,69.279],"Ташкентская область":[40.78,69.98],"Самарканд":[39.654,66.975],"Бухара":[39.768,64.421],
+  "Андижан":[40.75,72.4],"Фергана":[40.4,71.3],"Наманган":[41.05,71.2],"Кашкадарья":[38.861,65.789],"Сурхандарья":[37.6,67.4],
+  "Хорезм":[41.55,60.631],"Навои":[40.103,65.373],"Джизак":[40.116,67.842],"Сырдарья":[40.49,68.784],"Каракалпакстан":[42.461,59.617]};
+const MONTHS_NOM = ["январь","февраль","март","апрель","май","июнь","июль","август","сентябрь","октябрь","ноябрь","декабрь"];
+let ovMap = null, goalsEdit = false, presentTimer = null;
+function drawOvMap(){
+  const el = document.getElementById("ovMap");
+  if(ovMap){ try{ ovMap.remove(); }catch(e){} ovMap = null; }
+  if(!el || typeof L === "undefined" || !L.map) return;
+  ovMap = L.map(el, {zoomControl:false, scrollWheelZoom:false, zoomSnap:0.25});
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {maxZoom:10, attribution:"© OpenStreetMap"}).addTo(ovMap);
+  ovMap.fitBounds([[37.0,58.8],[43.2,73.0]], {padding:[8,8]});
+  const mx = Math.max(1, ...ovData.map_routes.map(r => r.orders));
+  ovData.map_routes.forEach(r => {
+    const a = UZ_GEO[r.from], b = UZ_GEO[r.to];
+    if(a && b) L.polyline([a, b], {color:"#0B2A5B", opacity:.5, weight: 2 + 4 * r.orders / mx}).addTo(ovMap).bindTooltip(`${r.from} → ${r.to}: ${r.orders}`);
+  });
+  const withPin = new Set(ovData.map_regions.map(c => c.name));
+  [...new Set(ovData.map_routes.flatMap(r => [r.from, r.to]))].filter(n => UZ_GEO[n] && !withPin.has(n)).forEach(n =>
+    L.circleMarker(UZ_GEO[n], {radius:5, color:"#fff", weight:2, fillColor:"#0B2A5B", fillOpacity:1}).addTo(ovMap).bindTooltip(n));
+  ovData.map_regions.forEach(c => {
+    const p = UZ_GEO[c.name];
+    if(!p) return;
+    const size = Math.round((22 + Math.min(18, Math.sqrt(c.orders) * 2.2)) * (el.clientWidth < 420 ? .8 : 1));
+    L.marker(p, {icon: L.divIcon({className:"", iconSize:[size,size], iconAnchor:[size/2,size/2],
+      html:`<div class="ov-pin" style="width:${size}px;height:${size}px">${c.orders}</div>`})}).addTo(ovMap).bindTooltip(c.name);
+  });
+}
+function ago(iso){
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if(m < 1) return t("justNow");
+  if(m < 60) return t("ago", {n: tn("minutes", m)});
+  if(m < 1440) return t("ago", {n: tn("hours", Math.floor(m / 60))});
+  return t("ago", {n: tn("days", Math.floor(m / 1440))});
+}
+function feedRow(e){
+  const route = `${e.from || "–"} → ${e.to || "–"}`;
+  const color = {order_created:"#1557C0", order_driver_picked:"#6B4FD8", order_in_progress:"#6B4FD8", order_completed:"#17663A",
+    order_cancelled:"#A32418", ticket:"#A34A00"}[e.kind] || "#C98A00";
+  const label = t("ev." + e.kind, {r: route, n: e.order_number || "", name: e.name || "", text: e.text || ""});
+  return `<div class="feed"><i style="background:${color}"></i><div>${esc(label)}<span class="sub2" style="display:block">${ago(e.at)}</span></div></div>`;
+}
+function togglePresent(){
+  const on = document.body.classList.toggle("present");
+  document.getElementById("presentBtn").textContent = t(on ? "present.off" : "present.on");
+  clearInterval(presentTimer);
+  if(on){
+    presentTimer = setInterval(loadDash, 60000);
+    try{ document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => {}); }catch(e){}
+  }else if(document.fullscreenElement){ try{ document.exitFullscreen(); }catch(e){} }
+  setTimeout(drawOvMap, 250);
+}
+document.addEventListener("fullscreenchange", () => {
+  if(!document.fullscreenElement && document.body.classList.contains("present")) togglePresent();
+});
+document.addEventListener("keydown", e => {
+  if(e.key !== "Escape") return;
+  if(document.getElementById("userCard").innerHTML) closeUserCard();
+  else if(document.body.classList.contains("present")) togglePresent();
+});
+async function saveGoals(){
+  const num = id => Math.max(0, Math.round(+document.getElementById(id).value || 0));
+  try{
+    const r = await api("/admin/goals", {method:"PUT", body: JSON.stringify({orders: num("gOrders"), trips: num("gTrips"), drivers: num("gDrivers")})});
+    ovData.goals = r.data || r;
+    goalsEdit = false;
+    renderOverview();
+  }catch(e){ alert(e.message); }
+}
+function renderOverview(){
+  const d = ovData, T = d.totals, P = d.period, A = d.attention, N = d.now, G = d.goals;
+  const tons = T.tons_delivered >= 100 ? fmtInt(T.tons_delivered) : (T.tons_delivered || 0).toFixed(1).replace(".", ",").replace(",0", "");
+  const tot = (v, l) => `<div><div class="v">${v}</div><div class="l">${l}</div></div>`;
+  const band = `<section class="ov-band"><div class="ov-head" style="margin:0"><h3>${t("ov.since")}</h3><span class="asof">${t("ov.asof", {date: fmtDateLong(new Date())})}</span></div>
+    <div class="ov-tot">${tot(fmtInt(T.users), tw("ov.users", T.users))}${tot(fmtInt(T.drivers), tw("ov.drivers", T.drivers))}${tot(tons + " " + t("t"), t("ov.tons"))}${tot(t("ov.of14", {n: T.regions}), t("ov.regions"))}</div></section>`;
+
+  const mapCard = `<section class="ov-card" style="flex:3 1 520px"><div class="ov-head"><h3>${t("ov.map")}</h3><button class="btn2" onclick="go('map')">${t("ov.openMap")}</button></div>
+    <div id="ovMap" role="img" aria-label="${t("ov.map")}"></div><p class="sub2" style="margin:12px 0 0">${t("ov.mapNote")}</p></section>`;
+  const feed = `<section class="ov-card" style="flex:2 1 320px"><h3>${t("ov.feed")}</h3>${d.feed.length ? d.feed.slice(0, 7).map(feedRow).join("") : `<p class="sub2" style="margin:12px 0 0">${t("ov.feedNone")}</p>`}</section>`;
+
+  const mx = Math.max(1, ...d.months.map(m => m.orders));
+  const mname = m => MONTHS[lang][+m.month.slice(5) - 1];
+  const first = d.months[0].orders, lastFull = d.months[4].orders;
+  const growth = first > 0 && lastFull / first >= 1.2 ? `<span class="chip up">${t("ov.growth", {x: (lastFull / first).toFixed(1).replace(".", ",")})}</span>` : "";
+  const months = `<section class="ov-card"><div class="ov-head"><h3>${t("ov.months")}</h3>${growth}</div>
+    <div style="display:flex;gap:16px;margin-bottom:10px"><span class="sub2"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#1557C0;margin-right:6px"></i>${t("ov.lcreated")}</span><span class="sub2"><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#F58A1F;margin-right:6px"></i>${t("ov.ldone")}</span></div>
+    <div class="ov-bars" role="img" aria-label="${t("ov.months")}">${d.months.map(m => `<div class="c2" title="${mname(m)}: ${m.orders} / ${m.completed}"><div class="s"><b>${m.orders}</b><i style="height:${Math.round(m.orders / mx * 76)}%;background:#1557C0"></i></div><div class="s"><i style="height:${Math.round(m.completed / mx * 76)}%;background:#F58A1F"></i></div></div>`).join("")}</div>
+    <div class="ov-x">${d.months.map(m => `<span>${mname(m)}</span>`).join("")}</div>
+    <p class="sub2" style="margin:12px 0 0">${t("ov.monthNote")}</p></section>`;
+
+  const mon = new Date().getMonth();
+  const gTitle = lang === "uz" ? `${MONTHS_LONG.uz[mon][0].toUpperCase() + MONTHS_LONG.uz[mon].slice(1)} oyi maqsadlari` : `Цели на ${MONTHS_NOM[mon]}`;
+  const goalRow = (label, fact, target) => target > 0 ? `<div class="goal"><div class="r"><span>${label}</span><b>${t("goals.of", {a: fmtInt(fact), b: fmtInt(target)})}</b></div><div class="tr"><i style="width:${Math.min(100, Math.round(fact / target * 100))}%"></i></div></div>` : "";
+  const goals = `<section class="ov-card"><div class="ov-head" style="margin-bottom:0"><h3>${gTitle}</h3><span class="sub2">${t("goals.left", {n: tn("days", G.days_left)})}</span>${goalsEdit ? "" : `<button class="btn2" onclick="goalsEdit=true;renderOverview()">${t(G.set ? "goals.edit" : "goals.set")}</button>`}</div>
+    ${goalsEdit ? `<div class="goal-form"><label>${t("kpi.created")}<input id="gOrders" type="number" min="0" value="${G.orders_target || ""}"></label><label>${t("kpi.completed")}<input id="gTrips" type="number" min="0" value="${G.trips_target || ""}"></label><label>${t("goals.drivers")}<input id="gDrivers" type="number" min="0" value="${G.drivers_target || ""}"></label><button class="btn2 on" onclick="saveGoals()">${t("save")}</button><button class="btn2" onclick="goalsEdit=false;renderOverview()">${t("cancel")}</button></div>`
+      : G.set ? goalRow(t("kpi.created"), G.orders_fact, G.orders_target) + goalRow(t("kpi.completed"), G.trips_fact, G.trips_target) + goalRow(t("goals.drivers"), G.drivers_fact, G.drivers_target)
+      : `<p class="sub2" style="margin:12px 0 0">${t("goals.none")}</p>`}
+    <p class="sub2" style="margin:14px 0 0">${t("goals.note")}</p></section>`;
+
+  const seg = `<div class="fbar" style="align-items:center;margin:0">${[7, 30, 90].map(n => `<button class="btn2${ovDays === n ? " on" : ""}" onclick="setOvDays(${n})">${t("d" + n)}</button>`).join("")}<span class="sub2">${t("ov.compare")}</span><span class="sub2" style="margin-left:auto">${t("ov.updated", {t: ovAt ? fmtDT(ovAt).split(", ")[1] : ""})}</span><button class="btn2" onclick="loadDash()">${t("ov.refresh")}</button></div>`;
+  const share = P.orders_created ? Math.round(P.orders_completed / P.orders_created * 100) : 0;
+  const kpi = (l, v, dHtml) => `<div class="ov-kpi"><div class="l">${l}</div><div class="v">${v}</div><div class="d">${dHtml}</div></div>`;
+  const kpis = `<div class="ov-kpis">
+    ${kpi(t("kpi.created"), fmtInt(P.orders_created), ovDelta(P.orders_created, P.orders_created_prev))}
+    ${kpi(t("kpi.completed"), fmtInt(P.orders_completed), `<span class="chip flat">${t("kpi.delivered", {p: share})}</span><span class="sub2">${t("kpi.ofCreated")}</span>`)}
+    ${kpi(t("kpi.turnover"), fmtMoney(P.turnover), ovDelta(P.turnover, P.turnover_prev))}
+    ${kpi(t("kpi.active"), fmtInt(P.active_users), `<span class="chip flat">${t("kpi.of", {n: fmtInt(T.users)})}</span><span class="sub2">${lang === "ru" && T.users % 10 === 1 && T.users % 100 !== 11 ? t("kpi.user1") : t("kpi.users")}</span>`)}
+  </div>`;
+
+  // Заявка, которая ищет водителя неделю и дольше, уже не «ждёт», а зависла: выделяем.
+  const items = [
+    [A.stale_orders, t("att.stale"), t("att.staleNote", {n: ovAge(A.oldest_stale_days, "days")}), "goOrders('search')", A.oldest_stale_days >= 7],
+    [A.pending_docs, t("att.docs"), t("att.docsNote", {n: ovAge(A.oldest_doc_days, "days")}), "go('docs')", false],
+    [A.open_tickets, t("att.tickets"), t("att.ticketsNote", {n: ovAge(A.oldest_ticket_hours, "hours")}), "go('support')", false],
+    [A.deletion_requests, t("att.deletion"), t("att.deletionNote", {n: ovAge(A.oldest_deletion_days, "days")}), "go('deletion')", false]
+  ].filter(x => x[0] > 0);
+  const att = `<section class="ov-card"><h3>${t("att.title")}</h3>${items.length ? items.map(x =>
+    `<div class="att${x[4] ? " urgent" : ""}"><span class="n">${x[0]}</span><div class="tx"><b>${x[1]}</b>${x[4] ? `<span class="chip red" style="margin:4px 0">${t("att.urgent")}</span>` : ""}<span class="sub2" style="display:block">${x[2]}</span></div><button class="btn2" onclick="${x[3]}">${t("att.open")}</button></div>`).join("")
+    : `<p class="sub2" style="margin:12px 0 0">${t("att.none")}</p>`}</section>`;
+
+  const total = N.searching + N.awaiting_confirm + N.on_the_way;
+  const parts = [[N.searching, "#C98A00", t("now.search")], [N.awaiting_confirm, "#6B4FD8", t("now.confirm")], [N.on_the_way, "#1557C0", t("now.way")]];
+  const now = `<section class="ov-card"><h3 style="margin-bottom:12px">${t("now.title")}</h3>${total ?
+    `<div class="stack" aria-hidden="true">${parts.filter(p => p[0] > 0).map(p => `<div style="flex:${p[0]};background:${p[1]}"></div>`).join("")}</div>` : `<p class="sub2">${t("now.none")}</p>`}
+    ${parts.map(p => `<div class="lg"><i style="background:${p[1]}"></i><span>${p[2]}</span><b>${p[0]}</b></div>`).join("")}</section>`;
+
+  const routes = `<section class="ov-card"><h3 style="margin-bottom:12px">${t("rt.title")}</h3>${d.routes.length ? `<div class="tscroll"><table>
+    <thead><tr><th>${t("rt.route")}</th><th>${t("rt.orders")}</th><th>${t("rt.done")}</th><th>${t("rt.avg")}</th></tr></thead><tbody>${d.routes.map(r =>
+      `<tr><td><b>${esc(r.from)} → ${esc(r.to)}</b></td><td>${r.orders}</td><td>${r.orders ? Math.round(r.completed / r.orders * 100) : 0}%</td><td>${r.avg_price ? fmtMoney(r.avg_price) + " " + t("sum") : "–"}</td></tr>`).join("")}</tbody></table></div>`
+    : `<p class="sub2">${t("rt.none")}</p>`}</section>`;
+
+  document.getElementById("ovWrap").innerHTML = `<div class="ov">${band}<div class="ov-two">${mapCard}${feed}</div><div class="ov-row">${months}${goals}</div>${seg}${kpis}<div class="ov-row">${att}<div style="display:flex;flex-direction:column;gap:16px;min-width:0">${now}${routes}</div></div></div>`;
+  drawOvMap();
+}
+// ============ ОБЩИЙ ПОИСК И КАРТОЧКА ЧЕЛОВЕКА ============
+let gTimer = null, gSeq = 0, gUsers = [];
+function onGSearch(){
+  clearTimeout(gTimer);
+  const q = document.getElementById("gq").value.trim(), box = document.getElementById("gResults");
+  if(q.length < 2){ box.style.display = "none"; return; }
+  gTimer = setTimeout(async () => {
+    const seq = ++gSeq;
+    try{
+      const r = await api("/admin/search?q=" + encodeURIComponent(q));
+      if(seq !== gSeq) return;
+      const d = r.data || r; gUsers = d.users || [];
+      const orders = (d.orders || []).map(o => `<button onclick="gOpenOrder('${esc(o.order_number)}')"><b>${t("gs.order")} ${esc(o.order_number || "–")}</b><span class="sub2">${esc(o.from_region)} → ${esc(o.to_region)} · ${t("st." + (o.status === "driver_picked" && o.confirm_state === "pending" ? "pending" : o.status))}</span></button>`).join("");
+      const users = gUsers.map((u, i) => `<button onclick="openUserCard(${i})"><b>${esc(u.full_name || "–")}</b><span class="sub2">${t("r." + u.role)} · ${esc(telFmt(u.phone))}</span></button>`).join("");
+      box.innerHTML = orders || users ? (orders ? `<h4>${t("nav.orders")}</h4>${orders}` : "") + (users ? `<h4>${t("gs.users")}</h4>${users}` : "") : `<p class="sub2" style="margin:10px 12px">${t("gs.none")}</p>`;
+      box.style.display = "block";
+    }catch(e){ box.style.display = "none"; }
+  }, 300);
+}
+function gClose(){ document.getElementById("gResults").style.display = "none"; }
+document.addEventListener("click", e => { if(!e.target.closest || !e.target.closest("#gSearch")) gClose(); });
+function gOpenOrder(number){
+  gClose(); document.getElementById("gq").value = "";
+  ordersStatus = "all"; document.getElementById("orderSearch").value = number; go("orders");
+}
+let cardUser = null, cardAsk = false;
+function openUserCard(i){ gClose(); document.getElementById("gq").value = ""; cardUser = gUsers[i]; cardAsk = false; renderUserCard(); }
+function closeUserCard(){ cardUser = null; document.getElementById("userCard").innerHTML = ""; }
+function renderUserCard(){
+  // pending — человек получил код, но анкету не заполнил: блокировать нечего, а разблокировка сделала бы его активным.
+  const u = cardUser, blocked = u.status === "blocked", pending = u.status === "pending";
+  const dt = v => v ? fmtDateLong(new Date(v)) : t("u.never");
+  document.getElementById("userCard").innerHTML = `<button class="ucard-veil" aria-label="${t("close")}" onclick="closeUserCard()"></button>
+    <aside class="ucard" role="dialog" aria-label="${esc(u.full_name)}">
+      <div style="display:flex;align-items:center;gap:12px"><h3>${esc(u.full_name || "–")}</h3><button class="btn2" onclick="closeUserCard()">${t("close")}</button></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="chip flat">${t("r." + u.role)}</span><span class="chip ${blocked ? "down" : pending ? "flat" : "up"}">${t(blocked ? "u.blocked" : pending ? "u.pending" : "u.active")}</span></div>
+      <dl><div><dt>${t("u.phone")}</dt><dd><a href="tel:${esc(u.phone)}">${esc(telFmt(u.phone))}</a></dd></div><div><dt>${t("u.region")}</dt><dd>${esc(normRegion(u.region) || "–")}</dd></div>
+        <div><dt>${t("u.since")}</dt><dd>${dt(u.created_at)}</dd></div><div><dt>${t("u.seen")}</dt><dd>${dt(u.last_seen_at)}</dd></div>
+        <div><dt>${t("u.orders")}</dt><dd>${fmtInt(u.orders)}</dd></div></dl>
+      <div style="margin-top:auto;border-top:1px solid var(--line);padding-top:16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center">${
+        pending ? `<span class="sub2">${t("u.pendingNote")}</span>`
+        : blocked ? `<button class="btn2" onclick="setUserBlock(false)">${t("u.unblock")}</button>`
+        : cardAsk ? `<b style="flex:1 1 100%">${t("u.blockQ")}</b><button class="btn2 danger" onclick="setUserBlock(true)">${t("yes")}</button><button class="btn2" onclick="cardAsk=false;renderUserCard()">${t("no")}</button>`
+        : `<button class="btn2 danger" onclick="cardAsk=true;renderUserCard()">${t("u.block")}</button>`}</div>
+    </aside>`;
+}
+async function setUserBlock(block){
+  try{
+    await api(`/admin/users/${cardUser.id}/${block ? "block" : "unblock"}`, {method:"PATCH"});
+    cardUser.status = block ? "blocked" : "active"; cardAsk = false; renderUserCard();
+  }catch(e){ alert(e.message); }
+}
+async function loadDashLegacy(el){
+  if(!el.innerHTML) el.innerHTML = `<div class="empty"><span class="spin"></span> ${t("loading")}</div>`;
+  try{
+    const [dr, fr] = await Promise.all([api("/fleet/dashboard"), api("/fleet").catch(() => ({}))]);
+    const d = dr.data || dr, f = fr.data || fr || {};
+    const tot = (v, l) => `<div><div class="v">${fmtInt(v)}</div><div class="l">${l}</div></div>`;
+    el.innerHTML = `<div class="ov"><section class="ov-band"><div class="ov-head" style="margin:0"><h3>${esc(f.name || t("fl.title"))}</h3><span class="asof">${t("fl.trucks", {n: fmtInt(d.trucks_total)})} · ${t("ov.asof", {date: fmtDateLong(new Date())})}</span></div>
+      <div class="ov-tot">${tot(d.drivers_total, t("fl.drivers"))}${tot(d.free, t("fl.free"))}${tot(d.in_trip, t("fl.trip"))}${tot(d.trips_this_month, t("fl.month"))}</div></section>
+      <div class="fbar" style="margin:0"><button class="btn2" onclick="go('people')">${t("nav.drivers")}</button><button class="btn2" onclick="go('orders')">${t("nav.orders")}</button><button class="btn2" onclick="go('map')">${t("nav.map")}</button></div></div>`;
+  }catch(e){ el.innerHTML = `<div class="empty">${t("error")}: ${esc(e.message)}</div>`; }
 }
 
 // ============ ОБЪЯВЛЕНИЯ ДОСКИ ============
@@ -1520,7 +2256,7 @@ async function pickPoint(lat, lng){
             <td>${d.phone ? `<a href="tel:${esc(d.phone)}">${esc(d.phone)}</a>` : "—"}</td>
             <td>${d.distance_km} км</td>
             <td style="color:var(--muted)">${new Date(d.seen_at).toLocaleString("ru-RU")}</td>
-            <td>${d.can_push ? "✓" : "—"}</td>
+            <td>${d.can_push ? "Да" : "–"}</td>
           </tr>`).join("")}
         </tbody></table></div>`;
   }catch(e){
@@ -1773,6 +2509,7 @@ async function showAdsOnMap(){
 }
 
 // ============ АВТОВХОД ============
+applyI18n();
 if(token && (role==="admin"||role==="fleet_owner")){ startApp(); }
 </script>
 </body>

@@ -33,6 +33,7 @@ type Router struct {
 	releaseHandler     *handler.AppReleaseHandler
 	engageHandler      *handler.EngageHandler
 	analyticsHandler   *handler.AnalyticsHandler
+	overviewHandler    *handler.OverviewHandler
 	notifHandler       *handler.NotificationHandler
 	touchLastSeen      func(uuid.UUID, string)
 }
@@ -40,6 +41,13 @@ type Router struct {
 // SetAnalytics подключает продуктовые метрики для админки.
 func (r *Router) SetAnalytics(h *handler.AnalyticsHandler) *Router {
 	r.analyticsHandler = h
+	return r
+}
+
+// SetOverview подключает сводку первого экрана панели и список заявок
+// с заказчиком и водителем.
+func (r *Router) SetOverview(h *handler.OverviewHandler) *Router {
+	r.overviewHandler = h
 	return r
 }
 
@@ -281,7 +289,14 @@ func (r *Router) Setup() *gin.Engine {
 		admin.GET("/users", r.adminHandler.ListUsers)
 		admin.PATCH("/users/:id/block", r.adminHandler.BlockUser)
 		admin.PATCH("/users/:id/unblock", r.adminHandler.UnblockUser)
-		admin.GET("/orders", r.adminHandler.ListOrders)
+		if r.overviewHandler != nil {
+			admin.GET("/overview", r.overviewHandler.Get)
+			admin.GET("/orders", r.overviewHandler.Orders)
+			admin.GET("/search", r.overviewHandler.Search)
+			admin.PUT("/goals", r.overviewHandler.PutGoals)
+		} else {
+			admin.GET("/orders", r.adminHandler.ListOrders)
+		}
 		// Кто сейчас рядом с точкой и рассылка им «заявка поблизости»
 		admin.GET("/app/releases", r.releaseHandler.List)
 		admin.POST("/app/releases", r.releaseHandler.Create)

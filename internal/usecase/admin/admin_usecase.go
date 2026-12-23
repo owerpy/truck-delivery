@@ -139,6 +139,9 @@ func (uc *adminUseCase) GetStats(ctx context.Context) (*Stats, error) {
 	fleetRole := entity.RoleFleetOwner
 	blockedStatus := entity.UserStatusBlocked
 	createdStatus := entity.OrderStatusCreated
+	// Заявка ждёт водителя и пока создана, и пока идёт поиск. Раньше считали
+	// только созданные, а заявка сразу уходит в поиск, и плитка показывала ноль.
+	searchingStatus := entity.OrderStatusSearching
 
 	return &Stats{
 		TotalUsers:      totalUsers,
@@ -152,6 +155,6 @@ func (uc *adminUseCase) GetStats(ctx context.Context) (*Stats, error) {
 		FleetOwners: countUsers(&fleetRole, nil),
 		Blocked:     countUsers(nil, &blockedStatus),
 		OrdersTotal: countOrders(nil),
-		OrdersOpen:  countOrders(&createdStatus),
+		OrdersOpen:  countOrders(&createdStatus) + countOrders(&searchingStatus),
 	}, nil
 }

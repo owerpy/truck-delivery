@@ -179,7 +179,8 @@ func main() {
 			defer cancel()
 			_ = userRepo.TouchLastSeen(ctx, id, source)
 		},
-	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db)))
+	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db))).
+		SetOverview(handler.NewOverviewHandler(postgres.NewOverviewRepo(db)))
 
 	port := cfg.App.Port
 	if port == 0 {
