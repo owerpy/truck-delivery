@@ -305,10 +305,13 @@ func (h *OrderHandler) Cancel(c *gin.Context) {
 	}
 	role := middleware.MustRole(c)
 	// Запоминаем назначенного водителя ДО отмены, чтобы уведомить его.
-	var driverUserID uuid.UUID
-	if pre, _ := h.uc.GetByID(context.Background(), id, uuid.Nil, entity.RoleAdmin); pre != nil && pre.AssignedDriverID != nil {
-		if prof, derr := h.driverRepo.GetByID(context.Background(), *pre.AssignedDriverID); derr == nil && prof != nil {
-			driverUserID = prof.UserID
+	var driverUserID, customerID uuid.UUID
+	if pre, _ := h.uc.GetByID(context.Background(), id, uuid.Nil, entity.RoleAdmin); pre != nil {
+		customerID = pre.CustomerID
+		if pre.AssignedDriverID != nil {
+			if prof, derr := h.driverRepo.GetByID(context.Background(), *pre.AssignedDriverID); derr == nil && prof != nil {
+				driverUserID = prof.UserID
+			}
 		}
 	}
 	if err := h.uc.Cancel(c.Request.Context(), id, middleware.MustUserID(c), role); err != nil {
@@ -324,6 +327,18 @@ func (h *OrderHandler) Cancel(c *gin.Context) {
 		go h.notifUC.NotifyUser(context.Background(), driverUserID,
 			"Заявка отменена ❌", "Заказчик отменил заявку",
 			map[string]string{"order_id": id.String(), "type": "order_cancelled"})
+	}
+	// Отменил сотрудник сервиса — сообщаем обоим: иначе заявка просто исчезает.
+	if (role == entity.RoleAdmin || role == entity.RoleDispatcher) && h.notifUC != nil {
+		data := map[string]string{"order_id": id.String(), "type": "order_cancelled"}
+		if customerID != uuid.Nil {
+			go h.notifUC.NotifyUser(context.Background(), customerID,
+				"Заявка отменена", "Заявку отменила служба поддержки. Если это ошибка, напишите нам в поддержку.", data)
+		}
+		if driverUserID != uuid.Nil {
+			go h.notifUC.NotifyUser(context.Background(), driverUserID,
+				"Заявка отменена ❌", "Заявку отменила служба поддержки.", data)
+		}
 	}
 	dto.NoContent(c)
 }

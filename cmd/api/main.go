@@ -168,6 +168,7 @@ func main() {
 	nearbyHandler := handler.NewNearbyHandler(geoRepo, fcmSender)
 	releaseHandler := handler.NewAppReleaseHandler(postgres.NewAppReleaseRepo(db))
 
+	overviewRepo := postgres.NewOverviewRepo(db)
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
@@ -180,7 +181,7 @@ func main() {
 			_ = userRepo.TouchLastSeen(ctx, id, source)
 		},
 	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db))).
-		SetOverview(handler.NewOverviewHandler(postgres.NewOverviewRepo(db)))
+		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo)
 
 	port := cfg.App.Port
 	if port == 0 {
@@ -214,6 +215,12 @@ func main() {
 		resTick = time.Duration(v) * time.Second
 	}
 	orderUC.StartReservationWorker(cleanupCtx, orderUseCase, notifUseCase, logger.L(), resTick)
+	// Зависшие заявки: закрываются по правилу из панели (по умолчанию правило выключено).
+	staleTick := time.Hour
+	if v, err := strconv.Atoi(os.Getenv("STALE_TICK_SEC")); err == nil && v > 0 {
+		staleTick = time.Duration(v) * time.Second
+	}
+	orderUC.StartStaleWorker(cleanupCtx, orderUseCase, overviewRepo, notifUseCase, logger.L(), staleTick)
 
 	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
 	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)

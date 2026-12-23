@@ -14,6 +14,7 @@ import (
 
 // OverviewSource — сводка для первого экрана панели и заявки с людьми.
 type OverviewSource interface {
+	PanelSource
 	Overview(ctx context.Context, days int, now time.Time) (*entity.Overview, error)
 	AdminOrders(ctx context.Context, statuses, q string, limit, offset int) ([]entity.AdminOrder, int64, error)
 	SearchUsers(ctx context.Context, q string, limit int) ([]entity.AdminSearchUser, error)

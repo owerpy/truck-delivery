@@ -12,6 +12,8 @@ import (
 )
 
 type Router struct {
+	auditSink          middleware.AuditSink
+	staffSource        middleware.StaffSource
 	engine             *gin.Engine
 	jwtSvc             *jwt.Service
 	authHandler        *handler.AuthHandler
@@ -48,6 +50,13 @@ func (r *Router) SetAnalytics(h *handler.AnalyticsHandler) *Router {
 // с заказчиком и водителем.
 func (r *Router) SetOverview(h *handler.OverviewHandler) *Router {
 	r.overviewHandler = h
+	return r
+}
+
+// SetPanelGuards подключает журнал действий и роли сотрудников панели.
+func (r *Router) SetPanelGuards(audit middleware.AuditSink, staff middleware.StaffSource) *Router {
+	r.auditSink = audit
+	r.staffSource = staff
 	return r
 }
 
@@ -162,6 +171,11 @@ func (r *Router) Setup() *gin.Engine {
 	api.POST("/account/delete-request", r.authHandler.RequestDeletion)
 	api.POST("/me/invite-code", authMW, r.authHandler.RefreshInviteCode)
 
+	// Сотрудник панели меняет заявки только с ролью, которой это разрешено.
+	staffWrite := gin.HandlerFunc(func(c *gin.Context) { c.Next() })
+	if r.staffSource != nil {
+		staffWrite = middleware.StaffWrite(r.staffSource)
+	}
 	orders := api.Group("/orders")
 	orders.Use(authMW)
 	{
@@ -169,11 +183,11 @@ func (r *Router) Setup() *gin.Engine {
 		orders.POST("", middleware.RequireRole(entity.RoleCustomer), r.orderHandler.Create)
 		orders.GET("/:id", r.orderHandler.GetByID)
 		orders.GET("/:id/market", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), r.orderHandler.Market)
-		orders.PATCH("/:id/cancel", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), r.orderHandler.Cancel)
+		orders.PATCH("/:id/cancel", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), staffWrite, r.orderHandler.Cancel)
 		orders.PATCH("/:id/accept", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Accept)
 		orders.PATCH("/:id/release", middleware.RequireRole(entity.RoleDriver), r.orderHandler.ReleaseReservation)
-		orders.PATCH("/:id/confirm-driver", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), r.orderHandler.ConfirmDriver)
-		orders.PATCH("/:id/decline-driver", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), r.orderHandler.DeclineDriver)
+		orders.PATCH("/:id/confirm-driver", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), staffWrite, r.orderHandler.ConfirmDriver)
+		orders.PATCH("/:id/decline-driver", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), staffWrite, r.orderHandler.DeclineDriver)
 		orders.PATCH("/:id/to-pickup", middleware.RequireRole(entity.RoleDriver), r.orderHandler.ToPickup)
 		orders.PATCH("/:id/arrived", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Arrived)
 		orders.PATCH("/:id/loading", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Loading)
@@ -280,6 +294,12 @@ func (r *Router) Setup() *gin.Engine {
 
 	admin := api.Group("/admin")
 	admin.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
+	if r.staffSource != nil {
+		admin.Use(middleware.StaffAccess(r.staffSource))
+	}
+	if r.auditSink != nil {
+		admin.Use(middleware.Audit(r.auditSink))
+	}
 	{
 		admin.GET("/stats", r.adminHandler.GetStats)
 		if r.analyticsHandler != nil {
@@ -294,6 +314,19 @@ func (r *Router) Setup() *gin.Engine {
 			admin.GET("/orders", r.overviewHandler.Orders)
 			admin.GET("/search", r.overviewHandler.Search)
 			admin.PUT("/goals", r.overviewHandler.PutGoals)
+			admin.GET("/people", r.overviewHandler.People)
+			admin.GET("/people/:id", r.overviewHandler.Person)
+			admin.GET("/orders/:id", r.overviewHandler.Order)
+			// Отмена из панели идёт через этот адрес, чтобы попасть в журнал действий.
+			admin.PATCH("/orders/:id/cancel", r.orderHandler.Cancel)
+			admin.GET("/audit", r.overviewHandler.Audit)
+			admin.GET("/system", r.overviewHandler.System)
+			admin.PUT("/rules/stale", r.overviewHandler.PutStaleRule)
+			admin.GET("/team", r.overviewHandler.Team)
+			admin.POST("/team/enable", r.overviewHandler.TeamEnable)
+			admin.POST("/team", r.overviewHandler.TeamAdd)
+			admin.PATCH("/team/:id", r.overviewHandler.TeamSetRole)
+			admin.DELETE("/team/:id", r.overviewHandler.TeamRemove)
 		} else {
 			admin.GET("/orders", r.adminHandler.ListOrders)
 		}
