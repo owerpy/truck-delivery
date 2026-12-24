@@ -94,6 +94,11 @@ func main() {
 	provider := strings.ToLower(strings.TrimSpace(cfg.SMS.Provider))
 	hasEskiz := cfg.SMS.Email != "" && cfg.SMS.Password != ""
 	switch {
+	case provider == "off" || provider == "disabled":
+		// SMS выключены намеренно (например, пока Eskiz не одобрил текст):
+		// код приходит только в Telegram, приложение ведёт человека в бота.
+		smsSender = sms.NewDisabledSender()
+		logger.L().Warn("SMS: выключены настройкой SMS_PROVIDER=" + provider + " — код приходит только в Telegram")
 	case provider == "eskiz" || (provider == "" && hasEskiz):
 		eskiz := sms.NewEskizSender(cfg.SMS.Email, cfg.SMS.Password, os.Getenv("ESKIZ_FROM"))
 		smsSender = eskiz
@@ -147,7 +152,8 @@ func main() {
 	// Коды входа уходят в Telegram тем, кто делился номером с ботом.
 	authUseCase.SetTelegramSender(tgBot)
 
-	authHandler := handler.NewAuthHandler(authUseCase, os.Getenv("TELEGRAM_BOT_TOKEN"))
+	authHandler := handler.NewAuthHandler(authUseCase, os.Getenv("TELEGRAM_BOT_TOKEN")).
+		SetBotUsername(os.Getenv("TELEGRAM_BOT_USERNAME"))
 	engageService := engageUC.New(postgres.NewEngageRepo(db), userRepo, driverRepo, fleetRepo, vehicleRepo, ratingRepo, notifUseCase)
 	orderHandler := handler.NewOrderHandlerWithDriver(orderUseCase, driverRepo, userRepo, vehicleRepo, ratingRepo, notifUseCase).
 		SetEngage(engageService)
@@ -227,9 +233,12 @@ func main() {
 
 	// Telegram-бот: контакты для входа + Live Location водителей + уведомления.
 	tgBridge := tgbridge.New(telegramRepo, driverRepo, orderRepo, geoRepo, logger.L())
-	tgBot.OnContact = func(ctx context.Context, tgID int64, phone string) {
+	tgBot.OnContact = func(ctx context.Context, tgID int64, phone string) string {
 		_ = telegramRepo.UpsertContact(ctx, tgID, phone)
+		// Если приложение ждёт вход по этому номеру (SMS не ушло) — бот сразу присылает код.
+		return authUseCase.TelegramContact(ctx, tgID, phone)
 	}
+	tgBot.OnStart = authUseCase.TelegramStart
 	tgBot.OnLocation = tgBridge.HandleLocation
 	tgBot.Start(cleanupCtx)
 

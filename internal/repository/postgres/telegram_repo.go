@@ -64,7 +64,9 @@ func (r *TelegramRepo) HasContactByPhone(ctx context.Context, phone string) bool
 func (r *TelegramRepo) GetTelegramIDByPhone(ctx context.Context, phone string) (int64, bool) {
 	var id int64
 	err := r.db.Pool.QueryRow(ctx,
-		`SELECT telegram_id FROM telegram_contacts WHERE phone = $1
+		`SELECT telegram_id FROM telegram_contacts
+		  WHERE regexp_replace(phone, '\D', '', 'g') = regexp_replace($1, '\D', '', 'g')
+		    AND regexp_replace($1, '\D', '', 'g') <> ''
 		  ORDER BY updated_at DESC NULLS LAST LIMIT 1`, phone).Scan(&id)
 	if err != nil {
 		return 0, false

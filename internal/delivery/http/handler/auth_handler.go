@@ -23,10 +23,29 @@ import (
 type AuthHandler struct {
 	uc         authUC.UseCase
 	tgBotToken string
+	botName    string // имя бота без @ — для ссылки "получить код в Telegram"
 }
 
 func NewAuthHandler(uc authUC.UseCase, telegramBotToken string) *AuthHandler {
 	return &AuthHandler{uc: uc, tgBotToken: telegramBotToken}
+}
+
+// SetBotUsername задаёт имя бота: без него ссылку на бота собрать не из чего.
+func (h *AuthHandler) SetBotUsername(name string) *AuthHandler {
+	h.botName = strings.TrimPrefix(strings.TrimSpace(name), "@")
+	return h
+}
+
+// botLink — ссылка на бота с меткой входа: по ней бот понимает, какой номер
+// ждёт приложение. Без метки — просто ссылка на бота.
+func (h *AuthHandler) botLink(token string) string {
+	if h.botName == "" {
+		return ""
+	}
+	if token == "" {
+		return "https://t.me/" + h.botName
+	}
+	return "https://t.me/" + h.botName + "?start=" + authUC.TelegramStartPrefix + token
 }
 
 // POST /api/v1/auth/send-otp
@@ -36,14 +55,20 @@ func (h *AuthHandler) SendOTP(c *gin.Context) {
 		dto.BadRequest(c, err.Error())
 		return
 	}
-	channel, err := h.uc.SendOTP(c.Request.Context(), req.Phone, parseAuthRole(req.Role), req.Channel)
+	sent, err := h.uc.SendOTP(c.Request.Context(), req.Phone, parseAuthRole(req.Role), req.Channel)
 	if err != nil {
 		h.sendOTPError(c, req.Phone, err)
 		return
 	}
 	// Сообщаем, куда ушёл код: иначе человек будет ждать SMS,
 	// пока сообщение лежит в Telegram.
-	dto.OK(c, gin.H{"message": "otp sent", "channel": channel})
+	out := gin.H{"message": "otp sent", "channel": sent.Channel}
+	if sent.SMSFailed {
+		// SMS не ушло — код отправлен в Telegram. Приложение говорит об этом прямо.
+		out["sms_failed"] = true
+		logger.L().Warn("SMS не ушло — код отправлен в Telegram", zap.String("phone", maskPhone(req.Phone)))
+	}
+	dto.OK(c, out)
 }
 
 // sendOTPError — понятный ответ вместо "ошибка сервера". code — для
@@ -52,7 +77,37 @@ func (h *AuthHandler) SendOTP(c *gin.Context) {
 func (h *AuthHandler) sendOTPError(c *gin.Context, phone string, err error) {
 	var rl *authUC.RateLimitError
 	var de *authUC.DeliveryError
+	var tl *authUC.TelegramLinkError
 	switch {
+	case errors.As(err, &tl):
+		// SMS не ушло (или человек сам попросил Telegram), а номер с ботом не
+		// связан. Отдаём ссылку на бота: поделится номером — код придёт туда.
+		status, msg := http.StatusBadGateway, "Не удалось отправить SMS. Сейчас код отправляем в Telegram: "
+		switch tl.Reason {
+		case "sms_unavailable":
+			status, msg = http.StatusServiceUnavailable, "Отправка SMS пока недоступна. Сейчас код отправляем в Telegram: "
+		case "telegram_link_required":
+			status, msg = http.StatusConflict, "Этот номер ещё не связан с нашим Telegram-ботом. Чтобы получить код: "
+		}
+		where := "нашего Telegram-бота"
+		if h.botName != "" {
+			where = "в Telegram бота @" + h.botName
+		}
+		msg += "откройте " + where + " и поделитесь номером – код придёт туда. " +
+			"Номер в Telegram должен совпадать с введённым."
+		if tl.Err != nil {
+			logger.L().Error("SMS с кодом не доставлено — предложен вход через Telegram",
+				zap.String("phone", maskPhone(phone)), zap.String("reason", tl.Reason), zap.Error(tl.Err))
+		} else {
+			logger.L().Info("код запрошен в Telegram, номер с ботом не связан",
+				zap.String("phone", maskPhone(phone)))
+		}
+		out := gin.H{"error": msg, "code": tl.Reason, "telegram": "link_required"}
+		if link := h.botLink(tl.Token); link != "" {
+			out["bot_link"] = link
+			out["bot_username"] = h.botName
+		}
+		c.JSON(status, out)
 	case errors.As(err, &rl):
 		secs := int(rl.RetryAfter.Round(time.Second) / time.Second)
 		if secs < 1 {

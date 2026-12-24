@@ -71,6 +71,8 @@ services:
       # SMS с кодом через Eskiz: включаются сами, если заданы логин и пароль
       # (секреты GitHub SMS_EMAIL/SMS_PASSWORD или .env на сервере).
       # SMS_OTP_TEXT — текст, одобренный в кабинете Eskiz; {code} заменяется кодом.
+      # SMS_PROVIDER=off выключает SMS: код приходит только в Telegram, приложение
+      # ведёт человека в бота (например, пока Eskiz не одобрил текст).
       SMS_PROVIDER:       ${SMS_PROVIDER:-}
       SMS_EMAIL:          ${SMS_EMAIL:-}
       SMS_PASSWORD:       ${SMS_PASSWORD:-}

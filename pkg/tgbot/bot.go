@@ -27,7 +27,13 @@ type Bot struct {
 	webappURL string
 
 	// Колбэки в приложение.
-	OnContact  func(ctx context.Context, telegramID int64, phone string)
+	// OnContact — человек поделился своим номером. Непустой ответ заменяет
+	// обычное "номер получен" (например, код для входа в приложение).
+	OnContact func(ctx context.Context, telegramID int64, phone string) string
+	// OnStart — бота открыли по ссылке с параметром (t.me/<бот>?start=…).
+	// Возвращает ответ и нужно ли показать кнопку "Поделиться номером";
+	// пустой ответ — обычное приветствие.
+	OnStart    func(ctx context.Context, telegramID int64, payload string) (string, bool)
 	OnLocation func(ctx context.Context, telegramID int64, lat, lng, accuracy float64)
 }
 
@@ -128,8 +134,16 @@ func (b *Bot) handle(ctx context.Context, u update) {
 	switch {
 	case msg.Contact != nil:
 		// Принимаем только СВОЙ контакт (не чужой из адресной книги).
-		if msg.Contact.UserID == tgID && b.OnContact != nil {
-			b.OnContact(ctx, tgID, normalizePhone(msg.Contact.PhoneNumber))
+		if msg.Contact.UserID != tgID {
+			// Раньше бот молчал, и человек не понимал, почему ничего не происходит.
+			_ = b.send(ctx, msg.Chat.ID, "Нужен ваш собственный номер: нажмите кнопку \"Поделиться номером\" ниже.", contactKeyboard())
+			return
+		}
+		if b.OnContact != nil {
+			if reply := b.OnContact(ctx, tgID, normalizePhone(msg.Contact.PhoneNumber)); reply != "" {
+				_ = b.send(ctx, msg.Chat.ID, reply, removeKeyboard())
+				return
+			}
 			b.afterContact(ctx, msg.Chat.ID)
 		}
 	case msg.Location != nil:
@@ -140,10 +154,35 @@ func (b *Bot) handle(ctx context.Context, u update) {
 			}
 			b.OnLocation(ctx, tgID, msg.Location.Lat, msg.Location.Lng, acc)
 		}
-	case msg.Text == "/start":
+	case msg.Text == "/start" || strings.HasPrefix(msg.Text, "/start "):
+		// По ссылке из приложения приходит "/start <параметр>" — раньше такой
+		// текст не распознавался, и бот не отвечал вовсе.
+		payload := strings.TrimSpace(strings.TrimPrefix(msg.Text, "/start"))
+		if payload != "" && b.OnStart != nil {
+			if reply, askContact := b.OnStart(ctx, tgID, payload); reply != "" {
+				var kb any = removeKeyboard()
+				if askContact {
+					kb = contactKeyboard()
+				}
+				_ = b.send(ctx, msg.Chat.ID, reply, kb)
+				return
+			}
+		}
 		b.sendStart(ctx, msg.Chat.ID)
 	}
 }
+
+func contactKeyboard() map[string]any {
+	return map[string]any{
+		"keyboard": [][]map[string]any{{
+			{"text": "📱 Поделиться номером", "request_contact": true},
+		}},
+		"resize_keyboard":   true,
+		"one_time_keyboard": true,
+	}
+}
+
+func removeKeyboard() map[string]any { return map[string]any{"remove_keyboard": true} }
 
 func normalizePhone(p string) string {
 	if p == "" {
@@ -158,15 +197,8 @@ func normalizePhone(p string) string {
 // ── отправка ──
 
 func (b *Bot) sendStart(ctx context.Context, chatID int64) {
-	kb := map[string]any{
-		"keyboard": [][]map[string]any{{
-			{"text": "📱 Поделиться номером", "request_contact": true},
-		}},
-		"resize_keyboard":   true,
-		"one_time_keyboard": true,
-	}
 	text := "Karvon\n\nЧтобы войти в приложение, поделитесь номером телефона — нажмите кнопку ниже."
-	_ = b.send(ctx, chatID, text, kb)
+	_ = b.send(ctx, chatID, text, contactKeyboard())
 }
 
 func (b *Bot) afterContact(ctx context.Context, chatID int64) {
