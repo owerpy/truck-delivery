@@ -3,6 +3,7 @@ package handler
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/truck-delivery/platform/internal/domain/repository"
 	notifUC "github.com/truck-delivery/platform/internal/usecase/notification"
 	orderUC "github.com/truck-delivery/platform/internal/usecase/order"
+	"github.com/truck-delivery/platform/pkg/geo"
 	"github.com/truck-delivery/platform/pkg/pagination"
 )
 
@@ -671,6 +673,7 @@ func mapOrder(o *entity.Order) dto.OrderResponse {
 	return dto.OrderResponse{
 		ID: o.ID.String(), OrderNumber: o.OrderNumber, CustomerID: o.CustomerID.String(),
 		AssignedDriverID: assignedDriver,
+		DistanceKm:       orderKm(o),
 		Waypoints:        wps,
 		FromCountry:      o.FromCountry, FromRegion: o.FromRegion,
 		ToCountry: o.ToCountry, ToRegion: o.ToRegion,
@@ -701,4 +704,21 @@ func reservedUntil(o *entity.Order) *string {
 	}
 	s := o.ReservedUntil.UTC().Format(time.RFC3339)
 	return &s
+}
+
+// orderKm — расстояние заявки по дорогам через все точки; 0, если какой-то области нет в справочнике.
+func orderKm(o *entity.Order) float64 {
+	regions := []string{o.FromRegion, o.ToRegion}
+	if len(o.Waypoints) >= 2 {
+		regions = regions[:0]
+		for _, w := range o.Waypoints {
+			regions = append(regions, w.Region)
+		}
+	}
+	for _, r := range regions {
+		if !geo.KnownRegion(r) {
+			return 0
+		}
+	}
+	return math.Round(geo.RouteKm(regions))
 }

@@ -168,6 +168,7 @@ type OrderResponse struct {
 	ScheduledAt         *string            `json:"scheduled_at"`
 	Status              string             `json:"status"`
 	TotalCost           *float64           `json:"total_cost"`
+	DistanceKm          float64            `json:"distance_km,omitempty"` // по дорогам, через все точки
 	WaitingMinutes      int                `json:"waiting_minutes"`
 	WaitingSurchargeUzs float64            `json:"waiting_surcharge_uzs"`
 	CreatedAt           string             `json:"created_at"`

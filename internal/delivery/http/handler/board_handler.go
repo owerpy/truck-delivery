@@ -1,6 +1,8 @@
 package handler
 
 import (
+	"context"
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -10,14 +12,56 @@ import (
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/internal/usecase/board"
+	"github.com/truck-delivery/platform/internal/usecase/tariff"
+	"github.com/truck-delivery/platform/pkg/geo"
 )
 
 type BoardHandler struct {
-	uc board.UseCase
+	uc     board.UseCase
+	quoter AdQuoter
 }
 
-func NewBoardHandler(uc board.UseCase) *BoardHandler {
-	return &BoardHandler{uc: uc}
+// AdQuoter — ориентир цены перевозки (тарифы). nil — объявления отдаются без ориентира.
+type AdQuoter interface {
+	Quote(ctx context.Context, regions []string, vType entity.VehicleType, weightKg float64) (float64, error)
+}
+
+func NewBoardHandler(uc board.UseCase, quoter AdQuoter) *BoardHandler {
+	return &BoardHandler{uc: uc, quoter: quoter}
+}
+
+// overloadLimit — насколько вес в объявлении может быть больше обычного для кузова.
+// Больше — значит, кузов или вес распознаны неверно, и ориентир был бы выдумкой.
+const overloadLimit = 1.35
+
+// adJSON — объявление для водителя: к тексту автора добавляем расстояние и ориентир цены.
+// Чаще всего автор пишет «договорная», и без этих двух чисел водителю не с чего начать торг.
+// Ориентир даём, только когда кузов назван: на реальных объявлениях (декабрь 2026) он тогда
+// расходился с ценой автора не больше чем на 30 %, а при угадывании кузова по весу — до 2,5 раза.
+func (h *BoardHandler) adJSON(ctx context.Context, a *entity.BoardAd) gin.H {
+	out := boardAdJSON(a)
+	from, to := geo.Canonical(a.FromRegion), geo.Canonical(a.ToRegion)
+	if from == to || !geo.KnownRegion(from) || !geo.KnownRegion(to) {
+		return out
+	}
+	regions := []string{from, to}
+	km := math.Round(geo.RouteKm(regions))
+	if km <= 0 {
+		return out
+	}
+	out["distance_km"] = km
+	v, weight := entity.VehicleType(a.VehicleType), 0.0
+	if a.WeightKg != nil {
+		weight = *a.WeightKg
+	}
+	limit := tariff.CapacityKg(v) * overloadLimit
+	if h.quoter == nil || limit == 0 || weight > limit {
+		return out
+	}
+	if est, err := h.quoter.Quote(ctx, regions, v, weight); err == nil && est > 0 {
+		out["est_uzs"] = est
+	}
+	return out
 }
 
 func boardAdJSON(a *entity.BoardAd) gin.H {
@@ -84,7 +128,7 @@ func (h *BoardHandler) ListAds(c *gin.Context) {
 	}
 	out := make([]gin.H, 0, len(ads))
 	for _, a := range ads {
-		out = append(out, boardAdJSON(a))
+		out = append(out, h.adJSON(c.Request.Context(), a))
 	}
 	dto.OK(c, out)
 }
@@ -101,7 +145,7 @@ func (h *BoardHandler) GetAd(c *gin.Context) {
 		dto.NotFound(c)
 		return
 	}
-	dto.OK(c, boardAdJSON(a))
+	dto.OK(c, h.adJSON(c.Request.Context(), a))
 }
 
 // ── Админ: управление каналами ──

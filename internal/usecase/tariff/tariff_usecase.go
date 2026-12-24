@@ -116,6 +116,9 @@ var defaultRates = map[entity.VehicleType]classRate{
 	entity.VehicleTypeFlatbed:      {2_100_000, 16_000, 25_000},
 }
 
+// CapacityKg — сколько обычно берёт такой кузов; 0 — кузов неизвестен.
+func CapacityKg(v entity.VehicleType) float64 { return defaultRates[v].capacityKg }
+
 // fallbackRate — кузов, которого нет в таблице: средняя ставка.
 var fallbackRate = classRate{1_000_000, 9_000, 0}
 
