@@ -70,6 +70,19 @@ func RouteKm(regions []string) float64 {
 	return total
 }
 
+// uzRegions — области Узбекистана; всё остальное в справочнике — зарубежье.
+var uzRegions = map[string]bool{
+	"Ташкент": true, "Ташкентская область": true, "Самарканд": true, "Бухара": true,
+	"Андижан": true, "Фергана": true, "Наманган": true, "Кашкадарья": true,
+	"Сурхандарья": true, "Хорезм": true, "Навои": true, "Джизак": true,
+	"Сырдарья": true, "Каракалпакстан": true,
+}
+
+// Abroad — область известна справочнику и находится не в Узбекистане.
+func Abroad(r string) bool {
+	return KnownRegion(r) && !uzRegions[r]
+}
+
 // KnownRegion — есть ли область в справочнике координат.
 func KnownRegion(r string) bool {
 	_, ok := RegionCoords[r]
