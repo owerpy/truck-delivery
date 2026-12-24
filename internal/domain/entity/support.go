@@ -15,6 +15,29 @@ type SupportTicket struct {
 	AdminReply *string
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+	// Messages — переписка после первого сообщения: ответы поддержки и дополнения автора.
+	Messages []SupportMessage
+}
+
+// SupportMessage — одно сообщение в обращении.
+type SupportMessage struct {
+	ID        uuid.UUID
+	TicketID  uuid.UUID
+	FromAdmin bool
+	Body      string
+	CreatedAt time.Time
+}
+
+// Статусы обращения: open — ждёт ответа поддержки, in_progress — поддержка ответила, closed — закрыто.
+const (
+	TicketOpen       = "open"
+	TicketInProgress = "in_progress"
+	TicketClosed     = "closed"
+)
+
+// ValidTicketStatus — других статусов у обращения нет.
+func ValidTicketStatus(s string) bool {
+	return s == TicketOpen || s == TicketInProgress || s == TicketClosed
 }
 
 func NewSupportTicket(userID uuid.UUID, subject, message string) *SupportTicket {

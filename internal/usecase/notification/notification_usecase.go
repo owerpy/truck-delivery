@@ -81,6 +81,8 @@ func ButtonText(open string) string {
 		return "📋 Открыть доску"
 	case open == "documents":
 		return "📄 Мои документы"
+	case open == "support":
+		return "💬 Открыть ответ"
 	default:
 		return "🚛 Открыть приложение"
 	}

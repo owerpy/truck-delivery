@@ -290,6 +290,7 @@ func (r *Router) Setup() *gin.Engine {
 	{
 		support.POST("/tickets", r.supportHandler.Create)
 		support.GET("/tickets/my", r.supportHandler.ListMy)
+		support.POST("/tickets/:id/messages", r.supportHandler.Reply)
 	}
 
 	admin := api.Group("/admin")

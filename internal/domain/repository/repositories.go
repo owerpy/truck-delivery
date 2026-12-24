@@ -139,6 +139,11 @@ type SupportRepository interface {
 	ListByUser(ctx context.Context, userID uuid.UUID) ([]*entity.SupportTicket, error)
 	ListAll(ctx context.Context, limit, offset int) ([]*entity.SupportTicket, error)
 	Update(ctx context.Context, t *entity.SupportTicket) error
+	// AddMessage добавляет сообщение в переписку и ставит обращению статус (пустой — не менять).
+	AddMessage(ctx context.Context, ticketID uuid.UUID, fromAdmin bool, body, status string) (*entity.SupportMessage, error)
+	SetStatus(ctx context.Context, ticketID uuid.UUID, status string) error
+	// AttachMessages подставляет переписку каждому обращению из списка.
+	AttachMessages(ctx context.Context, tickets []*entity.SupportTicket) error
 }
 
 // TelegramRepository — контакты из бота и привязка telegram_id.

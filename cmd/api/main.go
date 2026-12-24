@@ -163,7 +163,7 @@ func main() {
 	swaggerHandler := handler.NewSwaggerHandler()
 	fcmHandler := handler.NewFCMHandler(userRepo, fcmSender)
 	documentHandler := handler.NewDocumentHandler(docRepo, driverRepo)
-	supportHandler := handler.NewSupportHandler(supportRepo, userRepo)
+	supportHandler := handler.NewSupportHandler(supportRepo, userRepo).SetNotifier(notifUseCase)
 	boardHandler := handler.NewBoardHandler(boardUseCase)
 	nearbyHandler := handler.NewNearbyHandler(geoRepo, fcmSender)
 	releaseHandler := handler.NewAppReleaseHandler(postgres.NewAppReleaseRepo(db))
