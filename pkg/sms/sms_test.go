@@ -73,7 +73,7 @@ func TestEskizSendsNormalizedPhoneAndText(t *testing.T) {
 	if got["mobile_phone"] != "998901234567" {
 		t.Fatalf("номер без плюса и пробелов, получили %q", got["mobile_phone"])
 	}
-	if got["message"] != "Код для входа в Truck Delivery: 482913. Никому его не сообщайте." {
+	if got["message"] != "Код для входа в приложение Karvon: 482913. Никому его не сообщайте." {
 		t.Fatalf("текст SMS: %q", got["message"])
 	}
 	if got["from"] != "4546" {
@@ -131,7 +131,7 @@ func TestDisabledSender(t *testing.T) {
 }
 
 func TestOTPTextTemplate(t *testing.T) {
-	if got := OTPText("Truck Delivery: kirish kodi {code}", "111222"); got != "Truck Delivery: kirish kodi 111222" {
+	if got := OTPText("Karvon: kirish kodi {code}", "111222"); got != "Karvon: kirish kodi 111222" {
 		t.Fatalf("шаблон из настроек: %q", got)
 	}
 	if got := OTPText("без кода", "111222"); !strings.Contains(got, "111222") {
