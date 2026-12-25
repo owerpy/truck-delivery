@@ -215,6 +215,8 @@ func (h *TariffHandler) Calculate(c *gin.Context) {
 		WeightKg    float64 `json:"weight_kg"`
 		VolumeM3    float64 `json:"volume_m3"`
 		DistanceKm  float64 `json:"distance_km"`
+		// Все точки маршрута по порядку, если их больше двух.
+		Regions []string `json:"regions" binding:"max=20"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		dto.BadRequest(c, err.Error())
@@ -227,6 +229,7 @@ func (h *TariffHandler) Calculate(c *gin.Context) {
 		WeightKg:    req.WeightKg,
 		VolumeM3:    req.VolumeM3,
 		DistanceKm:  req.DistanceKm,
+		Regions:     req.Regions,
 	})
 	if err != nil {
 		dto.Internal(c, err)

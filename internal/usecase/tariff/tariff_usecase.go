@@ -41,6 +41,8 @@ type CalcInput struct {
 	WeightKg    float64
 	VolumeM3    float64
 	DistanceKm  float64 // если 0 — считаем по центрам областей (pkg/geo)
+	// Regions — все точки маршрута по порядку; если их две и больше, From/To берутся из них.
+	Regions []string
 }
 
 type CalcResult struct {
@@ -169,14 +171,21 @@ func (uc *tariffUseCase) price(base, borderUZS, perKm, km, weightKg float64) (di
 }
 
 func (uc *tariffUseCase) Calculate(ctx context.Context, in CalcInput) (*CalcResult, error) {
+	points := []string{in.FromRegion, in.ToRegion}
+	if len(in.Regions) >= 2 {
+		points = in.Regions
+		in.FromRegion, in.ToRegion = points[0], points[len(points)-1]
+	}
 	base, perKm, exact := uc.pick(ctx, in.FromRegion, in.ToRegion, in.VehicleType)
 
 	km := in.DistanceKm
-	if km <= 0 {
+	if km <= 0 && len(points) > 2 {
+		km = math.Round(geo.RouteKm(points)) // заезд в промежуточные точки
+	} else if km <= 0 {
 		// Раньше без расстояния считалась только база: Ташкент→Москва = Ташкент→Самарканд.
 		km = math.Round(geo.RoadKm(in.FromRegion, in.ToRegion))
 	}
-	borderUZS := border(base, exact, in.FromRegion, in.ToRegion)
+	borderUZS := border(base, exact, points...)
 	distPrice, weightSurcharge, total := uc.price(base, borderUZS, perKm, km, in.WeightKg)
 	capKg := rateFor(in.VehicleType).capacityKg
 

@@ -135,6 +135,25 @@ func TestAbroadAndCapacity(t *testing.T) {
 	}
 }
 
+// Расчёт перед созданием заявки с заездами совпадает с ценой самой заявки.
+func TestCalculateAllPoints(t *testing.T) {
+	uc := &tariffUseCase{tariffRepo: repoAdapter{&fakeRepo{}}}
+	ctx := context.Background()
+	pts := []string{"Ташкент", "Фергана", "Самарканд"}
+	r, err := uc.Calculate(ctx, CalcInput{FromRegion: "Ташкент", ToRegion: "Самарканд", Regions: pts, VehicleType: entity.VehicleTypeIsuzu5, WeightKg: 4000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := uc.Quote(ctx, pts, entity.VehicleTypeIsuzu5, 4000)
+	if err != nil || q != r.TotalUZS {
+		t.Fatalf("расчёт %.0f, цена заявки %.0f (%v)", r.TotalUZS, q, err)
+	}
+	direct, _ := uc.Calculate(ctx, CalcInput{FromRegion: "Ташкент", ToRegion: "Самарканд", VehicleType: entity.VehicleTypeIsuzu5, WeightKg: 4000})
+	if direct.TotalUZS >= r.TotalUZS {
+		t.Fatalf("с заездом в Фергану дороже: %.0f против %.0f", r.TotalUZS, direct.TotalUZS)
+	}
+}
+
 // repoAdapter дополняет фейк до полного интерфейса хранилища
 type repoAdapter struct{ *fakeRepo }
 

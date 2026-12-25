@@ -144,6 +144,7 @@ func (h *OrderHandler) Create(c *gin.Context) {
 		VehicleTypeReq: entity.VehicleType(req.VehicleTypeReq),
 		DeliveryType:   entity.DeliveryType(req.DeliveryType),
 		ScheduledAt:    scheduledAt,
+		PriceUZS:       req.PriceUZS,
 	}
 	for i, w := range req.Waypoints {
 		in.Waypoints = append(in.Waypoints, entity.OrderWaypoint{
@@ -151,6 +152,10 @@ func (h *OrderHandler) Create(c *gin.Context) {
 		})
 	}
 	order, err := h.uc.Create(c.Request.Context(), in)
+	if errors.Is(err, orderUC.ErrBadPrice) {
+		dto.BadRequest(c, err.Error())
+		return
+	}
 	if err != nil {
 		dto.Internal(c, err)
 		return

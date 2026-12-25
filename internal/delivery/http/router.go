@@ -327,6 +327,7 @@ func (r *Router) Setup() *gin.Engine {
 			admin.POST("/team/enable", r.overviewHandler.TeamEnable)
 			admin.POST("/team", r.overviewHandler.TeamAdd)
 			admin.PATCH("/team/:id", r.overviewHandler.TeamSetRole)
+			admin.PUT("/team/:id/password", r.overviewHandler.TeamSetPassword)
 			admin.DELETE("/team/:id", r.overviewHandler.TeamRemove)
 		} else {
 			admin.GET("/orders", r.adminHandler.ListOrders)

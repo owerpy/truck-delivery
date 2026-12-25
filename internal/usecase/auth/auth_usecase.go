@@ -390,6 +390,11 @@ func (uc *authUseCase) VerifyOTP(ctx context.Context, phone, code string, role e
 	if user.Status == entity.UserStatusBlocked {
 		return nil, domainerrors.ErrForbidden
 	}
+	// Вход в панель — только с явной ролью admin: там проверяют пароль.
+	// Без роли нашёлся бы тот же аккаунт, но уже без пароля.
+	if user.Role == entity.RoleAdmin && role != entity.RoleAdmin {
+		return nil, domainerrors.ErrForbidden
+	}
 
 	isRegistered := user.Status != entity.UserStatusPending
 	if isRegistered {
@@ -625,6 +630,10 @@ var ErrContactNotShared = fmt.Errorf("telegram contact not shared")
 // TelegramAuth — вход через Telegram Mini App: телефон берётся из контакта,
 // которым пользователь поделился с ботом. SMS не требуется.
 func (uc *authUseCase) TelegramAuth(ctx context.Context, telegramID int64, role entity.Role) (*TokenPair, error) {
+	// В панель через Telegram не входят: пароль здесь никто не спрашивает.
+	if role == entity.RoleAdmin {
+		return nil, domainerrors.ErrForbidden
+	}
 	phone, err := uc.telegramRepo.GetPhoneByTelegramID(ctx, telegramID)
 	if err != nil || phone == "" {
 		return nil, ErrContactNotShared

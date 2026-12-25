@@ -145,6 +145,8 @@ type CreateOrderRequest struct {
 	VehicleTypeReq string        `json:"vehicle_type"    binding:"required"`
 	DeliveryType   string        `json:"delivery_type"   binding:"required,oneof=local international"`
 	ScheduledAt    *string       `json:"scheduled_at"`
+	// Цена заказчика за рейс, сум. Пусто или 0 — цена по тарифу.
+	PriceUZS float64 `json:"price_uzs" binding:"gte=0"`
 	// Разослать заявку постоянным водителям первыми (по умолчанию — да).
 	NotifyFavorites *bool `json:"notify_favorites"`
 }

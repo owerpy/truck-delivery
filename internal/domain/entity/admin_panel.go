@@ -115,4 +115,6 @@ type StaffMember struct {
 	StaffRole  string     `json:"staff_role"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastSeenAt *time.Time `json:"last_seen_at"`
+	// HasPassword — задан ли личный пароль. Сам хеш наружу не отдаём.
+	HasPassword bool `json:"has_password"`
 }

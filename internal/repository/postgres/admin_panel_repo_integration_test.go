@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 )
 
@@ -177,11 +178,11 @@ func TestAdminPanelAgainstPostgres(t *testing.T) {
 	if role, on, _ := r.StaffRole(ctx, uuid.New()); !on || role != "" {
 		t.Errorf("посторонний: %q %v", role, on)
 	}
-	if _, err := r.StaffAdd(ctx, "12345", "", "operator", owner); !errors.Is(err, entity.ErrBadPhone) {
+	if _, err := r.StaffAdd(ctx, "12345", "", "operator", "", owner); !errors.Is(err, entity.ErrBadPhone) {
 		t.Errorf("плохой номер: %v", err)
 	}
 	phone := "+99890" + (nonDigits.ReplaceAllString(uuid.NewString(), "") + "0000000")[:7]
-	m, err := r.StaffAdd(ctx, phone, "Оператор Тест", "operator", owner)
+	m, err := r.StaffAdd(ctx, phone, "Оператор Тест", "operator", "hash-1", owner)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -190,8 +191,23 @@ func TestAdminPanelAgainstPostgres(t *testing.T) {
 	if role, _, _ := r.StaffRole(ctx, mid); role != "operator" {
 		t.Errorf("роль нового сотрудника: %q", role)
 	}
-	if again, err := r.StaffAdd(ctx, phone, "", "viewer", owner); err != nil || again.ID != m.ID {
+	if again, err := r.StaffAdd(ctx, phone, "", "viewer", "hash-2", owner); err != nil || again.ID != m.ID {
 		t.Errorf("повторное добавление того же номера: %v %+v", err, again)
+	}
+	if l, err := r.StaffLogin(ctx, phone); err != nil || !l.Enabled || l.Role != "viewer" || l.Hash != "hash-2" {
+		t.Errorf("пароль нового сотрудника: %+v %v", l, err)
+	}
+	if err := r.StaffSetPassword(ctx, mid, "hash-3"); err != nil {
+		t.Error(err)
+	}
+	if l, _ := r.StaffLogin(ctx, phone); l.Hash != "hash-3" {
+		t.Errorf("после смены пароля: %+v", l)
+	}
+	if err := r.StaffSetPassword(ctx, uuid.New(), "x"); !errors.Is(err, pgx.ErrNoRows) {
+		t.Errorf("пароль постороннему: %v", err)
+	}
+	if l, err := r.StaffLogin(ctx, "+998000000000"); err != nil || !l.Enabled || l.Role != "" || l.Hash != "" {
+		t.Errorf("чужой номер: %+v %v", l, err)
 	}
 	if err := r.StaffSetRole(ctx, owner, "viewer"); !errors.Is(err, entity.ErrLastOwner) {
 		t.Errorf("понижение последнего владельца: %v", err)

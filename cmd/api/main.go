@@ -175,6 +175,7 @@ func main() {
 	releaseHandler := handler.NewAppReleaseHandler(postgres.NewAppReleaseRepo(db))
 
 	overviewRepo := postgres.NewOverviewRepo(db)
+	authHandler.SetStaffLogin(overviewRepo)
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,

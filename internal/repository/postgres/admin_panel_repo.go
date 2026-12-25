@@ -12,6 +12,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	"github.com/truck-delivery/platform/pkg/adminauth"
 )
 
 // tashkentTZ — «сегодня» в панели считается по Ташкенту. Фиксированная зона,
@@ -511,7 +512,7 @@ func (r *OverviewRepo) StaffRole(ctx context.Context, userID uuid.UUID) (role st
 func (r *OverviewRepo) StaffList(ctx context.Context) ([]entity.StaffMember, error) {
 	rows, err := r.db.Pool.Query(ctx, `
 		SELECT u.id::text, COALESCE(u.full_name, ''), u.phone, u.status::text, COALESCE(s.staff_role, ''),
-		       u.created_at, u.last_seen_at
+		       u.created_at, u.last_seen_at, COALESCE(s.password_hash, '') <> ''
 		FROM users u LEFT JOIN admin_staff s ON s.user_id = u.id
 		WHERE u.role = 'admin' AND u.deleted_at IS NULL AND (s.user_id IS NOT NULL OR u.status <> 'pending')
 		ORDER BY (s.staff_role = 'owner') DESC NULLS LAST, u.created_at`)
@@ -522,7 +523,7 @@ func (r *OverviewRepo) StaffList(ctx context.Context) ([]entity.StaffMember, err
 	out := []entity.StaffMember{}
 	for rows.Next() {
 		var m entity.StaffMember
-		if err := rows.Scan(&m.ID, &m.FullName, &m.Phone, &m.Status, &m.StaffRole, &m.CreatedAt, &m.LastSeenAt); err != nil {
+		if err := rows.Scan(&m.ID, &m.FullName, &m.Phone, &m.Status, &m.StaffRole, &m.CreatedAt, &m.LastSeenAt, &m.HasPassword); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
@@ -548,8 +549,9 @@ func (r *OverviewRepo) StaffEnable(ctx context.Context, ownerID uuid.UUID) error
 var nonDigits = regexp.MustCompile(`\D`)
 
 // StaffAdd добавляет сотрудника по номеру телефона. Если входа администратора
-// с таким номером ещё нет, он создаётся; войти сотрудник сможет по коду на этот номер.
-func (r *OverviewRepo) StaffAdd(ctx context.Context, phone, fullName, staffRole string, addedBy uuid.UUID) (*entity.StaffMember, error) {
+// с таким номером ещё нет, он создаётся; войти сотрудник сможет
+// со своим паролем и кодом на этот номер. passHash — bcrypt-хеш личного пароля.
+func (r *OverviewRepo) StaffAdd(ctx context.Context, phone, fullName, staffRole, passHash string, addedBy uuid.UUID) (*entity.StaffMember, error) {
 	digits := nonDigits.ReplaceAllString(phone, "")
 	if len(digits) != 12 || !strings.HasPrefix(digits, "998") {
 		return nil, entity.ErrBadPhone
@@ -582,14 +584,38 @@ func (r *OverviewRepo) StaffAdd(ctx context.Context, phone, fullName, staffRole 
 		}
 	}
 	if _, err = tx.Exec(ctx, `
-		INSERT INTO admin_staff (user_id, staff_role, added_by) VALUES ($1, $2, $3)
-		ON CONFLICT (user_id) DO UPDATE SET staff_role = EXCLUDED.staff_role`, id, staffRole, addedBy); err != nil {
+		INSERT INTO admin_staff (user_id, staff_role, added_by, password_hash) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (user_id) DO UPDATE SET staff_role = EXCLUDED.staff_role, password_hash = EXCLUDED.password_hash`,
+		id, staffRole, addedBy, passHash); err != nil {
 		return nil, err
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &entity.StaffMember{ID: id.String(), FullName: fullName, Phone: phone, Status: "active", StaffRole: staffRole}, nil
+	return &entity.StaffMember{ID: id.String(), FullName: fullName, Phone: phone, Status: "active",
+		StaffRole: staffRole, HasPassword: passHash != ""}, nil
+}
+
+// StaffSetPassword задаёт сотруднику новый личный пароль, прежний перестаёт подходить.
+func (r *OverviewRepo) StaffSetPassword(ctx context.Context, userID uuid.UUID, passHash string) error {
+	tag, err := r.db.Pool.Exec(ctx, `UPDATE admin_staff SET password_hash = $2 WHERE user_id = $1`, userID, passHash)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return pgx.ErrNoRows
+	}
+	return nil
+}
+
+// StaffLogin — по номеру телефона: личный пароль, роль и включены ли доступы.
+func (r *OverviewRepo) StaffLogin(ctx context.Context, phone string) (adminauth.StaffLogin, error) {
+	var s adminauth.StaffLogin
+	err := r.db.Pool.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM admin_staff), COALESCE(MAX(s.staff_role), ''), COALESCE(MAX(s.password_hash), '')
+		FROM users u JOIN admin_staff s ON s.user_id = u.id
+		WHERE u.phone = $1 AND u.role = 'admin' AND u.deleted_at IS NULL`, phone).Scan(&s.Enabled, &s.Role, &s.Hash)
+	return s, err
 }
 
 // lastOwner — правда, если этот сотрудник единственный владелец.

@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -24,10 +25,25 @@ type AuthHandler struct {
 	uc         authUC.UseCase
 	tgBotToken string
 	botName    string // имя бота без @ — для ссылки "получить код в Telegram"
+
+	staff     StaffLoginSource
+	passGuard *adminauth.Guard
+}
+
+// StaffLoginSource — откуда берётся личный пароль сотрудника панели.
+type StaffLoginSource interface {
+	StaffLogin(ctx context.Context, phone string) (adminauth.StaffLogin, error)
+}
+
+// SetStaffLogin включает личные пароли сотрудников панели.
+func (h *AuthHandler) SetStaffLogin(src StaffLoginSource) *AuthHandler {
+	h.staff = src
+	return h
 }
 
 func NewAuthHandler(uc authUC.UseCase, telegramBotToken string) *AuthHandler {
-	return &AuthHandler{uc: uc, tgBotToken: telegramBotToken}
+	return &AuthHandler{uc: uc, tgBotToken: telegramBotToken,
+		passGuard: adminauth.NewGuard(10, 15*time.Minute)}
 }
 
 // SetBotUsername задаёт имя бота: без него ссылку на бота собрать не из чего.
@@ -54,6 +70,9 @@ func (h *AuthHandler) SendOTP(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		dto.BadRequest(c, err.Error())
 		return
+	}
+	if parseAuthRole(req.Role) == entity.RoleAdmin {
+		req.Phone = panelPhone(req.Phone)
 	}
 	sent, err := h.uc.SendOTP(c.Request.Context(), req.Phone, parseAuthRole(req.Role), req.Channel)
 	if err != nil {
@@ -161,20 +180,12 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 		return
 	}
 
-	// Вход администратора: кроме кода нужен пароль с сервера. Код —
-	// это владение номером, пароль — второй рубеж: одного угнанного
-	// Telegram или SIM для входа в админку недостаточно.
+	// Вход администратора: кроме кода нужен пароль. Код — это владение
+	// номером, пароль — второй рубеж: одного угнанного Telegram или SIM
+	// для входа в панель недостаточно.
 	if parseAuthRole(req.Role) == entity.RoleAdmin {
-		if !adminauth.Enabled() {
-			logger.L().Error("вход админа отключён: не задан ADMIN_PASSWORD")
-			c.JSON(http.StatusForbidden, gin.H{
-				"error": "вход администратора не настроен: задайте ADMIN_PASSWORD на сервере"})
-			return
-		}
-		if !adminauth.Check(req.Password) {
-			logger.L().Warn("неверный пароль администратора",
-				zap.String("phone", maskPhone(req.Phone)))
-			c.JSON(http.StatusUnauthorized, gin.H{"error": "неверный пароль"})
+		req.Phone = panelPhone(req.Phone)
+		if !h.adminPasswordOK(c, req.Phone, req.Password) {
 			return
 		}
 	}
@@ -190,6 +201,10 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 				"error": "Слишком много неверных кодов. Попробуйте через 15 минут."})
 			return
 		}
+		if domainerrors.Is(err, domainerrors.ErrForbidden) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Вход для этого номера закрыт."})
+			return
+		}
 		dto.Internal(c, err)
 		return
 	}
@@ -199,6 +214,57 @@ func (h *AuthHandler) VerifyOTP(c *gin.Context) {
 		"refresh_token": tokens.RefreshToken,
 		"is_registered": tokens.IsRegistered,
 	})
+}
+
+// panelPhone приводит номер к виду +998XXXXXXXXX: в панели его набирают
+// с пробелами или без кода страны, а в базе он хранится слитно.
+func panelPhone(raw string) string {
+	d := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, raw)
+	if len(d) == 9 {
+		d = "998" + d
+	}
+	if len(d) != 12 || !strings.HasPrefix(d, "998") {
+		return strings.TrimSpace(raw)
+	}
+	return "+" + d
+}
+
+// adminPasswordOK проверяет пароль входа в панель и сам отвечает, если нельзя.
+func (h *AuthHandler) adminPasswordOK(c *gin.Context, phone, password string) bool {
+	if h.passGuard.Blocked(phone) {
+		c.JSON(http.StatusTooManyRequests, gin.H{
+			"error": "Слишком много неверных паролей. Попробуйте через 15 минут."})
+		return false
+	}
+	var login adminauth.StaffLogin
+	if h.staff != nil {
+		var err error
+		if login, err = h.staff.StaffLogin(c.Request.Context(), phone); err != nil {
+			dto.Internal(c, err)
+			return false
+		}
+	}
+	if login.UsesShared() && !adminauth.Enabled() {
+		logger.L().Error("вход админа отключён: не задан ADMIN_PASSWORD")
+		c.JSON(http.StatusForbidden, gin.H{
+			"error": "вход администратора не настроен: задайте ADMIN_PASSWORD на сервере"})
+		return false
+	}
+	if !adminauth.CheckStaff(login, password) {
+		h.passGuard.Fail(phone)
+		logger.L().Warn("неверный пароль входа в панель", zap.String("phone", maskPhone(phone)))
+		// Один ответ для всех: по нему нельзя понять, есть ли номер в команде.
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "Неверный пароль. Если забыли его, попросите владельца панели задать новый."})
+		return false
+	}
+	h.passGuard.Success(phone)
+	return true
 }
 
 // POST /api/v1/auth/register/customer
@@ -494,6 +560,10 @@ func (h *AuthHandler) TelegramAuth(c *gin.Context) {
 	if err != nil {
 		if errors.Is(err, authUC.ErrContactNotShared) {
 			c.JSON(http.StatusConflict, gin.H{"error": "share_contact_required"})
+			return
+		}
+		if domainerrors.Is(err, domainerrors.ErrForbidden) {
+			c.JSON(http.StatusForbidden, gin.H{"error": "Вход для этого номера закрыт."})
 			return
 		}
 		dto.Internal(c, err)

@@ -29,8 +29,9 @@ type PanelSource interface {
 	StaffRole(ctx context.Context, userID uuid.UUID) (string, bool, error)
 	StaffList(ctx context.Context) ([]entity.StaffMember, error)
 	StaffEnable(ctx context.Context, ownerID uuid.UUID) error
-	StaffAdd(ctx context.Context, phone, fullName, staffRole string, addedBy uuid.UUID) (*entity.StaffMember, error)
+	StaffAdd(ctx context.Context, phone, fullName, staffRole, passHash string, addedBy uuid.UUID) (*entity.StaffMember, error)
 	StaffSetRole(ctx context.Context, userID uuid.UUID, staffRole string) error
+	StaffSetPassword(ctx context.Context, userID uuid.UUID, passHash string) error
 	StaffRemove(ctx context.Context, userID uuid.UUID) error
 }
 
@@ -201,12 +202,13 @@ func (h *OverviewHandler) TeamEnable(c *gin.Context) {
 	dto.OK(c, gin.H{"enabled": true})
 }
 
-// POST /api/v1/admin/team — добавить сотрудника по номеру телефона.
+// POST /api/v1/admin/team — добавить сотрудника: номер, роль и его личный пароль.
 func (h *OverviewHandler) TeamAdd(c *gin.Context) {
 	var req struct {
 		Phone     string `json:"phone"`
 		FullName  string `json:"full_name"`
 		StaffRole string `json:"staff_role"`
+		Password  string `json:"password"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil || !staffRoleOK(req.StaffRole) {
 		dto.BadRequest(c, "нужны номер телефона и роль")
@@ -216,7 +218,12 @@ func (h *OverviewHandler) TeamAdd(c *gin.Context) {
 		dto.BadRequest(c, "сначала включите личные доступы")
 		return
 	}
-	m, err := h.src.StaffAdd(c.Request.Context(), req.Phone, req.FullName, req.StaffRole, middleware.MustUserID(c))
+	hash, err := adminauth.HashStaff(req.Password)
+	if err != nil {
+		staffPasswordError(c, err)
+		return
+	}
+	m, err := h.src.StaffAdd(c.Request.Context(), req.Phone, req.FullName, req.StaffRole, hash, middleware.MustUserID(c))
 	if errors.Is(err, entity.ErrBadPhone) {
 		dto.BadRequest(c, err.Error())
 		return
@@ -240,6 +247,32 @@ func (h *OverviewHandler) TeamSetRole(c *gin.Context) {
 		return
 	}
 	h.teamResult(c, h.src.StaffSetRole(c.Request.Context(), id, req.StaffRole))
+}
+
+// PUT /api/v1/admin/team/:id/password — задать сотруднику новый личный пароль.
+func (h *OverviewHandler) TeamSetPassword(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	var req struct {
+		Password string `json:"password"`
+	}
+	if err != nil || c.ShouldBindJSON(&req) != nil {
+		dto.BadRequest(c, "нужен пароль")
+		return
+	}
+	hash, err := adminauth.HashStaff(req.Password)
+	if err != nil {
+		staffPasswordError(c, err)
+		return
+	}
+	h.teamResult(c, h.src.StaffSetPassword(c.Request.Context(), id, hash))
+}
+
+func staffPasswordError(c *gin.Context, err error) {
+	if errors.Is(err, adminauth.ErrBadStaffPassword) {
+		dto.BadRequest(c, err.Error())
+		return
+	}
+	dto.Internal(c, err)
 }
 
 // DELETE /api/v1/admin/team/:id — убрать сотрудника и закрыть ему вход.

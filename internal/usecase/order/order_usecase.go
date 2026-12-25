@@ -2,7 +2,9 @@ package order
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"math"
 	"time"
 
 	"github.com/google/uuid"
@@ -48,7 +50,18 @@ type CreateInput struct {
 	DeliveryType   entity.DeliveryType
 	ScheduledAt    *time.Time
 	Waypoints      []entity.OrderWaypoint
+	// PriceUZS — цена, которую назвал заказчик; 0 — считаем по тарифу.
+	PriceUZS float64
 }
+
+// Пределы цены заказчика: ниже — опечатка в нулях, выше — не бывает.
+const (
+	MinPriceUZS = 10_000
+	MaxPriceUZS = 1_000_000_000
+)
+
+// ErrBadPrice — цена заказчика вне разумных пределов.
+var ErrBadPrice = errors.New("укажите цену от 10 000 до 1 000 000 000 сум")
 
 // Pricer считает стоимость заявки по тарифу (реализует tariff.UseCase).
 type Pricer interface {
@@ -90,6 +103,9 @@ func (uc *orderUseCase) driverProfile(ctx context.Context, userID uuid.UUID) (*e
 }
 
 func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Order, error) {
+	if in.PriceUZS != 0 && (in.PriceUZS < MinPriceUZS || in.PriceUZS > MaxPriceUZS) {
+		return nil, ErrBadPrice
+	}
 	order := entity.NewOrder(
 		in.CustomerID,
 		in.LoadAddress, in.UnloadAddress,
@@ -110,8 +126,11 @@ func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Ord
 		order.ToCountry, order.ToRegion = last.Country, last.Region
 	}
 
-	// Стоимость по тарифу: без неё заказчик и водитель не видели цену заявки.
-	if uc.pricer != nil {
+	// Цена заказчика главнее тарифа. Иначе — по тарифу: без цены водители берут заявку хуже.
+	if in.PriceUZS > 0 {
+		p := math.Round(in.PriceUZS)
+		order.TotalCost = &p
+	} else if uc.pricer != nil {
 		regions := []string{order.FromRegion, order.ToRegion}
 		if len(order.Waypoints) >= 2 {
 			regions = regions[:0]
