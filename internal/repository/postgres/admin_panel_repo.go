@@ -42,11 +42,15 @@ const peopleBase = `
 		SELECT u.id, COALESCE(u.full_name, '') AS full_name, u.phone, COALESCE(u.company_name, '') AS company_name,
 		       u.role::text AS role, u.user_type::text AS user_type, COALESCE(u.region, '') AS region,
 		       u.status::text AS status, u.created_at, u.last_seen_at, COALESCE(u.last_seen_source, '') AS last_seen_source,
+		       (u.telegram_id IS NOT NULL OR tg.telegram_id IS NOT NULL) AS tg_linked, COALESCE(tg.username, '') AS tg_username,
 		       COALESCE(v.model, '') AS vehicle_model, COALESCE(v.plate_number, '') AS plate_number,
 		       COALESCE(v.type::text, '') AS vehicle_type, COALESCE(v.capacity_kg, 0)::float8 AS capacity_kg,
 		       COALESCE(d.docs, 'none') AS docs, COALESCE(t.trips, 0) AS trips, r.rating, COALESCE(r.ratings, 0) AS ratings,
 		       translate(lower(COALESCE(u.region, '')), 'ʻʼ’‘` + "`" + `''', '') AS region_key
 		FROM users u
+		LEFT JOIN LATERAL (SELECT telegram_id, username FROM telegram_contacts c
+		                   WHERE c.telegram_id = u.telegram_id OR c.phone = u.phone
+		                   ORDER BY (c.phone = u.phone) DESC, c.updated_at DESC LIMIT 1) tg ON true
 		LEFT JOIN LATERAL (SELECT id FROM driver_profiles WHERE user_id = u.id LIMIT 1) dp ON true
 		LEFT JOIN LATERAL (SELECT model, plate_number, type, capacity_kg FROM vehicles
 		                   WHERE driver_id = dp.id ORDER BY created_at DESC LIMIT 1) v ON true
@@ -62,11 +66,11 @@ const peopleBase = `
 	)`
 
 const personCols = `id::text, full_name, phone, company_name, role, user_type, region, status, created_at,
-	last_seen_at, last_seen_source, vehicle_model, plate_number, vehicle_type, capacity_kg, docs, trips, rating, ratings`
+	last_seen_at, last_seen_source, tg_linked, tg_username, vehicle_model, plate_number, vehicle_type, capacity_kg, docs, trips, rating, ratings`
 
 func personDest(p *entity.AdminPerson) []any {
 	return []any{&p.ID, &p.FullName, &p.Phone, &p.CompanyName, &p.Role, &p.UserType, &p.Region, &p.Status, &p.CreatedAt,
-		&p.LastSeenAt, &p.LastSeenSource, &p.VehicleModel, &p.PlateNumber, &p.VehicleType, &p.CapacityKg,
+		&p.LastSeenAt, &p.LastSeenSource, &p.TGLinked, &p.TGUsername, &p.VehicleModel, &p.PlateNumber, &p.VehicleType, &p.CapacityKg,
 		&p.Docs, &p.Trips, &p.Rating, &p.Ratings}
 }
 
@@ -127,6 +131,10 @@ func peopleWhere(f entity.AdminPeopleFilter, withRole bool, now time.Time) (stri
 	case "older":
 		add("(last_seen_at IS NULL OR last_seen_at < ?)", now.Add(-30*day))
 	}
+	if f.Reg == "today" {
+		y, m, d := now.In(tashkentTZ).Date()
+		add("created_at >= ?", time.Date(y, m, d, 0, 0, 0, 0, tashkentTZ))
+	}
 	if oneOf(f.Reg, "7", "30", "90") {
 		n, _ := strconv.Atoi(f.Reg)
 		add("created_at >= ?", now.Add(-time.Duration(n)*day))
@@ -165,11 +173,12 @@ func peopleWhere(f entity.AdminPeopleFilter, withRole bool, now time.Time) (stri
 	if oneOf(f.Kind, "legal", "individual") {
 		add("user_type = ?", f.Kind)
 	}
-	if like := likePattern(f.Q); like != "" {
+	// Ник ищут и с собачкой, и без неё.
+	if like := likePattern(strings.TrimPrefix(strings.TrimSpace(f.Q), "@")); like != "" {
 		if ph := phonePattern(f.Q); ph != "" {
-			add(`(full_name ILIKE ? OR company_name ILIKE ? OR regexp_replace(phone, '\D', '', 'g') LIKE ?)`, like, like, ph)
+			add(`(full_name ILIKE ? OR company_name ILIKE ? OR tg_username ILIKE ? OR regexp_replace(phone, '\D', '', 'g') LIKE ?)`, like, like, like, ph)
 		} else {
-			add("(full_name ILIKE ? OR company_name ILIKE ? OR phone ILIKE ?)", like, like, like)
+			add("(full_name ILIKE ? OR company_name ILIKE ? OR tg_username ILIKE ? OR phone ILIKE ?)", like, like, like, like)
 		}
 	}
 	return strings.Join(conds, " AND "), args

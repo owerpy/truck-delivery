@@ -17,19 +17,31 @@ import (
 
 var ErrInvalid = errors.New("invalid telegram init data")
 
+// User — кто открыл мини-апп. Ника у человека может не быть.
+type User struct {
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
+}
+
 // ValidateInitData проверяет подпись initData и возвращает telegram user id.
-// Алгоритм: https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
 func ValidateInitData(initData, botToken string, maxAge time.Duration) (int64, error) {
+	u, err := ValidateUser(initData, botToken, maxAge)
+	return u.ID, err
+}
+
+// ValidateUser проверяет подпись initData и возвращает человека.
+// Алгоритм: https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
+func ValidateUser(initData, botToken string, maxAge time.Duration) (User, error) {
 	if initData == "" || botToken == "" {
-		return 0, ErrInvalid
+		return User{}, ErrInvalid
 	}
 	values, err := url.ParseQuery(initData)
 	if err != nil {
-		return 0, ErrInvalid
+		return User{}, ErrInvalid
 	}
 	gotHash := values.Get("hash")
 	if gotHash == "" {
-		return 0, ErrInvalid
+		return User{}, ErrInvalid
 	}
 	// data_check_string: все пары кроме hash, отсортированы, k=v через \n.
 	keys := make([]string, 0, len(values))
@@ -48,25 +60,23 @@ func ValidateInitData(initData, botToken string, maxAge time.Duration) (int64, e
 	secret := hmacSHA256([]byte("WebAppData"), []byte(botToken))
 	calc := hex.EncodeToString(hmacSHA256(secret, []byte(dataCheck)))
 	if !hmac.Equal([]byte(calc), []byte(gotHash)) {
-		return 0, ErrInvalid
+		return User{}, ErrInvalid
 	}
 
 	// Свежесть (защита от повторов старых initData).
 	if maxAge > 0 {
 		if ad, err := strconv.ParseInt(values.Get("auth_date"), 10, 64); err == nil {
 			if time.Since(time.Unix(ad, 0)) > maxAge {
-				return 0, fmt.Errorf("%w: expired", ErrInvalid)
+				return User{}, fmt.Errorf("%w: expired", ErrInvalid)
 			}
 		}
 	}
 
-	var u struct {
-		ID int64 `json:"id"`
-	}
+	var u User
 	if err := json.Unmarshal([]byte(values.Get("user")), &u); err != nil || u.ID == 0 {
-		return 0, ErrInvalid
+		return User{}, ErrInvalid
 	}
-	return u.ID, nil
+	return u, nil
 }
 
 func hmacSHA256(key, data []byte) []byte {

@@ -28,6 +28,18 @@ type AuthHandler struct {
 
 	staff     StaffLoginSource
 	passGuard *adminauth.Guard
+	tgNames   TelegramNames
+}
+
+// TelegramNames — где храним ники Telegram.
+type TelegramNames interface {
+	SaveUsername(ctx context.Context, telegramID int64, username string) error
+}
+
+// SetTelegramNames включает запись ника при входе из мини-аппа.
+func (h *AuthHandler) SetTelegramNames(n TelegramNames) *AuthHandler {
+	h.tgNames = n
+	return h
 }
 
 // StaffLoginSource — откуда берётся личный пароль сотрудника панели.
@@ -539,7 +551,7 @@ func (h *AuthHandler) TelegramAuth(c *gin.Context) {
 		dto.BadRequest(c, "init_data is required")
 		return
 	}
-	tgID, err := tgauth.ValidateInitData(req.InitData, h.tgBotToken, 24*time.Hour)
+	tgUser, err := tgauth.ValidateUser(req.InitData, h.tgBotToken, 24*time.Hour)
 	if err != nil {
 		// Причины разные, а сообщение было одно — не понять, что чинить.
 		// Пишем в лог подробность: подпись (чаще всего токен бота не тот,
@@ -556,7 +568,7 @@ func (h *AuthHandler) TelegramAuth(c *gin.Context) {
 			"error": "invalid telegram init data", "reason": reason})
 		return
 	}
-	tokens, err := h.uc.TelegramAuth(c.Request.Context(), tgID, parseAuthRole(req.Role))
+	tokens, err := h.uc.TelegramAuth(c.Request.Context(), tgUser.ID, parseAuthRole(req.Role))
 	if err != nil {
 		if errors.Is(err, authUC.ErrContactNotShared) {
 			c.JSON(http.StatusConflict, gin.H{"error": "share_contact_required"})
@@ -568,6 +580,10 @@ func (h *AuthHandler) TelegramAuth(c *gin.Context) {
 		}
 		dto.Internal(c, err)
 		return
+	}
+	// Ник нужен только панели: если не записался, вход это не ломает.
+	if h.tgNames != nil {
+		_ = h.tgNames.SaveUsername(c.Request.Context(), tgUser.ID, tgUser.Username)
 	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{
 		"access_token":  tokens.AccessToken,

@@ -5,6 +5,7 @@ package postgres
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -53,7 +54,7 @@ func TestAdminPanelAgainstPostgres(t *testing.T) {
 		return total
 	}
 	hit := []entity.AdminPeopleFilter{{}, {Role: "driver"}, {Status: "active"}, {Docs: "pending"}, {Region: "Бухарская область"},
-		{Seen: "today"}, {Seen: "7"}, {Reg: "7"}, {Body: "refrigerator"}, {Tons: "10-20"}, {Trips: "1-5"}, {Rating: "none"},
+		{Seen: "today"}, {Seen: "7"}, {Reg: "today"}, {Reg: "7"}, {Body: "refrigerator"}, {Tons: "10-20"}, {Trips: "1-5"}, {Rating: "none"},
 		{Role: "hacker"}, {Sort: "; DROP TABLE users"}}
 	for _, f := range hit {
 		if n := find(f); n != 1 {
@@ -65,6 +66,37 @@ func TestAdminPanelAgainstPostgres(t *testing.T) {
 	for _, f := range miss {
 		if n := find(f); n != 0 {
 			t.Errorf("фильтр %+v: найдено %d, нужно 0", f, n)
+		}
+	}
+	if _, err := db.Pool.Exec(ctx, `UPDATE users SET created_at = $2 WHERE id = $1`, du, now.Add(-26*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if find(entity.AdminPeopleFilter{Reg: "today"}) != 0 || find(entity.AdminPeopleFilter{Reg: "7"}) != 1 {
+		t.Error("вчерашняя регистрация: за сегодня её быть не должно, за 7 дней – должна")
+	}
+	// Ник Telegram: подтягивается к человеку по номеру, ищется с собачкой и без.
+	tgr, tgID, nick := NewTelegramRepo(db), now.UnixNano(), "nik_"+uuid.NewString()[:8]
+	var duPhone string
+	_ = db.Pool.QueryRow(ctx, `SELECT phone FROM users WHERE id = $1`, du).Scan(&duPhone)
+	if err := tgr.UpsertContact(ctx, tgID, duPhone); err != nil {
+		t.Fatal(err)
+	}
+	if ids, err := tgr.UsernamesToCheck(ctx, time.Hour, 100000); err != nil || !slices.Contains(ids, tgID) {
+		t.Errorf("новый контакт должен ждать сверки ника: %v", err)
+	}
+	if err := tgr.SaveUsername(ctx, tgID, nick); err != nil {
+		t.Fatal(err)
+	}
+	if ids, _ := tgr.UsernamesToCheck(ctx, time.Hour, 100000); slices.Contains(ids, tgID) {
+		t.Error("только что сверенный ник снова в очереди")
+	}
+	if err := tgr.MarkUsernameChecked(ctx, tgID); err != nil {
+		t.Error(err)
+	}
+	for _, q := range []string{nick, "@" + nick} {
+		got, _, _, err := r.People(ctx, entity.AdminPeopleFilter{Q: q}, 10, 0, now)
+		if err != nil || len(got) != 1 || got[0].TGUsername != nick || !got[0].TGLinked {
+			t.Errorf("поиск по нику %q: %v %+v", q, err, got)
 		}
 	}
 	people, _, roles, err := r.People(ctx, entity.AdminPeopleFilter{Q: tag}, 10, 0, now)

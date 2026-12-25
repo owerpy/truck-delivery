@@ -35,6 +35,8 @@ type Bot struct {
 	// пустой ответ — обычное приветствие.
 	OnStart    func(ctx context.Context, telegramID int64, payload string) (string, bool)
 	OnLocation func(ctx context.Context, telegramID int64, lat, lng, accuracy float64)
+	// OnUser — кто написал боту: его id и ник (ника может не быть).
+	OnUser func(ctx context.Context, telegramID int64, username string)
 }
 
 func New(token, webappURL string, log *zap.Logger) *Bot {
@@ -70,7 +72,8 @@ type message struct {
 	Location *location `json:"location"`
 }
 type tgUser struct {
-	ID int64 `json:"id"`
+	ID       int64  `json:"id"`
+	Username string `json:"username"`
 }
 type chat struct {
 	ID int64 `json:"id"`
@@ -130,6 +133,11 @@ func (b *Bot) handle(ctx context.Context, u update) {
 		return
 	}
 	tgID := msg.From.ID
+	// После разбора: ник пишется к контакту, а тот появляется ниже. Живую
+	// геопозицию пропускаем: она приходит каждые несколько секунд.
+	if b.OnUser != nil && msg.Location == nil {
+		defer b.OnUser(ctx, tgID, msg.From.Username)
+	}
 
 	switch {
 	case msg.Contact != nil:

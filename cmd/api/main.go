@@ -175,7 +175,7 @@ func main() {
 	releaseHandler := handler.NewAppReleaseHandler(postgres.NewAppReleaseRepo(db))
 
 	overviewRepo := postgres.NewOverviewRepo(db)
-	authHandler.SetStaffLogin(overviewRepo)
+	authHandler.SetStaffLogin(overviewRepo).SetTelegramNames(telegramRepo)
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
@@ -241,7 +241,12 @@ func main() {
 	}
 	tgBot.OnStart = authUseCase.TelegramStart
 	tgBot.OnLocation = tgBridge.HandleLocation
+	tgBot.OnUser = func(ctx context.Context, tgID int64, username string) {
+		_ = telegramRepo.SaveUsername(ctx, tgID, username)
+	}
 	tgBot.Start(cleanupCtx)
+	// Ники тех, кто поделился номером раньше, узнаём у Telegram в фоне.
+	tgBot.StartUsernameSync(cleanupCtx, telegramRepo)
 
 	go func() {
 		fmt.Printf("🚛 Truck Delivery API on :%d\n", port)
