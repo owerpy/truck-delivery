@@ -145,6 +145,7 @@ func (h *OrderHandler) Create(c *gin.Context) {
 		DeliveryType:   entity.DeliveryType(req.DeliveryType),
 		ScheduledAt:    scheduledAt,
 		PriceUZS:       req.PriceUZS,
+		Negotiable:     req.PriceNegotiable,
 	}
 	for i, w := range req.Waypoints {
 		in.Waypoints = append(in.Waypoints, entity.OrderWaypoint{

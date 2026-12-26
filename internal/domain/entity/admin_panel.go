@@ -56,6 +56,7 @@ type AdminPersonOrder struct {
 type AdminPersonDetail struct {
 	AdminPerson
 	Orders []AdminPersonOrder `json:"orders"`
+	Calls  []AdminCall        `json:"calls"` // и кому звонил он, и кто звонил ему
 }
 
 type AdminOrderStep struct {
@@ -73,6 +74,7 @@ type AdminOrderDetail struct {
 	DeliveryType  string           `json:"delivery_type"`
 	UpdatedAt     time.Time        `json:"updated_at"`
 	History       []AdminOrderStep `json:"history"`
+	Calls         []AdminCall      `json:"calls"`
 }
 
 // AuditEntry — запись журнала действий.

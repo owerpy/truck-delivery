@@ -188,7 +188,8 @@ func main() {
 			_ = userRepo.TouchLastSeen(ctx, id, source)
 		},
 	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db))).
-		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo)
+		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo).
+		SetCalls(handler.NewCallHandler(overviewRepo))
 
 	port := cfg.App.Port
 	if port == 0 {

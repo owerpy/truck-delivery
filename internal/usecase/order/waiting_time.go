@@ -60,9 +60,9 @@ func (uc *orderUseCase) StopWaiting(ctx context.Context, orderID, driverUserID u
 	if order.TotalCost != nil {
 		total := *order.TotalCost + surcharge
 		order.TotalCost = &total
-	} else {
-		order.TotalCost = &surcharge
 	}
+	// У договорной заявки цены нет: доплата за простой остаётся отдельной строкой,
+	// иначе она выглядела бы как цена всего рейса.
 	order.WaitingStartedAt = nil
 	if err := uc.orderRepo.Update(ctx, order); err != nil {
 		return nil, err

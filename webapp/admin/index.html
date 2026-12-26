@@ -384,12 +384,15 @@
   /* меню длиннее экрана ноутбука: прокручиваются пункты, а "Выйти" всегда на месте */
   .side{overflow:hidden}
   .side .nav{flex:1 1 auto;min-height:0;overflow-y:auto}
-  @media(max-height:900px){.nav a{min-height:38px}.nav .grp{padding-top:10px}}
+  @media(max-height:900px){.nav a{min-height:36px}.nav .grp{padding-top:8px}}
   .ppf{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 4px}
   .ppf label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:var(--muted);flex:1 1 170px;max-width:240px}
   .ppf select{width:100%}
   .fchip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid #CBD5E3;background:#fff;font-size:13px;font-weight:700;color:var(--text)}
   .fchip:hover{background:#F1F5FA}
+  .cgo{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .calls{display:flex;flex-direction:column;gap:8px}
+  .calls .urow .tx b{font-weight:700}
   .tgl,.pptab .tgl{color:#1557C0;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
   .tgrow{max-width:176px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .tgl:hover{text-decoration:underline}
@@ -524,6 +527,7 @@
       <div class="grp" data-i18n="grp.work">Работа</div>
       <a href="#" data-tab="dash" class="active" onclick="go('dash');return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h7V3H3zM14 21h7v-9h-7zM14 3v5h7V3zM3 21h7v-5H3z"/></svg><span data-i18n="nav.dash">Обзор</span></a>
       <a href="#" data-tab="orders" onclick="go('orders');return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"/></svg><span data-i18n="nav.orders">Заявки</span><span id="ordersBadge" class="badge" style="display:none"></span></a>
+      <a href="#" data-tab="calls" id="navCalls" onclick="go('calls');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/></svg><span data-i18n="nav.calls">Звонки</span></a>
       <a href="#" data-tab="people" onclick="go('people');return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg><span id="peopleLabel">Пользователи</span></a>
       <a href="#" data-tab="map" onclick="go('map');return false"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3zM9 3v15M15 6v15"/></svg><span data-i18n="nav.map">Карта</span></a>
       <div class="grp adm" data-i18n="grp.checks">Проверки</div>
@@ -616,6 +620,7 @@
     </div>
 
     <!-- ORDERS -->
+    <div id="tab-calls" style="display:none"><div class="content"><div id="callsWrap"></div></div></div>
     <div id="tab-orders" style="display:none">
       <div class="content">
         <div class="toolbar">
@@ -775,7 +780,7 @@ const I18N = {
     "logout":"Выйти","role.admin":"Администратор","role.fleet":"Владелец автопарка",
     "mode.all":"Вся система","mode.fleet":"Мой автопарк","fl.title":"Мой автопарк","fl.drivers":"водителей в автопарке","fl.free":"свободны сейчас","fl.trip":"сейчас в рейсе","fl.month":"рейсов в этом месяце","fl.trucks":"машин: {n}","fl.ratings":["оценка","оценки","оценок"],"lang.partial":"Часть разделов пока только на русском",
     "grp.work":"Работа","grp.checks":"Проверки","grp.data":"Данные","grp.system":"Система",
-    "nav.dash":"Обзор","nav.orders":"Заявки","nav.people":"Пользователи","nav.drivers":"Водители","nav.map":"Карта",
+    "nav.dash":"Обзор","nav.orders":"Заявки","nav.calls":"Звонки","title.calls":"Звонки","cl.all":"Все","cl.orders":"По заявкам","cl.ads":"По объявлениям из Telegram","cl.ph":"Поиск по имени, телефону, номеру заявки или городу","cl.today":"Сегодня: {n}","cl.week":"за 7 дней: {n}","cl.when":"Когда","cl.who":"Кто звонил","cl.whom":"Кому","cl.about":"По какому грузу","cl.ad":"Объявление из Telegram","cl.outside":"не в Karvon","cl.none":"Звонков пока нет.","cl.notFound":"Ничего не найдено.","cl.note":"Здесь видно, кто нажал \"Позвонить\" в мини-аппе или приложении. Ответили ли на звонок и сколько говорили, телефон не сообщает.","cl.card":"Звонки","cl.cardNone":"По этой заявке не звонили.","cl.personNone":"Звонков пока нет.","cl.out":"Кому:","cl.in":"От кого:","nav.people":"Пользователи","nav.drivers":"Водители","nav.map":"Карта",
     "nav.docs":"Документы","nav.support":"Поддержка","nav.deletion":"Удаление","nav.analytics":"Аналитика",
     "nav.board":"Доска объявлений","nav.apps":"Версии приложений",
     "title.dash":"Обзор","title.analytics":"Продуктовая аналитика","title.map":"Карта и водители","title.orders":"Заявки",
@@ -827,7 +832,7 @@ const I18N = {
     "logout":"Chiqish","role.admin":"Administrator","role.fleet":"Avtopark egasi",
     "mode.all":"Butun tizim","mode.fleet":"Mening avtoparkim","fl.title":"Mening avtoparkim","fl.drivers":"avtoparkdagi haydovchilar","fl.free":"hozir bo‘sh","fl.trip":"hozir reysda","fl.month":"shu oydagi reyslar","fl.trucks":"mashinalar: {n}","fl.ratings":"baho","lang.partial":"Ayrim bo‘limlar hozircha faqat rus tilida",
     "grp.work":"Ish","grp.checks":"Tekshiruvlar","grp.data":"Ma‘lumotlar","grp.system":"Tizim",
-    "nav.dash":"Umumiy ko‘rinish","nav.orders":"Arizalar","nav.people":"Foydalanuvchilar","nav.drivers":"Haydovchilar","nav.map":"Xarita",
+    "nav.dash":"Umumiy ko‘rinish","nav.orders":"Arizalar","nav.calls":"Qo‘ng‘iroqlar","title.calls":"Qo‘ng‘iroqlar","cl.all":"Hammasi","cl.orders":"Arizalar bo‘yicha","cl.ads":"Telegram e’lonlari bo‘yicha","cl.ph":"Ism, telefon, ariza raqami yoki shahar bo‘yicha qidirish","cl.today":"Bugun: {n}","cl.week":"7 kunda: {n}","cl.when":"Qachon","cl.who":"Kim qo‘ng‘iroq qildi","cl.whom":"Kimga","cl.about":"Qaysi yuk bo‘yicha","cl.ad":"Telegram e’loni","cl.outside":"Karvonda yo‘q","cl.none":"Hozircha qo‘ng‘iroqlar yo‘q.","cl.notFound":"Hech narsa topilmadi.","cl.note":"Bu yerda mini-ilova yoki ilovada \"Qo‘ng‘iroq qilish\" tugmasini kim bosgani ko‘rinadi. Javob berilganmi va qancha gaplashilgan – telefon buni bildirmaydi.","cl.card":"Qo‘ng‘iroqlar","cl.cardNone":"Bu ariza bo‘yicha qo‘ng‘iroq bo‘lmagan.","cl.personNone":"Qo‘ng‘iroqlar bo‘lmagan.","cl.out":"Kimga:","cl.in":"Kimdan:","nav.people":"Foydalanuvchilar","nav.drivers":"Haydovchilar","nav.map":"Xarita",
     "nav.docs":"Hujjatlar","nav.support":"Qo‘llab-quvvatlash","nav.deletion":"O‘chirish","nav.analytics":"Tahlil",
     "nav.board":"E‘lonlar taxtasi","nav.apps":"Ilova versiyalari",
     "title.dash":"Umumiy ko‘rinish","title.analytics":"Mahsulot tahlili","title.map":"Xarita va haydovchilar","title.orders":"Arizalar",
@@ -1177,7 +1182,7 @@ function startApp(){
   document.getElementById("navDeletion").style.display = isAdmin?"flex":"none";
   document.getElementById("navDocs").style.display = isAdmin?"flex":"none";
   document.getElementById("navAnalytics").style.display = isAdmin?"flex":"none";
-  ["navSystem","navTeam","navAudit"].forEach(id => document.getElementById(id).style.display = isAdmin ? "flex" : "none");
+  ["navCalls","navSystem","navTeam","navAudit"].forEach(id => document.getElementById(id).style.display = isAdmin ? "flex" : "none");
   initMap();
   go("dash");
   loadCounters();
@@ -1189,7 +1194,7 @@ function startApp(){
 
 // ============ НАВИГАЦИЯ ============
 function go(tab){
-  ["dash","analytics","map","orders","people","board","support","docs","deletion","apps","system","team","audit"].forEach(t=>{
+  ["dash","analytics","map","orders","calls","people","board","support","docs","deletion","apps","system","team","audit"].forEach(t=>{
     const el = document.getElementById("tab-"+t);
     if(el) el.style.display = t===tab?"block":"none";
   });
@@ -1199,11 +1204,12 @@ function go(tab){
   if(tab !== "dash" && document.body.classList.contains("present")) togglePresent();
   document.getElementById("presentBtn").style.display = (role === "admin" && tab === "dash") ? "" : "none";
   document.getElementById("pageTitle").textContent = tab==="people" ? t(role==="admin"?"nav.people":"nav.drivers") : t("title."+tab);
-  document.getElementById("langNote").textContent = (lang==="uz" && !["dash","orders","people","system","team","audit","docs","support","deletion"].includes(tab)) ? t("lang.partial") : "";
+  document.getElementById("langNote").textContent = (lang==="uz" && !["dash","orders","calls","people","system","team","audit","docs","support","deletion"].includes(tab)) ? t("lang.partial") : "";
   if(tab==="dash") loadDash();
   if(tab==="analytics") loadAnalytics();
   if(tab==="map"){ setTimeout(()=>map.invalidateSize(),50); loadMap(); }
   if(tab==="orders") loadOrders();
+  if(tab==="calls"){ clData = []; document.getElementById("callsWrap").innerHTML = ""; loadCalls(); }
   if(tab==="people") loadPeople();
   if(tab==="board"){ loadChannels(); loadAds(); }
   if(tab==="support") loadTickets();
@@ -2065,7 +2071,7 @@ function renderPerson(){
     : `<button class="btn2 danger" onclick="personAsk=true;renderPerson()">${t("u.block")}</button>`;
   showDrawer(drawerHead(esc(u.full_name || telFmt(u.phone))) +
     `<div style="display:flex;gap:8px;flex-wrap:wrap"><span class="chip flat">${t("r." + u.role)}</span><span class="chip ${blocked ? "down" : pending ? "flat" : "up"}">${t(blocked ? "u.blocked" : pending ? "u.pending" : "u.active")}</span></div>
-     <dl>${fields}</dl><h4>${t("pp.lastOrders")}</h4>${orders}${u.role === "admin" ? "" : drawerFoot(foot)}`, u.full_name);
+     <dl>${fields}</dl><h4>${t("pp.lastOrders")}</h4>${orders}${u.role === "admin" ? "" : `<h4>${t("cl.card")}</h4>${(u.calls || []).length ? callRows(u.calls, u.id) : `<p class="sub2" style="margin:0">${t("cl.personNone")}</p>`}`}${u.role === "admin" ? "" : drawerFoot(foot)}`, u.full_name);
 }
 async function personBlock(block, reasonKey){
   try{
@@ -2100,6 +2106,7 @@ function renderOrderCard(){
     `<div><b style="font-size:17px">${esc(o.from_region)} → ${esc(o.to_region)}</b><div class="sub2">${line}</div></div>
      <dl>${f(t("oc.price"), price)}${f(t("oc.offer"), offer)}${o.load_address ? f(t("oc.load"), esc(o.load_address)) : ""}${o.unload_address ? f(t("oc.unload"), esc(o.unload_address)) : ""}${o.scheduled_at ? f(t("oc.sched"), fmtDT(o.scheduled_at)) : ""}</dl>
      <h4>${t("oc.people")}</h4>${party(t("ord.customer"), o.customer)}${party(t("ord.driver"), o.driver)}
+     <h4>${t("cl.card")}</h4>${(o.calls || []).length ? callRows(o.calls) : `<p class="sub2" style="margin:0">${t("cl.cardNone")}</p>`}
      <h4>${t("oc.history")}</h4>${steps}${foot ? drawerFoot(foot) : ""}`, o.order_number);
 }
 async function orderCancel(reasonKey){
@@ -2289,6 +2296,47 @@ function renderAudit(){
       `<tr><td style="white-space:nowrap">${fmtDT(e.at)}</td><td>${e.actor_id ? esc(e.actor_name || telFmt(e.actor_phone) || t("au.staff")) : t("au.system")}</td><td><b>${auText(e)}</b></td><td>${auDetails(e)}</td></tr>`).join("")}</tbody></table></div>` + moreButton(auHasNext, "auMore", auData.length, auTotal)
     : `<div class="empty">${t("au.none")}</div>`;
   document.getElementById("auditWrap").innerHTML = bar + body + `<p class="sub2" style="margin:14px 0 0">${t("au.note")}</p>`;
+}
+
+// ============ ЗВОНКИ: кто нажал "Позвонить", кому и по какому грузу ============
+let clData = [], clKind = "", clQ = "", clPage = 1, clTotal = 0, clHasNext = false, clCounts = null, clTimer = null, clSeq = 0;
+async function loadCalls(more){
+  const el = document.getElementById("callsWrap"), seq = ++clSeq;
+  if(!more){ clPage = 1; if(!clData.length && !document.getElementById("clSearch")) el.innerHTML = `<div class="empty"><span class="spin"></span> ${t("loading")}</div>`; }
+  try{
+    const r = await api(`/admin/calls?limit=50&page=${clPage}&kind=${clKind}&q=${encodeURIComponent(clQ)}`), d = r.data || r;
+    if(seq !== clSeq) return; // пока ждали ответ, поиск уже изменили
+    clData = (more ? clData : []).concat(d.calls || []); clTotal = d.pagination.total; clHasNext = d.pagination.has_next; clCounts = d.counts;
+    renderCalls();
+  }catch(e){ if(seq === clSeq) el.innerHTML = `<div class="empty">${t("error")}: ${esc(e.message)}</div>`; }
+}
+async function clMore(btn){ btn.disabled = true; clPage++; await loadCalls(true); }
+function clSetKind(k){ clKind = k; loadCalls(); }
+function clSearch(v){ clQ = v.trim(); clearTimeout(clTimer); clTimer = setTimeout(() => loadCalls(), 350); }
+const callName = (p, id) => { const n = esc(p.full_name || telFmt(p.phone)); return p.id && id !== false ? `<button class="linkb" onclick="openPerson('${p.id}')">${n}</button>` : `<b>${n}</b>`; };
+const callParty = p => `${callName(p)}<div class="sub2" style="white-space:nowrap">${p.full_name ? esc(telFmt(p.phone)) : ""}</div><div class="sub2">${p.role ? t("r." + p.role) : t("cl.outside")}</div>`;
+const callRoute = c => [c.from_region, c.to_region].some(Boolean) ? `${esc(c.from_region || "–")} → ${esc(c.to_region || "–")}` : "";
+// Заявка открывает карточку, объявление – свой пост в канале, если ссылка на него есть.
+const callRef = c => c.order_id ? `<button class="linkb" onclick="openOrder('${c.order_id}')">${t("gs.order")} ${esc(c.order_number || "")}</button>`
+  : /^https:\/\/t\.me\//.test(c.link) ? `<a class="tgl" href="${esc(c.link)}" target="_blank" rel="noopener">${t("cl.ad")}</a>` : `<span class="sub2">${t("cl.ad")}</span>`;
+const callFrom = c => ["app", "tma"].includes(c.client) ? t("u.from." + c.client) : "";
+function renderCalls(){
+  const wrap = document.getElementById("callsWrap"), n = clCounts || {all: 0, today: 0, week: 0};
+  if(!document.getElementById("clSearch")) wrap.innerHTML = `<div class="fbar"><input id="clSearch" style="flex:1 1 280px" placeholder="${t("cl.ph")}" aria-label="${t("cl.ph")}" value="${esc(clQ)}" oninput="clSearch(this.value)"></div><div id="clBody"></div>`;
+  const bar = `<div class="fbar">${[["", "cl.all"], ["orders", "cl.orders"], ["ads", "cl.ads"]].map(([k, l]) => `<button class="btn2${clKind === k ? " on" : ""}" onclick="clSetKind('${k}')">${t(l)}</button>`).join("")}<span class="sub2" style="margin-left:auto;align-self:center;white-space:nowrap">${t("cl.today", {n: fmtInt(n.today)})} · ${t("cl.week", {n: fmtInt(n.week)})}</span></div>`;
+  const rows = clData.map(c => `<tr><td class="nw">${ago(c.at)}<div class="sub2">${fmtDay(c.at)}, ${fmtHM(c.at)}${callFrom(c) ? `<br>${callFrom(c)}` : ""}</div></td><td>${callParty(c.caller)}</td><td>${callParty(c.target)}</td>
+      <td>${callRoute(c) ? `<b>${callRoute(c)}</b>` : ""}${c.cargo ? `<div class="sub2 cgo">${esc(c.cargo)}</div>` : ""}<div>${callRef(c)}</div></td></tr>`).join("");
+  document.getElementById("clBody").innerHTML = bar + (clData.length
+    ? `<div class="tscroll"><table class="pptab" style="min-width:780px"><thead><tr><th>${t("cl.when")}</th><th>${t("cl.who")}</th><th>${t("cl.whom")}</th><th>${t("cl.about")}</th></tr></thead><tbody>${rows}</tbody></table></div>` + moreButton(clHasNext, "clMore", clData.length, clTotal)
+    : `<div class="empty">${t(clQ || clKind ? "cl.notFound" : "cl.none")}</div>`) + `<p class="sub2" style="margin:14px 0 0">${t("cl.note")}</p>`;
+}
+// Блок в карточке заявки: кто кому. В карточке человека: кому звонил он и кто звонил ему.
+function callRows(list, meId){
+  return `<div class="calls">${list.map(c => {
+    const out = c.caller.id === meId;
+    const line = meId ? `${t(out ? "cl.out" : "cl.in")} ${callName(out ? c.target : c.caller)}` : `${callName(c.caller)} → ${callName(c.target)}`;
+    return `<div class="urow"><div class="tx">${line}<div class="sub2">${[fmtDT(c.at), callFrom(c)].filter(Boolean).join(" · ")}</div>${meId ? `<div class="sub2">${[callRoute(c), callRef(c)].filter(Boolean).join(" · ")}</div>` : ""}</div></div>`;
+  }).join("")}</div>`;
 }
 
 // ============ КОМАНДА И ДОСТУП ============

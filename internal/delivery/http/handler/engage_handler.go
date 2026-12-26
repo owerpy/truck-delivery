@@ -383,6 +383,8 @@ func (h *EngageHandler) RepeatOrder(c *gin.Context) {
 		FromCountry: old.FromCountry, FromRegion: old.FromRegion, ToCountry: old.ToCountry, ToRegion: old.ToRegion,
 		CargoDesc: old.CargoDescription, WeightKg: old.WeightKg, VolumeM3: old.VolumeM3,
 		VehicleTypeReq: old.VehicleTypeReq, DeliveryType: old.DeliveryType,
+		// Была без цены – повторяем тоже договорной, а не по тарифу.
+		Negotiable: old.TotalCost == nil,
 	}
 	if req.ScheduledAt != nil && *req.ScheduledAt != "" {
 		t, perr := time.Parse(time.RFC3339, *req.ScheduledAt)

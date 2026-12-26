@@ -245,6 +245,7 @@ func (r *UserRepo) DeleteAccount(ctx context.Context, id uuid.UUID) error {
 		    fleet_id = NULL, updated_at = NOW() WHERE user_id = $1`, []any{id}},
 		{`DELETE FROM telegram_contacts WHERE phone = $1`, []any{phone}},
 		{`DELETE FROM support_tickets WHERE user_id = $1`, []any{id}},
+		{`DELETE FROM call_taps WHERE caller_id = $1 OR target_user_id = $1`, []any{id}},
 	}
 	for _, s := range stmts {
 		if _, e := tx.Exec(ctx, s.q, s.args...); e != nil {

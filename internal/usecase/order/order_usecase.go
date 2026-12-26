@@ -52,6 +52,8 @@ type CreateInput struct {
 	Waypoints      []entity.OrderWaypoint
 	// PriceUZS — цена, которую назвал заказчик; 0 — считаем по тарифу.
 	PriceUZS float64
+	// Negotiable — "договорная": заявка без цены, PriceUZS и тариф не нужны.
+	Negotiable bool
 }
 
 // Пределы цены заказчика: ниже — опечатка в нулях, выше — не бывает.
@@ -103,6 +105,9 @@ func (uc *orderUseCase) driverProfile(ctx context.Context, userID uuid.UUID) (*e
 }
 
 func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Order, error) {
+	if in.Negotiable {
+		in.PriceUZS = 0
+	}
 	if in.PriceUZS != 0 && (in.PriceUZS < MinPriceUZS || in.PriceUZS > MaxPriceUZS) {
 		return nil, ErrBadPrice
 	}
@@ -130,7 +135,7 @@ func (uc *orderUseCase) Create(ctx context.Context, in CreateInput) (*entity.Ord
 	if in.PriceUZS > 0 {
 		p := math.Round(in.PriceUZS)
 		order.TotalCost = &p
-	} else if uc.pricer != nil {
+	} else if uc.pricer != nil && !in.Negotiable {
 		regions := []string{order.FromRegion, order.ToRegion}
 		if len(order.Waypoints) >= 2 {
 			regions = regions[:0]

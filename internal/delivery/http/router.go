@@ -35,6 +35,7 @@ type Router struct {
 	releaseHandler     *handler.AppReleaseHandler
 	engageHandler      *handler.EngageHandler
 	analyticsHandler   *handler.AnalyticsHandler
+	callHandler        *handler.CallHandler
 	overviewHandler    *handler.OverviewHandler
 	notifHandler       *handler.NotificationHandler
 	touchLastSeen      func(uuid.UUID, string)
@@ -50,6 +51,12 @@ func (r *Router) SetAnalytics(h *handler.AnalyticsHandler) *Router {
 // с заказчиком и водителем.
 func (r *Router) SetOverview(h *handler.OverviewHandler) *Router {
 	r.overviewHandler = h
+	return r
+}
+
+// SetCalls подключает запись нажатий "Позвонить" и их список в панели.
+func (r *Router) SetCalls(h *handler.CallHandler) *Router {
+	r.callHandler = h
 	return r
 }
 
@@ -240,6 +247,10 @@ func (r *Router) Setup() *gin.Engine {
 	// Проверка обновлений — без авторизации: приложение спрашивает при запуске
 	api.GET("/app/version", r.releaseHandler.Check)
 
+	if r.callHandler != nil {
+		api.POST("/calls", authMW, middleware.RequireRole(entity.RoleCustomer, entity.RoleDriver), r.callHandler.Save)
+	}
+
 	api.GET("/tariffs", authMW, r.tariffHandler.List)
 	api.POST("/tariffs/calculate", authMW, r.tariffHandler.Calculate)
 	api.POST("/tariffs", authMW, middleware.RequireRole(entity.RoleAdmin), r.tariffHandler.Create)
@@ -305,6 +316,9 @@ func (r *Router) Setup() *gin.Engine {
 		admin.GET("/stats", r.adminHandler.GetStats)
 		if r.analyticsHandler != nil {
 			admin.GET("/analytics", r.analyticsHandler.Get)
+		}
+		if r.callHandler != nil {
+			admin.GET("/calls", r.callHandler.List)
 		}
 		admin.GET("/map", r.fleetHandler.AdminMap)
 		admin.GET("/users", r.adminHandler.ListUsers)

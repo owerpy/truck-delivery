@@ -210,6 +210,8 @@ func OrderLine(o *entity.Order) string {
 	parts = append(parts, VehicleLabel(string(o.VehicleTypeReq)))
 	if o.TotalCost != nil && *o.TotalCost > 0 {
 		parts = append(parts, Money(*o.TotalCost))
+	} else {
+		parts = append(parts, "договорная")
 	}
 	return strings.Join(parts, " · ")
 }

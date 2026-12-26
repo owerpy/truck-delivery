@@ -147,6 +147,8 @@ type CreateOrderRequest struct {
 	ScheduledAt    *string       `json:"scheduled_at"`
 	// Цена заказчика за рейс, сум. Пусто или 0 — цена по тарифу.
 	PriceUZS float64 `json:"price_uzs" binding:"gte=0"`
+	// Договорная: цену не ставим, о ней договорятся с водителем.
+	PriceNegotiable bool `json:"price_negotiable"`
 	// Разослать заявку постоянным водителям первыми (по умолчанию — да).
 	NotifyFavorites *bool `json:"notify_favorites"`
 }

@@ -269,7 +269,11 @@ func (r *OverviewRepo) Person(ctx context.Context, id uuid.UUID) (*entity.AdminP
 		}
 		d.Orders = append(d.Orders, o)
 	}
-	return d, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	d.Calls, err = r.calls(ctx, `(c.caller_id = $1 OR c.target_user_id = $1)`, `LIMIT 10`, id)
+	return d, err
 }
 
 // OrderDetail — карточка заявки с ходом по статусам. nil, если такой нет.
@@ -325,7 +329,11 @@ func (r *OverviewRepo) OrderDetail(ctx context.Context, id uuid.UUID) (*entity.A
 		}
 		d.History = append(d.History, s)
 	}
-	return d, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	d.Calls, err = r.calls(ctx, `c.order_id = $1`, `LIMIT 20`, id)
+	return d, err
 }
 
 // ============ журнал действий ============

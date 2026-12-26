@@ -53,3 +53,17 @@ func TestCreateCustomerPrice(t *testing.T) {
 		}
 	}
 }
+
+// Договорная: ни тарифа, ни названной цены в заявке быть не должно.
+func TestCreateNegotiable(t *testing.T) {
+	for _, price := range []float64{0, 500, 3_000_000} {
+		repo := &createRepo{}
+		uc := &orderUseCase{orderRepo: repo, pricer: fixedPricer(2_500_000)}
+		o, err := uc.Create(context.Background(), CreateInput{FromCountry: "UZ", FromRegion: "Ташкент", ToCountry: "UZ",
+			ToRegion: "Самарканд", WeightKg: 5000, VehicleTypeReq: entity.VehicleTypeIsuzu5,
+			DeliveryType: entity.DeliveryTypeLocal, PriceUZS: price, Negotiable: true})
+		if err != nil || o.TotalCost != nil {
+			t.Fatalf("договорная с ценой %.0f: %v, цена в заявке %v", price, err, o)
+		}
+	}
+}
