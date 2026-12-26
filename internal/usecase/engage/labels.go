@@ -5,6 +5,8 @@ import (
 	"math"
 	"strconv"
 	"strings"
+
+	"github.com/truck-delivery/platform/internal/domain/entity"
 )
 
 var countryNames = map[string]string{"UZ": "Узбекистан", "RU": "Россия", "KZ": "Казахстан", "TJ": "Таджикистан",
@@ -24,18 +26,12 @@ func Place(country, region string) string {
 	}
 }
 
-var vehicleNames = map[string]string{
-	"open": "Бортовая шаланда", "closed": "Тентованный", "refrigerator": "Рефрижератор", "tank": "Цистерна",
-	"flatbed": "Площадка", "shacman": "Чакман", "labo": "Лабо / Дамас", "gazelle": "Газель (фургон)",
-	"isuzu_5": "Исузу 3-5 т", "isuzu_10": "Исузу 10 т",
-}
-
 func VehicleLabel(code string) string {
 	if code == "" {
 		return "любой кузов"
 	}
-	if n, ok := vehicleNames[code]; ok {
-		return n
+	if v, ok := entity.VehicleType(code).Spec(); ok {
+		return v.NameRu
 	}
 	return code
 }

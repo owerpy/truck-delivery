@@ -35,6 +35,7 @@ type Router struct {
 	releaseHandler     *handler.AppReleaseHandler
 	engageHandler      *handler.EngageHandler
 	analyticsHandler   *handler.AnalyticsHandler
+	vehTypes           *handler.VehicleTypeHandler
 	callHandler        *handler.CallHandler
 	overviewHandler    *handler.OverviewHandler
 	notifHandler       *handler.NotificationHandler
@@ -57,6 +58,12 @@ func (r *Router) SetOverview(h *handler.OverviewHandler) *Router {
 // SetCalls подключает запись нажатий "Позвонить" и их список в панели.
 func (r *Router) SetCalls(h *handler.CallHandler) *Router {
 	r.callHandler = h
+	return r
+}
+
+// SetVehicleTypes подключает список машин, который ведут в админке.
+func (r *Router) SetVehicleTypes(h *handler.VehicleTypeHandler) *Router {
+	r.vehTypes = h
 	return r
 }
 
@@ -247,6 +254,9 @@ func (r *Router) Setup() *gin.Engine {
 	// Проверка обновлений — без авторизации: приложение спрашивает при запуске
 	api.GET("/app/version", r.releaseHandler.Check)
 
+	if r.vehTypes != nil {
+		api.GET("/vehicle-types", r.vehTypes.List)
+	}
 	if r.callHandler != nil {
 		api.POST("/calls", authMW, middleware.RequireRole(entity.RoleCustomer, entity.RoleDriver), r.callHandler.Save)
 	}
@@ -319,6 +329,13 @@ func (r *Router) Setup() *gin.Engine {
 		}
 		if r.callHandler != nil {
 			admin.GET("/calls", r.callHandler.List)
+		}
+		if r.vehTypes != nil {
+			admin.GET("/vehicle-types", r.vehTypes.AdminList)
+			admin.POST("/vehicle-types", r.vehTypes.Create)
+			admin.PUT("/vehicle-types", r.vehTypes.Reorder)
+			admin.PUT("/vehicle-types/:id", r.vehTypes.Update)
+			admin.PATCH("/vehicle-types/:id", r.vehTypes.SetHidden)
 		}
 		admin.GET("/map", r.fleetHandler.AdminMap)
 		admin.GET("/users", r.adminHandler.ListUsers)

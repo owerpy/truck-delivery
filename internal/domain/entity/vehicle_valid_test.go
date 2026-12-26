@@ -2,28 +2,40 @@ package entity
 
 import "testing"
 
-// Коды кузовов живут в трёх местах: Go, Flutter и мини-апп, а в базе это enum.
-// Тест фиксирует список, чтобы новый кузов нельзя было добавить, забыв про базу.
-func TestVehicleTypesMatchDatabaseEnum(t *testing.T) {
-	// ровно те значения, что есть в enum vehicle_type после миграции 000025
-	inDB := map[string]bool{
-		"open": true, "closed": true, "refrigerator": true, "tank": true,
-		"flatbed": true, "shacman": true, "labo": true, "gazelle": true,
-		"isuzu_5": true, "isuzu_10": true,
+func TestVehicleCatalog(t *testing.T) {
+	t.Cleanup(func() { SetVehicles(builtinVehicles) })
+	if VehicleType("avtovoz").Valid() || !VehicleTypeLabo.Valid() {
+		t.Fatal("до добавления автовоза его быть не должно, а Лабо – есть")
 	}
-	for _, v := range AllVehicleTypes {
-		if !inDB[string(v)] {
-			t.Errorf("кузов %q есть в коде, но нет в enum базы — нужна миграция", v)
+	for _, v := range builtinVehicles {
+		if VehicleIcons[v.Icon] == "" {
+			t.Errorf("нет иконки %q", v.Icon)
 		}
-		delete(inDB, string(v))
 	}
-	for v := range inDB {
-		t.Errorf("кузов %q есть в базе, но не объявлен в коде", v)
+	SetVehicles(append(BuiltinVehicles(),
+		VehicleSpec{Code: "avtovoz", NameRu: "Автовоз", Words: "автовоз, Avtovoz"},
+		VehicleSpec{Code: "kran", NameRu: "Кран", Words: "автокран", Hidden: true}))
+	if !VehicleType("avtovoz").Valid() || !VehicleType("kran").Valid() {
+		t.Error("новая и скрытая машины должны приниматься")
 	}
-	if !VehicleTypeLabo.Valid() || !VehicleTypeShacman.Valid() {
-		t.Error("малотоннажные и Чакман должны проходить проверку")
-	}
-	if VehicleType("bus").Valid() {
-		t.Error("неизвестный кузов не должен проходить проверку")
+	for text, want := range map[string]string{
+		"Керак 2 та САМОСВАЛ, Тошкент": "samosval",
+		"samosvallar kerak": "samosval",
+		"нужны самосвалы на щебень":    "samosval",
+		"автосамосвал не подходит":     "",
+		"автосамосвал или самосвал":    "samosval",
+		"нужен тент 20 тонн":           "",
+		"автокран (скрытый)":           "",
+		"АВТОВОЗ керак":                "avtovoz",
+		"камаз самосвал 20 т":          "samosval",
+		"Камаз 15 т":                   "kamaz",
+		"нужна мега фура":              "mega",
+		"мегаполис, центральный рынок": "",
+		"исузу реф 5 тонн":             "ref_5",
+		"Рефрижератор 20 т":            "",
+	} {
+		if got := VehicleInText(text); got != want {
+			t.Errorf("%q: %q, ждали %q", text, got, want)
+		}
 	}
 }

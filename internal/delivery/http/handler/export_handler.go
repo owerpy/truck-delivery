@@ -416,14 +416,8 @@ func orderStatusRu(s string) string {
 }
 
 func vehicleRu(v string) string {
-	m := map[string]string{
-		"open": "бортовая", "closed": "тент/фургон", "refrigerator": "рефрижератор",
-		"tank": "цистерна", "flatbed": "платформа", "shacman": "Чакман",
-		"labo": "Лабо/Дамас", "gazelle": "Газель",
-		"isuzu_5": "Исузу 3-5 т", "isuzu_10": "Исузу 10 т",
-	}
-	if r, ok := m[v]; ok {
-		return r
+	if s, ok := entity.VehicleType(v).Spec(); ok {
+		return s.NameRu
 	}
 	return v
 }

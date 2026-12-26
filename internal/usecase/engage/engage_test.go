@@ -254,7 +254,7 @@ func TestOnOrderCreatedFavoritesFirstAndNoDuplicates(t *testing.T) {
 	if n.msgs[2].user != other {
 		t.Fatal("третьим — водитель с подходящим маршрутом")
 	}
-	if !strings.Contains(n.msgs[2].body, "Ташкент → Самарканд · 18 т · Тентованный · 3 859 000 сум") {
+	if !strings.Contains(n.msgs[2].body, "Ташкент → Самарканд · 18 т · Фура (тент) · 3 859 000 сум") {
 		t.Fatalf("текст уведомления: %q", n.msgs[2].body)
 	}
 	if n.msgs[2].data["open"] != "order:"+o.ID.String() {

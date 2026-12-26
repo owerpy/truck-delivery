@@ -384,13 +384,30 @@
   /* меню длиннее экрана ноутбука: прокручиваются пункты, а "Выйти" всегда на месте */
   .side{overflow:hidden}
   .side .nav{flex:1 1 auto;min-height:0;overflow-y:auto}
-  @media(max-height:900px){.nav a{min-height:36px}.nav .grp{padding-top:8px}}
+  @media(max-height:900px){.nav a{min-height:34px}.nav .grp{padding-top:7px;padding-bottom:4px}}
   .ppf{display:flex;flex-wrap:wrap;gap:12px;margin:12px 0 4px}
   .ppf label{display:flex;flex-direction:column;gap:4px;font-size:12.5px;font-weight:700;color:var(--muted);flex:1 1 170px;max-width:240px}
   .ppf select{width:100%}
   .fchip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid #CBD5E3;background:#fff;font-size:13px;font-weight:700;color:var(--text)}
   .fchip:hover{background:#F1F5FA}
   .cgo{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .vform label{font-size:13px}
+  .vics{display:flex;flex-wrap:wrap;gap:8px}
+  .vics button{width:84px;height:52px;border-radius:12px;border:1px solid #CBD5E3;background:#fff;color:#4A5A72;display:grid;place-items:center;cursor:pointer;padding:0}
+  .vics button svg{width:66px;height:33px}
+  .vics button[aria-pressed=true]{border:2px solid var(--navy);color:var(--navy);background:#E8EEF9}
+  .vchk{display:flex;gap:10px;align-items:center;min-height:40px;font-size:14.5px;font-weight:600;color:var(--text);cursor:pointer}
+  .vchk input{width:20px;height:20px;accent-color:var(--navy);flex:none}
+  #vehWrap>.ov-card+.ov-card{margin-top:14px}
+  .vlist{padding:0;overflow:hidden}
+  .vrow{display:grid;grid-template-columns:76px minmax(0,1.3fr) 78px minmax(0,1.6fr) minmax(290px,auto);gap:14px;align-items:center;padding:11px 18px;border-top:1px solid var(--line)}
+  .vrow:first-child{border-top:0}
+  .vrow .vi{color:#33456A;display:block}.vrow .vi svg{display:block;width:76px;height:38px}
+  .vrow.off .vi,.vrow.off .vn,.vrow.off .vp{opacity:.45}
+  .vrow.hit{background:#FFF4E8}
+  .vrow .vn b{display:block;font-weight:700;line-height:1.3}
+  .vrow .btn2{min-height:38px}
+  @media(max-width:760px){.vrow{grid-template-columns:64px minmax(0,1fr);gap:6px 12px;padding:12px 14px}.vrow .vi svg{width:64px;height:32px}.vrow .vt,.vrow .vp{grid-column:2}.vrow .tacts{grid-column:1/-1;justify-content:flex-start}}
   .calls{display:flex;flex-direction:column;gap:8px}
   .calls .urow .tx b{font-weight:700}
   .tgl,.pptab .tgl{color:#1557C0;font-weight:600;text-decoration:none;overflow-wrap:anywhere}
@@ -537,6 +554,7 @@
       <div class="grp adm" data-i18n="grp.data">Данные</div>
       <a href="#" data-tab="analytics" id="navAnalytics" onclick="go('analytics');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span data-i18n="nav.analytics">Аналитика</span></a>
       <a href="#" data-tab="board" id="navBoard" onclick="go('board');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 4h16v12H4zM8 20h8M12 16v4"/></svg><span data-i18n="nav.board">Доска объявлений</span></a>
+      <a href="#" data-tab="vehicles" id="navVehicles" onclick="go('vehicles');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 6h11v10H2zM13 9h4l4 4v3h-8"/><circle cx="6.500" cy="17.500" r="1.800"/><circle cx="17" cy="17.500" r="1.800"/></svg><span data-i18n="nav.vehicles">Машины</span></a>
       <div class="grp adm" data-i18n="grp.system">Система</div>
       <a href="#" data-tab="apps" id="navApps" onclick="go('apps');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 2h10v20H7zM11 18h2"/></svg><span data-i18n="nav.apps">Версии приложений</span></a>
       <a href="#" data-tab="system" id="navSystem" onclick="go('system');return false" style="display:none"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg><span data-i18n="nav.system">Состояние системы</span></a>
@@ -620,6 +638,7 @@
     </div>
 
     <!-- ORDERS -->
+    <div id="tab-vehicles" style="display:none"><div class="content"><div id="vehWrap"></div></div></div>
     <div id="tab-calls" style="display:none"><div class="content"><div id="callsWrap"></div></div></div>
     <div id="tab-orders" style="display:none">
       <div class="content">
@@ -780,7 +799,7 @@ const I18N = {
     "logout":"Выйти","role.admin":"Администратор","role.fleet":"Владелец автопарка",
     "mode.all":"Вся система","mode.fleet":"Мой автопарк","fl.title":"Мой автопарк","fl.drivers":"водителей в автопарке","fl.free":"свободны сейчас","fl.trip":"сейчас в рейсе","fl.month":"рейсов в этом месяце","fl.trucks":"машин: {n}","fl.ratings":["оценка","оценки","оценок"],"lang.partial":"Часть разделов пока только на русском",
     "grp.work":"Работа","grp.checks":"Проверки","grp.data":"Данные","grp.system":"Система",
-    "nav.dash":"Обзор","nav.orders":"Заявки","nav.calls":"Звонки","title.calls":"Звонки","cl.all":"Все","cl.orders":"По заявкам","cl.ads":"По объявлениям из Telegram","cl.ph":"Поиск по имени, телефону, номеру заявки или городу","cl.today":"Сегодня: {n}","cl.week":"за 7 дней: {n}","cl.when":"Когда","cl.who":"Кто звонил","cl.whom":"Кому","cl.about":"По какому грузу","cl.ad":"Объявление из Telegram","cl.outside":"не в Karvon","cl.none":"Звонков пока нет.","cl.notFound":"Ничего не найдено.","cl.note":"Здесь видно, кто нажал \"Позвонить\" в мини-аппе или приложении. Ответили ли на звонок и сколько говорили, телефон не сообщает.","cl.card":"Звонки","cl.cardNone":"По этой заявке не звонили.","cl.personNone":"Звонков пока нет.","cl.out":"Кому:","cl.in":"От кого:","nav.people":"Пользователи","nav.drivers":"Водители","nav.map":"Карта",
+    "nav.dash":"Обзор","nav.orders":"Заявки","nav.calls":"Звонки","nav.vehicles":"Машины","title.vehicles":"Машины","vh.lead":"Из этого списка выбирают машину в приложении и мини-аппе. Новая появится, когда человек откроет их снова.","vh.add":"Добавить машину","vh.new":"Новая машина","vh.edit":"Изменить машину","vh.tpl":"Готовые заготовки","vh.tplNote":"Цены в заготовках примерные, проверьте их.","vh.ru":"Название на русском","vh.uz":"Название на узбекском","vh.cap":"Сколько тонн возит","vh.base":"Подача, сум","vh.km":"За километр, сум","vh.icon":"Иконка","vh.words":"Как её пишут в Telegram","vh.wordsPh":"через запятую: самосвал, samosval","vh.wordsNote":"По этим словам узнаем машину в новых объявлениях из каналов.","vh.auto":"Предлагать самой по весу груза","vh.exact":"Заявку может взять только такая машина","vh.save":"Сохранить","vh.price":"{b} + {k} за км","vh.t":"до {n} т","vh.sum":"Ташкент – Самарканд: {s} сум","vh.fAuto":"по весу","vh.fExact":"только такая","vh.hidden":"скрыта","vh.hide":"Скрыть","vh.show":"Показать","vh.change":"Изменить","vh.up":"Выше","vh.note":"Удалить машину нельзя, только скрыть: она может стоять в старых заявках и у водителей.","vh.bad":"Заполните названия, тоннаж и обе цены.","vh.added":"Машина \"{n}\" добавлена.","vh.saved":"Изменения сохранены.","au.vehAdd":"Добавил машину","au.vehEdit":"Изменил машину","au.vehHide":"Скрыл машину","au.vehShow":"Вернул машину в список","au.vehOrder":"Поменял порядок машин","title.calls":"Звонки","cl.all":"Все","cl.orders":"По заявкам","cl.ads":"По объявлениям из Telegram","cl.ph":"Поиск по имени, телефону, номеру заявки или городу","cl.today":"Сегодня: {n}","cl.week":"за 7 дней: {n}","cl.when":"Когда","cl.who":"Кто звонил","cl.whom":"Кому","cl.about":"По какому грузу","cl.ad":"Объявление из Telegram","cl.outside":"не в Karvon","cl.none":"Звонков пока нет.","cl.notFound":"Ничего не найдено.","cl.note":"Здесь видно, кто нажал \"Позвонить\" в мини-аппе или приложении. Ответили ли на звонок и сколько говорили, телефон не сообщает.","cl.card":"Звонки","cl.cardNone":"По этой заявке не звонили.","cl.personNone":"Звонков пока нет.","cl.out":"Кому:","cl.in":"От кого:","nav.people":"Пользователи","nav.drivers":"Водители","nav.map":"Карта",
     "nav.docs":"Документы","nav.support":"Поддержка","nav.deletion":"Удаление","nav.analytics":"Аналитика",
     "nav.board":"Доска объявлений","nav.apps":"Версии приложений",
     "title.dash":"Обзор","title.analytics":"Продуктовая аналитика","title.map":"Карта и водители","title.orders":"Заявки",
@@ -812,7 +831,7 @@ const I18N = {
     "st.created":"Создана","st.searching":"Поиск водителя","st.driver_picked":"Водитель найден","st.pending":"Ждёт подтверждения",
     "st.to_pickup":"Едет за грузом","st.arrived_pickup":"На погрузке","st.loading":"Погрузка","st.in_progress":"В пути",
     "st.completed":"Доставлено","st.cancelled":"Отменена",
-    "v.open":"Бортовая шаланда","v.closed":"Тентованный","v.refrigerator":"Рефрижератор","v.tank":"Цистерна","v.flatbed":"Площадка",
+    "v.open":"Бортовая шаланда","v.closed":"Фура (тент)","v.refrigerator":"Рефрижератор","v.tank":"Цистерна","v.flatbed":"Площадка",
     "v.shacman":"Чакман","v.labo":"Лабо / Дамас","v.gazelle":"Газель","v.isuzu_5":"Исузу 3-5 т","v.isuzu_10":"Исузу 10 т"
   },
   uz: {
@@ -832,7 +851,7 @@ const I18N = {
     "logout":"Chiqish","role.admin":"Administrator","role.fleet":"Avtopark egasi",
     "mode.all":"Butun tizim","mode.fleet":"Mening avtoparkim","fl.title":"Mening avtoparkim","fl.drivers":"avtoparkdagi haydovchilar","fl.free":"hozir bo‘sh","fl.trip":"hozir reysda","fl.month":"shu oydagi reyslar","fl.trucks":"mashinalar: {n}","fl.ratings":"baho","lang.partial":"Ayrim bo‘limlar hozircha faqat rus tilida",
     "grp.work":"Ish","grp.checks":"Tekshiruvlar","grp.data":"Ma‘lumotlar","grp.system":"Tizim",
-    "nav.dash":"Umumiy ko‘rinish","nav.orders":"Arizalar","nav.calls":"Qo‘ng‘iroqlar","title.calls":"Qo‘ng‘iroqlar","cl.all":"Hammasi","cl.orders":"Arizalar bo‘yicha","cl.ads":"Telegram e’lonlari bo‘yicha","cl.ph":"Ism, telefon, ariza raqami yoki shahar bo‘yicha qidirish","cl.today":"Bugun: {n}","cl.week":"7 kunda: {n}","cl.when":"Qachon","cl.who":"Kim qo‘ng‘iroq qildi","cl.whom":"Kimga","cl.about":"Qaysi yuk bo‘yicha","cl.ad":"Telegram e’loni","cl.outside":"Karvonda yo‘q","cl.none":"Hozircha qo‘ng‘iroqlar yo‘q.","cl.notFound":"Hech narsa topilmadi.","cl.note":"Bu yerda mini-ilova yoki ilovada \"Qo‘ng‘iroq qilish\" tugmasini kim bosgani ko‘rinadi. Javob berilganmi va qancha gaplashilgan – telefon buni bildirmaydi.","cl.card":"Qo‘ng‘iroqlar","cl.cardNone":"Bu ariza bo‘yicha qo‘ng‘iroq bo‘lmagan.","cl.personNone":"Qo‘ng‘iroqlar bo‘lmagan.","cl.out":"Kimga:","cl.in":"Kimdan:","nav.people":"Foydalanuvchilar","nav.drivers":"Haydovchilar","nav.map":"Xarita",
+    "nav.dash":"Umumiy ko‘rinish","nav.orders":"Arizalar","nav.calls":"Qo‘ng‘iroqlar","nav.vehicles":"Mashinalar","title.vehicles":"Mashinalar","vh.lead":"Ilova va mini-ilovada mashina shu ro‘yxatdan tanlanadi. Yangisi ular qayta ochilganda paydo bo‘ladi.","vh.add":"Mashina qo‘shish","vh.new":"Yangi mashina","vh.edit":"Mashinani o‘zgartirish","vh.tpl":"Tayyor namunalar","vh.tplNote":"Namunalardagi narxlar taxminiy, tekshirib chiqing.","vh.ru":"Ruscha nomi","vh.uz":"O‘zbekcha nomi","vh.cap":"Necha tonna tashiydi","vh.base":"Yetib borish, so‘m","vh.km":"Bir kilometr, so‘m","vh.icon":"Belgi","vh.words":"Telegramda qanday yoziladi","vh.wordsPh":"vergul bilan: самосвал, samosval","vh.wordsNote":"Kanallardagi yangi e’lonlarda mashinani shu so‘zlardan taniymiz.","vh.auto":"Yuk og‘irligiga qarab o‘zi taklif qilinsin","vh.exact":"Arizani faqat shunday mashina olsin","vh.save":"Saqlash","vh.price":"{b} + km uchun {k}","vh.t":"{n} t gacha","vh.sum":"Toshkent – Samarqand: {s} so‘m","vh.fAuto":"og‘irlik bo‘yicha","vh.fExact":"faqat shunday","vh.hidden":"yashirilgan","vh.hide":"Yashirish","vh.show":"Ko‘rsatish","vh.change":"O‘zgartirish","vh.up":"Yuqoriga","vh.note":"Mashinani o‘chirib bo‘lmaydi, faqat yashirish mumkin: u eski arizalarda va haydovchilarda bo‘lishi mumkin.","vh.bad":"Nomlar, tonnaj va ikkala narxni to‘ldiring.","vh.added":"\"{n}\" mashinasi qo‘shildi.","vh.saved":"O‘zgarishlar saqlandi.","au.vehAdd":"Mashina qo‘shdi","au.vehEdit":"Mashinani o‘zgartirdi","au.vehHide":"Mashinani yashirdi","au.vehShow":"Mashinani ro‘yxatga qaytardi","au.vehOrder":"Mashinalar tartibini o‘zgartirdi","title.calls":"Qo‘ng‘iroqlar","cl.all":"Hammasi","cl.orders":"Arizalar bo‘yicha","cl.ads":"Telegram e’lonlari bo‘yicha","cl.ph":"Ism, telefon, ariza raqami yoki shahar bo‘yicha qidirish","cl.today":"Bugun: {n}","cl.week":"7 kunda: {n}","cl.when":"Qachon","cl.who":"Kim qo‘ng‘iroq qildi","cl.whom":"Kimga","cl.about":"Qaysi yuk bo‘yicha","cl.ad":"Telegram e’loni","cl.outside":"Karvonda yo‘q","cl.none":"Hozircha qo‘ng‘iroqlar yo‘q.","cl.notFound":"Hech narsa topilmadi.","cl.note":"Bu yerda mini-ilova yoki ilovada \"Qo‘ng‘iroq qilish\" tugmasini kim bosgani ko‘rinadi. Javob berilganmi va qancha gaplashilgan – telefon buni bildirmaydi.","cl.card":"Qo‘ng‘iroqlar","cl.cardNone":"Bu ariza bo‘yicha qo‘ng‘iroq bo‘lmagan.","cl.personNone":"Qo‘ng‘iroqlar bo‘lmagan.","cl.out":"Kimga:","cl.in":"Kimdan:","nav.people":"Foydalanuvchilar","nav.drivers":"Haydovchilar","nav.map":"Xarita",
     "nav.docs":"Hujjatlar","nav.support":"Qo‘llab-quvvatlash","nav.deletion":"O‘chirish","nav.analytics":"Tahlil",
     "nav.board":"E‘lonlar taxtasi","nav.apps":"Ilova versiyalari",
     "title.dash":"Umumiy ko‘rinish","title.analytics":"Mahsulot tahlili","title.map":"Xarita va haydovchilar","title.orders":"Arizalar",
@@ -864,7 +883,7 @@ const I18N = {
     "st.created":"Yaratildi","st.searching":"Qidiruvda","st.driver_picked":"Haydovchi topildi","st.pending":"Tasdiq kutilmoqda",
     "st.to_pickup":"Yuk uchun ketmoqda","st.arrived_pickup":"Yuklashda","st.loading":"Yuklanmoqda","st.in_progress":"Yo‘lda",
     "st.completed":"Yetkazildi","st.cancelled":"Bekor qilindi",
-    "v.open":"Bortli shalanda","v.closed":"Tentli","v.refrigerator":"Refrijerator","v.tank":"Sisterna","v.flatbed":"Platforma",
+    "v.open":"Bortli shalanda","v.closed":"Fura (tentli)","v.refrigerator":"Refrijerator","v.tank":"Sisterna","v.flatbed":"Platforma",
     "v.shacman":"Shakman","v.labo":"Labo / Damas","v.gazelle":"Gazel","v.isuzu_5":"Isuzu 3-5 t","v.isuzu_10":"Isuzu 10 t"
   }
 };
@@ -1182,8 +1201,9 @@ function startApp(){
   document.getElementById("navDeletion").style.display = isAdmin?"flex":"none";
   document.getElementById("navDocs").style.display = isAdmin?"flex":"none";
   document.getElementById("navAnalytics").style.display = isAdmin?"flex":"none";
-  ["navCalls","navSystem","navTeam","navAudit"].forEach(id => document.getElementById(id).style.display = isAdmin ? "flex" : "none");
+  ["navCalls","navVehicles","navSystem","navTeam","navAudit"].forEach(id => document.getElementById(id).style.display = isAdmin ? "flex" : "none");
   initMap();
+  loadVehNames();
   go("dash");
   loadCounters();
   // Обновляем счётчики раз в пять минут: админ может держать панель
@@ -1194,7 +1214,7 @@ function startApp(){
 
 // ============ НАВИГАЦИЯ ============
 function go(tab){
-  ["dash","analytics","map","orders","calls","people","board","support","docs","deletion","apps","system","team","audit"].forEach(t=>{
+  ["dash","analytics","map","orders","calls","vehicles","people","board","support","docs","deletion","apps","system","team","audit"].forEach(t=>{
     const el = document.getElementById("tab-"+t);
     if(el) el.style.display = t===tab?"block":"none";
   });
@@ -1204,12 +1224,13 @@ function go(tab){
   if(tab !== "dash" && document.body.classList.contains("present")) togglePresent();
   document.getElementById("presentBtn").style.display = (role === "admin" && tab === "dash") ? "" : "none";
   document.getElementById("pageTitle").textContent = tab==="people" ? t(role==="admin"?"nav.people":"nav.drivers") : t("title."+tab);
-  document.getElementById("langNote").textContent = (lang==="uz" && !["dash","orders","calls","people","system","team","audit","docs","support","deletion"].includes(tab)) ? t("lang.partial") : "";
+  document.getElementById("langNote").textContent = (lang==="uz" && !["dash","orders","calls","vehicles","people","system","team","audit","docs","support","deletion"].includes(tab)) ? t("lang.partial") : "";
   if(tab==="dash") loadDash();
   if(tab==="analytics") loadAnalytics();
   if(tab==="map"){ setTimeout(()=>map.invalidateSize(),50); loadMap(); }
   if(tab==="orders") loadOrders();
   if(tab==="calls"){ clData = []; document.getElementById("callsWrap").innerHTML = ""; loadCalls(); }
+  if(tab==="vehicles"){ vhForm = null; vhMsg = ""; loadVehicles(); }
   if(tab==="people") loadPeople();
   if(tab==="board"){ loadChannels(); loadAds(); }
   if(tab==="support") loadTickets();
@@ -1538,7 +1559,7 @@ function drawTrucks(points){
     m.bindPopup(`
       <b>${esc(p.full_name||"Водитель")}</b><br>
       ${p.plate_number?(esc(p.plate_number)+"<br>"):""}
-      ${p.vehicle_model?(esc(vLabel(p.vehicle_type))+" · "+esc(p.vehicle_model)+"<br>"):""}
+      ${p.vehicle_model?(vLabel(p.vehicle_type)+" · "+esc(p.vehicle_model)+"<br>"):""}
       ${p.phone?(`<a href="tel:${esc(p.phone)}">${esc(p.phone)}</a><br>`):""}
       Статус: <b>${p.has_order?"В рейсе":"Свободен"}</b><br>
       <span style="color:${stale?'#D64545':'#6B7280'}">Обновлено: ${fresh}</span>
@@ -1652,7 +1673,7 @@ function renderOrders(){
         return `<tr>
           <td>${role === "admin" ? `<button class="linkb" onclick="openOrder('${o.id}')">${esc(o.order_number||"–")}</button>` : `<b>${esc(o.order_number||"–")}</b>`}</td>
           <td><b><span class="nw">${esc(from)} →</span> <span class="nw">${esc(to)}</span></b>${o.scheduled_at ? `<div class="sub2">${t("ord.sched", {d: fmt(o.scheduled_at)})}</div>` : ""}</td>
-          <td>${esc(o.cargo_description||o.cargo_desc||"")}<div class="sub2">${w ? w + " · " : ""}${esc(vLabel(o.vehicle_type))}</div></td>
+          <td>${esc(o.cargo_description||o.cargo_desc||"")}<div class="sub2">${w ? w + " · " : ""}${vLabel(o.vehicle_type)}</div></td>
           <td>${person(o.customer)}</td>
           <td>${person(o.driver)}</td>
           <td style="white-space:nowrap"><b>${price}</b>${offer}</td>
@@ -1751,7 +1772,14 @@ function moreButton(hasNext, fn, shown, total){
 }
 
 function esc(s){ return String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
-function vLabel(v){ const k = "v." + v; const s = t(k); return s === k ? (v || "–") : s; }
+// Названия машин ведут в разделе "Машины". Пока список не загружен – исходные.
+let vehNames = {};
+function setVehNames(list){ vehNames = {}; list.forEach(v => vehNames[v.code] = v); }
+async function loadVehNames(){ try{ const r = await api("/vehicle-types"); setVehNames(r.data || []); }catch(e){} }
+function vLabel(v){
+  const m = vehNames[v]; if(m) return esc(lang === "uz" ? m.name_uz || m.name_ru : m.name_ru);
+  const k = "v." + v; const s = t(k); return s === k ? (esc(v) || "–") : s;
+}
 function roleLabel(r){ return ({customer:"Заказчик",driver:"Водитель",fleet_owner:"Владелец",admin:"Админ",dispatcher:"Диспетчер"})[r]||r||"—"; }
 function statusPill(s, confirmState){
   const map={
@@ -2139,7 +2167,7 @@ function ppDefs(){
     ["region", t("u.region"), [["", t("pf.allRegions")], ...PP_REGIONS.map(r => [r, r])]],
     ["seen", t("u.seen"), [o("", "pf.anytime"), o("today", "pf.today"), o("7", "pf.d7"), o("30", "pf.d30"), o("older", "pf.older")]],
     ["reg", t("pf.reg"), [o("", "pf.anytime"), o("today", "pf.today"), o("7", "pf.d7"), o("30", "pf.d30"), o("90", "pf.d90")]],
-    drv && ["body", t("pf.body"), [["", t("pf.anyBody")], ...PP_BODIES.map(b => [b, vLabel(b)])]],
+    drv && ["body", t("pf.body"), [["", t("pf.anyBody")], ...(Object.keys(vehNames).length ? Object.keys(vehNames) : PP_BODIES).map(b => [b, vLabel(b)])]],
     drv && ["tons", t("pf.tons"), [o("", "pf.anyTons"), o("lt5", "pf.lt5"), o("5-10", "pf.t510"), o("10-20", "pf.t1020"), o("gt20", "pf.gt20")]],
     ["trips", t(drv ? "pp.trips" : "pc.orders"), [o("", "pf.anyCount"), o("0", "pf.none0"), o("1-5", "pf.c15"), o("gt5", "pf.gt5")]],
     drv && ["rating", t("pp.rating"), [o("", "pf.anyRating"), o("45", "pf.r45"), o("4", "pf.r4"), o("lt4", "pf.rlt4"), o("none", "pf.rnone")]],
@@ -2256,6 +2284,7 @@ const AU_ACTS = {
   "PATCH /api/v1/admin/deletion-requests/:id": "au.del", "POST /api/v1/admin/deletion-requests/:id/execute": "au.delDone",
   "PUT /api/v1/admin/goals": "au.goals", "PUT /api/v1/admin/rules/stale": "au.rule",
   "POST /api/v1/admin/team/enable": "au.teamOn", "POST /api/v1/admin/team": "au.teamAdd",
+  "POST /api/v1/admin/vehicle-types": "au.vehAdd", "PUT /api/v1/admin/vehicle-types/:id": "au.vehEdit", "PUT /api/v1/admin/vehicle-types": "au.vehOrder",
   "PATCH /api/v1/admin/team/:id": "au.teamRole", "PUT /api/v1/admin/team/:id/password": "au.teamPass", "DELETE /api/v1/admin/team/:id": "au.teamDel",
   "POST /api/v1/admin/app/releases": "au.relAdd", "DELETE /api/v1/admin/app/releases/:id": "au.relDel",
   "POST /api/v1/admin/board/channels": "au.chAdd", "PATCH /api/v1/admin/board/channels/:id": "au.chEdit", "DELETE /api/v1/admin/board/channels/:id": "au.chDel",
@@ -2265,11 +2294,13 @@ function auText(e){
   const d = e.details || {};
   if(e.action.endsWith("/documents/:id")) return t(d.status === "verified" ? "au.docOk" : d.status === "rejected" ? "au.docNo" : "au.doc");
   if(e.action.endsWith("/support/tickets/:id")) return t(d.status === "closed" ? "au.ticketClose" : "au.ticket");
+  if(e.action === "PATCH /api/v1/admin/vehicle-types/:id") return t(d.hidden ? "au.vehHide" : "au.vehShow");
   return AU_ACTS[e.action] ? t(AU_ACTS[e.action]) : esc(e.action);
 }
 function auDetails(e){
   const d = e.details || {}, parts = [];
   if(e.target_label) parts.push(esc(e.target_label));
+  if(e.action.includes("/vehicle-types")){ if(d.name_ru) parts.push(esc(d.name_ru)); else if(e.target_id) parts.push(vLabel(e.target_id)); }
   if(d.reason) parts.push(t("au.reason", {r: esc(d.reason)}));
   if(d.days !== undefined) parts.push(d.days ? t("au.days", {d: tn("days", d.days)}) : t("sy.ruleOff"));
   if(d.staff_role) parts.push(t("tm.role." + d.staff_role));
@@ -2337,6 +2368,87 @@ function callRows(list, meId){
     const line = meId ? `${t(out ? "cl.out" : "cl.in")} ${callName(out ? c.target : c.caller)}` : `${callName(c.caller)} → ${callName(c.target)}`;
     return `<div class="urow"><div class="tx">${line}<div class="sub2">${[fmtDT(c.at), callFrom(c)].filter(Boolean).join(" · ")}</div>${meId ? `<div class="sub2">${[callRoute(c), callRef(c)].filter(Boolean).join(" · ")}</div>` : ""}</div></div>`;
   }).join("")}</div>`;
+}
+
+// ============ МАШИНЫ: список для приложения и мини-аппа ============
+let vhData = null, vhIcons = {}, vhForm = null, vhMsg = "", vhErr = "", vhHit = "", vhBusy = false;
+// Заготовки: название, тоннаж и слова верные, цены примерные – их правят под рынок.
+const VH_TPL = [
+  {icon:"dump", name_ru:"Самосвал", name_uz:"Samosval", t:25, base:1500000, km:13000, words:"самосвал, samosval", exact:true},
+  {icon:"crane", name_ru:"Манипулятор", name_uz:"Manipulyator", t:10, base:1200000, km:11000, words:"манипулятор, manipulyator", exact:true},
+  {icon:"container", name_ru:"Контейнеровоз", name_uz:"Konteyner tashuvchi", t:25, base:1800000, km:14500, words:"контейнеровоз, konteynerovoz", exact:true},
+  {icon:"autocarrier", name_ru:"Автовоз", name_uz:"Avtovoz", t:20, base:2200000, km:17000, words:"автовоз, avtovoz", exact:true},
+  {icon:"lowboy", name_ru:"Трал", name_uz:"Tral", t:40, base:3000000, km:22000, words:"трал, низкорамник, tral", exact:true}];
+const vhNum = v => +String(v).replace(/\s/g, "").replace(",", ".") || 0;
+const vhT = kg => String(kg / 1000).replace(".", ",");
+async function loadVehicles(){
+  const el = document.getElementById("vehWrap");
+  if(!vhData) el.innerHTML = `<div class="empty"><span class="spin"></span> ${t("loading")}</div>`;
+  try{
+    const r = await api("/admin/vehicle-types"), d = r.data || r;
+    vhData = d.vehicles; vhIcons = d.icons; setVehNames(vhData); renderVehicles();
+  }catch(e){ el.innerHTML = `<div class="empty">${t("error")}: ${esc(e.message)}</div>`; }
+}
+function vhFormHtml(){
+  const f = vhForm, inp = (k, label, num, extra) => `<label>${t(label)}<input id="vh_${k}" ${num ? `inputmode="${num}"` : ""} autocomplete="off" value="${esc(f[k])}" ${extra || ""}></label>`;
+  const free = VH_TPL.filter(x => !vhData.some(v => v.name_ru.toLowerCase() === x.name_ru.toLowerCase()));
+  const tpl = !f.code && free.length ? `<div style="margin-top:12px"><div class="sub2" style="margin-bottom:6px">${t("vh.tpl")}</div><div class="fbar" style="margin:0">${free.map(x => `<button class="btn2${f.name_ru === x.name_ru ? " on" : ""}" onclick="vhTpl('${x.icon}')">${esc(lang === "uz" ? x.name_uz : x.name_ru)}</button>`).join("")}</div>${f.tpl ? `<div class="sub2" style="margin-top:6px">${t("vh.tplNote")}</div>` : ""}</div>` : "";
+  const sum = vhNum(f.base) + vhNum(f.km) * 332;
+  return `<section class="ov-card" id="vhCard"><h3>${t(f.code ? "vh.edit" : "vh.new")}</h3>${tpl}
+    <div class="tform tform2 vform">${inp("name_ru", "vh.ru", "", 'maxlength="24"')}${inp("name_uz", "vh.uz", "", 'maxlength="24"')}${inp("t", "vh.cap", "decimal")}<label>${t("vh.words")}<input id="vh_words" autocomplete="off" placeholder="${t("vh.wordsPh")}" value="${esc(f.words)}"></label>${inp("base", "vh.base", "numeric", 'oninput="vhMoney(this)"')}${inp("km", "vh.km", "numeric", 'oninput="vhMoney(this)"')}</div>
+    <div class="sub2" style="margin-top:8px"><span id="vhSum">${sum ? t("vh.sum", {s: fmtInt(sum)}) + " · " : ""}</span>${t("vh.wordsNote")}</div>
+    <div class="sub2" style="margin:14px 0 6px;font-weight:700">${t("vh.icon")}</div>
+    <div class="vics">${Object.keys(vhIcons).map(k => `<button type="button" aria-pressed="${f.icon === k}" aria-label="${t("vh.icon")} ${k}" onclick="vhRead();vhForm.icon='${k}';renderVehicles()">${vhIcons[k]}</button>`).join("")}</div>
+    <div style="margin-top:12px"><label class="vchk"><input type="checkbox" id="vh_auto"${f.auto ? " checked" : ""}>${t("vh.auto")}</label><label class="vchk"><input type="checkbox" id="vh_exact"${f.exact ? " checked" : ""}>${t("vh.exact")}</label></div>
+    ${vhErr ? `<p style="color:var(--red);font-weight:700;margin:10px 0 0" role="alert">${esc(vhErr)}</p>` : ""}
+    <div class="fbar" style="margin:14px 0 0"><button class="btn2 on"${vhBusy ? " disabled" : ""} onclick="vhSave()">${t(f.code ? "vh.save" : "vh.add")}</button><button class="btn2" onclick="vhForm=null;vhErr='';renderVehicles()">${t("cancel")}</button></div></section>`;
+}
+function renderVehicles(){
+  const rows = vhData.map((v, i) => `<div class="vrow${v.hidden ? " off" : ""}${v.code === vhHit ? " hit" : ""}"><span class="vi">${vhIcons[v.icon] || ""}</span>
+    <div class="vn"><b>${esc(v.name_ru)}</b><span class="sub2">${esc(v.name_uz)}</span></div><div class="vt sub2">${t("vh.t", {n: vhT(v.capacity_kg)})}</div>
+    <div class="vp"><b style="font-weight:600">${t("vh.price", {b: fmtInt(v.base_uzs), k: fmtInt(v.per_km_uzs)})}</b><div class="sub2">${[v.by_weight && t("vh.fAuto"), v.exact_only && t("vh.fExact"), v.hidden && t("vh.hidden")].filter(Boolean).join(" · ")}</div></div>
+    <div class="tacts" style="flex-wrap:nowrap"><button class="btn2" title="${t("vh.up")}" aria-label="${t("vh.up")}: ${esc(v.name_ru)}"${i ? "" : " disabled"} onclick="vhUp(${i})">↑</button><button class="btn2" onclick="vhOpen('${v.code}')">${t("vh.change")}</button><button class="btn2" onclick="vhHide('${v.code}',${!v.hidden})">${t(v.hidden ? "vh.show" : "vh.hide")}</button></div></div>`).join("");
+  document.getElementById("vehWrap").innerHTML = `<section class="ov-card"><p class="sub2" style="margin:0">${t("vh.lead")}</p>${vhMsg ? `<p style="color:var(--green);font-weight:700;margin:10px 0 0" role="status">${esc(vhMsg)}</p>` : ""}${!vhForm && vhErr ? `<p style="color:var(--red);font-weight:700;margin:10px 0 0" role="alert">${esc(vhErr)}</p>` : ""}${vhForm ? "" : `<button class="btn2 on" style="margin-top:12px" onclick="vhOpen('')">${t("vh.add")}</button>`}</section>
+    ${vhForm ? vhFormHtml() : ""}<section class="ov-card vlist">${rows}</section><p class="sub2" style="margin:12px 4px 0">${t("vh.note")}</p>`;
+}
+function vhRead(){
+  ["name_ru", "name_uz", "t", "words", "base", "km"].forEach(k => vhForm[k] = document.getElementById("vh_" + k).value.trim());
+  vhForm.auto = document.getElementById("vh_auto").checked; vhForm.exact = document.getElementById("vh_exact").checked;
+}
+function vhMoney(el){
+  const n = +el.value.replace(/\D/g, ""); el.value = n ? fmtInt(n) : "";
+  const s = vhNum(document.getElementById("vh_base").value) + vhNum(document.getElementById("vh_km").value) * 332;
+  document.getElementById("vhSum").textContent = s ? t("vh.sum", {s: fmtInt(s)}) + " · " : "";
+}
+function vhOpen(code){
+  const v = vhData.find(x => x.code === code);
+  vhForm = v ? {code, name_ru: v.name_ru, name_uz: v.name_uz, t: vhT(v.capacity_kg), words: v.words, base: fmtInt(v.base_uzs), km: fmtInt(v.per_km_uzs), icon: v.icon, auto: v.by_weight, exact: v.exact_only}
+    : {code: "", name_ru: "", name_uz: "", t: "", words: "", base: "", km: "", icon: "", auto: false, exact: false};
+  vhMsg = vhErr = vhHit = ""; renderVehicles(); window.scrollTo({top: 0});
+}
+function vhTpl(icon){
+  const x = VH_TPL.find(y => y.icon === icon);
+  vhForm = {code: "", name_ru: x.name_ru, name_uz: x.name_uz, t: String(x.t), words: x.words, base: fmtInt(x.base), km: fmtInt(x.km), icon, auto: false, exact: x.exact, tpl: true};
+  vhErr = ""; renderVehicles();
+}
+async function vhCall(fn, msg){
+  if(vhBusy) return; vhBusy = true; vhErr = vhMsg = "";
+  try{ await fn(); vhForm = null; vhMsg = msg || ""; vhBusy = false; await loadVehicles(); }
+  catch(e){ vhErr = e.message; vhBusy = false; renderVehicles(); }
+}
+function vhSave(){
+  vhRead(); const f = vhForm, kg = Math.round(vhNum(f.t) * 1000);
+  if(!f.name_ru || !f.name_uz || !kg || !vhNum(f.base) || !vhNum(f.km)){ vhErr = t("vh.bad"); renderVehicles(); return; }
+  const body = JSON.stringify({name_ru: f.name_ru, name_uz: f.name_uz, capacity_kg: kg, base_uzs: vhNum(f.base), per_km_uzs: vhNum(f.km), icon: f.icon, by_weight: f.auto, exact_only: f.exact, words: f.words});
+  return vhCall(async () => {
+    const r = await api("/admin/vehicle-types" + (f.code ? "/" + f.code : ""), {method: f.code ? "PUT" : "POST", body});
+    vhHit = f.code || (r.data || r).code;
+  }, f.code ? t("vh.saved") : t("vh.added", {n: f.name_ru}));
+}
+function vhHide(code, hidden){ vhHit = ""; return vhCall(() => api("/admin/vehicle-types/" + code, {method: "PATCH", body: JSON.stringify({hidden})})); }
+function vhUp(i){
+  const codes = vhData.map(v => v.code); vhHit = codes[i]; codes.splice(i - 1, 0, codes.splice(i, 1)[0]);
+  return vhCall(() => api("/admin/vehicle-types", {method: "PUT", body: JSON.stringify({codes})}));
 }
 
 // ============ КОМАНДА И ДОСТУП ============

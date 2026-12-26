@@ -34,18 +34,24 @@ func (uc *orderUseCase) now() time.Time {
 	return time.Now()
 }
 
-var heavyOnly = map[entity.VehicleType]bool{entity.VehicleTypeRefrigerator: true, entity.VehicleTypeTank: true}
-
-// vehicleFits — грузоподъёмность хватает; реф и цистерна — только реф и цистерна.
+// vehicleFits — грузоподъёмность хватает; для рефа, цистерны и других машин
+// с пометкой "только такая" нужен именно этот кузов.
 // Остальные типы кузова заказчик видит в карточке и решает сам.
 func vehicleFits(v *entity.Vehicle, o *entity.Order) bool {
 	if v.CapacityKg > 0 && o.WeightKg > 0 && v.CapacityKg < o.WeightKg {
 		return false
 	}
-	if heavyOnly[o.VehicleTypeReq] && v.Type != o.VehicleTypeReq {
+	if s, ok := o.VehicleTypeReq.Spec(); ok && s.ExactOnly && !sameBody(v.Type, o.VehicleTypeReq) {
 		return false
 	}
 	return true
+}
+
+// sameBody — та же машина или другой рефрижератор: большой и малый заменяют
+// друг друга, если хватает грузоподъёмности.
+func sameBody(a, b entity.VehicleType) bool {
+	ref := func(v entity.VehicleType) bool { return v == entity.VehicleTypeRefrigerator || v == "ref_5" }
+	return a == b || ref(a) && ref(b)
 }
 
 func (uc *orderUseCase) checkVehicle(ctx context.Context, driverID uuid.UUID, o *entity.Order) error {

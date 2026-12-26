@@ -50,7 +50,7 @@ func TestBoardAlerts(t *testing.T) {
 	if !strings.Contains(m.title, "2 новых груза") || strings.Count(m.body, "•") != 2 {
 		t.Fatalf("дубль не склеился или текст не тот: %q / %q", m.title, m.body)
 	}
-	if m.data["open"] != "board" || !strings.Contains(m.body, "Ташкент → Россия · Москва · 20 т · Тентованный · 6,5 млн") {
+	if m.data["open"] != "board" || !strings.Contains(m.body, "Ташкент → Россия · Москва · 20 т · Фура (тент) · 6,5 млн") {
 		t.Fatalf("кнопка или строка груза: %v / %q", m.data, m.body)
 	}
 

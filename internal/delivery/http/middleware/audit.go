@@ -102,7 +102,8 @@ func StaffWrite(src StaffSource) gin.HandlerFunc {
 // auditKeys — какие поля запроса попадают в журнал. Только короткие и не секретные:
 // причина, новое состояние, числа настроек. Тексты ответов и файлы в журнал не идут.
 var auditKeys = []string{"reason", "status", "orders", "trips", "drivers", "days", "staff_role", "phone",
-	"full_name", "platform", "version", "channel", "is_active", "note"}
+	"full_name", "platform", "version", "channel", "is_active", "note",
+	"name_ru", "hidden"}
 
 func clip(v any) any {
 	if s, ok := v.(string); ok && len([]rune(s)) > 200 {

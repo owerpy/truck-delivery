@@ -26,6 +26,11 @@ func TestVehicleFits(t *testing.T) {
 	if vehicleFits(&entity.Vehicle{Type: entity.VehicleTypeClosed, CapacityKg: 20000}, ref) {
 		t.Error("рефу нужен реф")
 	}
+	small := &entity.Order{WeightKg: 3000, VehicleTypeReq: "ref_5"}
+	if !vehicleFits(&entity.Vehicle{Type: entity.VehicleTypeRefrigerator, CapacityKg: 20000}, small) ||
+		vehicleFits(&entity.Vehicle{Type: "isuzu_5", CapacityKg: 5000}, small) {
+		t.Error("малый реф заменяет только другой реф")
+	}
 	if !vehicleFits(&entity.Vehicle{Type: entity.VehicleTypeRefrigerator, CapacityKg: 20000}, ref) {
 		t.Error("реф подходит")
 	}

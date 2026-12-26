@@ -139,7 +139,7 @@ func peopleWhere(f entity.AdminPeopleFilter, withRole bool, now time.Time) (stri
 		n, _ := strconv.Atoi(f.Reg)
 		add("created_at >= ?", now.Add(-time.Duration(n)*day))
 	}
-	if oneOf(f.Body, "open", "closed", "refrigerator", "tank", "flatbed", "shacman", "labo", "gazelle", "isuzu_5", "isuzu_10") {
+	if entity.VehicleType(f.Body).Valid() {
 		add("vehicle_type = ?", f.Body)
 	}
 	switch f.Tons {

@@ -253,7 +253,7 @@ func BoardAlertMessage(ads []*entity.BoardAd) (title, body string, data map[stri
 	return title, body, data
 }
 
-// BoardAdLine — «Ташкент → Москва · 20 т · Тентованный · 6,5 млн».
+// BoardAdLine — «Ташкент → Москва · 20 т · Фура (тент) · 6,5 млн».
 func BoardAdLine(a *entity.BoardAd) string {
 	parts := []string{Place(a.FromCountry, a.FromRegion) + " → " + Place(a.ToCountry, a.ToRegion)}
 	if a.WeightKg != nil && *a.WeightKg > 0 {

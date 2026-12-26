@@ -100,26 +100,8 @@ func (uc *tariffUseCase) Update(ctx context.Context, id uuid.UUID, in UpdateInpu
 // classRate — ориентир цены для типа кузова: база, цена за км и грузоподъёмность.
 type classRate struct{ base, perKm, capacityKg float64 }
 
-// defaultRates — рыночные ориентиры, пока админ не завёл свой тариф на тип кузова.
-// Раньше для всех кузовов была одна ставка (150 000 + 1 500 за км): цена не зависела
-// от машины и была раз в десять ниже рынка. Ставки сверены с ценами в объявлениях
-// о грузах (декабрь 2026): 20–25 т Ташкент→Джизак 4,5 млн, Ташкент→Навои 10 млн,
-// Ташкент→Хорезм 16,6 млн; Исузу Фергана→Самарканд 4 млн; Чакман Ташкент→Кашкадарья 7 млн.
-var defaultRates = map[entity.VehicleType]classRate{
-	entity.VehicleTypeLabo:         {100_000, 2_500, 700},
-	entity.VehicleTypeGazelle:      {250_000, 4_000, 1_500},
-	entity.VehicleTypeIsuzu5:       {500_000, 6_500, 5_000},
-	entity.VehicleTypeIsuzu10:      {900_000, 9_000, 10_000},
-	entity.VehicleTypeShacman:      {1_300_000, 12_000, 25_000},
-	entity.VehicleTypeOpen:         {1_700_000, 14_000, 25_000},
-	entity.VehicleTypeClosed:       {1_700_000, 14_000, 25_000},
-	entity.VehicleTypeRefrigerator: {2_100_000, 17_000, 22_000},
-	entity.VehicleTypeTank:         {2_100_000, 16_000, 25_000},
-	entity.VehicleTypeFlatbed:      {2_100_000, 16_000, 25_000},
-}
-
 // CapacityKg — сколько обычно берёт такой кузов; 0 — кузов неизвестен.
-func CapacityKg(v entity.VehicleType) float64 { return defaultRates[v].capacityKg }
+func CapacityKg(v entity.VehicleType) float64 { return rateFor(v).capacityKg }
 
 // fallbackRate — кузов, которого нет в таблице: средняя ставка.
 var fallbackRate = classRate{1_000_000, 9_000, 0}
@@ -129,14 +111,14 @@ var fallbackRate = classRate{1_000_000, 9_000, 0}
 const abroadBaseFactor = 2.0
 
 func rateFor(v entity.VehicleType) classRate {
-	if r, ok := defaultRates[v]; ok {
-		return r
+	if s, ok := v.Spec(); ok {
+		return classRate{s.BaseUZS, s.PerKmUZS, s.CapacityKg}
 	}
 	return fallbackRate
 }
 
 // pick ищет тариф: сначала на конкретный маршрут, затем общий для типа кузова,
-// затем ориентир по типу кузова. exact — найден тариф именно на этот маршрут:
+// затем цена машины из админки. exact — найден тариф именно на этот маршрут:
 // его цена берётся как есть, без надбавки за границу.
 func (uc *tariffUseCase) pick(ctx context.Context, from, to string, vType entity.VehicleType) (base, perKm float64, exact bool) {
 	if t, err := uc.tariffRepo.GetByRoute(ctx, from, to, vType); err == nil && t != nil {

@@ -31,6 +31,7 @@ import (
 	ratingUC "github.com/truck-delivery/platform/internal/usecase/rating"
 	tariffUC "github.com/truck-delivery/platform/internal/usecase/tariff"
 	"github.com/truck-delivery/platform/internal/usecase/tgbridge"
+	vehicleUC "github.com/truck-delivery/platform/internal/usecase/vehicle"
 	wakeUC "github.com/truck-delivery/platform/internal/usecase/wake"
 	"github.com/truck-delivery/platform/pkg/fcm"
 	"github.com/truck-delivery/platform/pkg/jwt"
@@ -39,6 +40,7 @@ import (
 	"github.com/truck-delivery/platform/pkg/sms"
 	"github.com/truck-delivery/platform/pkg/tgbot"
 	"github.com/truck-delivery/platform/webapp"
+	"go.uber.org/zap"
 )
 
 func main() {
@@ -174,6 +176,13 @@ func main() {
 	nearbyHandler := handler.NewNearbyHandler(geoRepo, fcmSender)
 	releaseHandler := handler.NewAppReleaseHandler(postgres.NewAppReleaseRepo(db))
 
+	// Список машин ведут в админке. Не прочитали — работаем с исходным.
+	vehicleSvc := vehicleUC.New(postgres.NewVehicleTypeRepo(db))
+	vehicleErr := func(err error) { logger.L().Error("список машин не прочитан", zap.Error(err)) }
+	if err := vehicleSvc.Load(context.Background()); err != nil {
+		vehicleErr(err)
+	}
+
 	overviewRepo := postgres.NewOverviewRepo(db)
 	authHandler.SetStaffLogin(overviewRepo).SetTelegramNames(telegramRepo)
 	router := deliveryHTTP.NewRouter(
@@ -189,7 +198,7 @@ func main() {
 		},
 	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db))).
 		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo).
-		SetCalls(handler.NewCallHandler(overviewRepo))
+		SetCalls(handler.NewCallHandler(overviewRepo)).SetVehicleTypes(handler.NewVehicleTypeHandler(vehicleSvc))
 
 	port := cfg.App.Port
 	if port == 0 {
@@ -246,6 +255,7 @@ func main() {
 		_ = telegramRepo.SaveUsername(ctx, tgID, username)
 	}
 	tgBot.Start(cleanupCtx)
+	go vehicleSvc.Watch(cleanupCtx, vehicleErr)
 	// Ники тех, кто поделился номером раньше, узнаём у Telegram в фоне.
 	tgBot.StartUsernameSync(cleanupCtx, telegramRepo)
 
