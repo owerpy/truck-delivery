@@ -32,10 +32,8 @@ func refine(a *entity.BoardAd) bool {
 	if a.ToRegion != was.ToRegion {
 		a.ToCountry = country(a.ToRegion, a.ToCountry)
 	}
-	// Слова из админки точнее разбора бота: он знает только прежние кузова.
-	if code := entity.VehicleInText(a.OriginalText); code != "" {
-		a.VehicleType = code
-	}
+	// Слова машин ведут в админке: бот знает только прежние кузова и путает их.
+	a.VehicleType = entity.VehicleFor(a.OriginalText, a.VehicleType)
 	return a.FromRegion != was.FromRegion || a.ToRegion != was.ToRegion || a.FromCountry != was.FromCountry ||
 		a.ToCountry != was.ToCountry || a.VehicleType != was.VehicleType
 }

@@ -136,6 +136,9 @@ func find(word string) (placeInfo, role, bool) {
 
 // district – слово "район, область, город" после названия и его падеж.
 func district(word string) (role, bool) {
+	if _, _, place := find(word); place {
+		return roleNone, false // "Shahrisabz" – не "shahri"
+	}
 	for _, w := range []string{"viloyat", "tuman", "shahr", "shahar", "rayon", "oblast"} {
 		if strings.HasPrefix(word, w) {
 			switch {
@@ -150,41 +153,107 @@ func district(word string) (role, bool) {
 	return roleNone, false
 }
 
-func mentions(text string) []mention {
-	words := strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) && !strings.ContainsRune(apostrophes, r) })
-	keys := make([]string, 0, len(words))
-	for _, w := range words {
-		if k := placeKey(w); k != "" {
-			keys = append(keys, k)
+type token struct {
+	key string
+	sep string // что стоит перед словом
+}
+
+func tokens(text string) []token {
+	var out []token
+	var word, sep strings.Builder
+	flush := func() {
+		if k := placeKey(word.String()); k != "" {
+			out = append(out, token{k, sep.String()})
+			sep.Reset()
 		}
+		word.Reset()
 	}
-	var out []mention
-	for i, k := range keys {
-		p, r, ok := find(k)
+	for _, r := range text {
+		if unicode.IsLetter(r) || word.Len() > 0 && strings.ContainsRune(apostrophes, r) {
+			word.WriteRune(r)
+			continue
+		}
+		if word.Len() > 0 {
+			flush()
+		}
+		sep.WriteRune(r)
+	}
+	flush()
+	return out
+}
+
+// Чем в объявлениях соединяют "откуда" и "куда".
+const arrows = "→➡⇒⟶➔➜➝»>-–—−~=/_"
+
+// mentions – места в тексте и их роль: по падежу, предлогу или паре "Buxoro → Shahrisabz".
+func mentions(text string) []mention {
+	ts := tokens(text)
+	type hit struct {
+		mention
+		vague  bool
+		arrow  bool // перед местом стрелка или тире после другого места
+		joined bool // между ним и прошлым местом нет других слов
+		line   bool // стоит на новой строке
+	}
+	var hits []hit
+	prev := -2 // номер последнего слова прошлого места
+	for i := 0; i < len(ts); i++ {
+		p, r, ok := find(ts[i].key)
 		if !ok {
 			continue
 		}
-		named := false
-		if i+1 < len(keys) {
-			if dr, is := district(keys[i+1]); is {
-				named = true
+		end, named := i, false
+		if i+1 < len(ts) && !strings.ContainsAny(ts[i+1].sep, "\n,") {
+			if dr, is := district(ts[i+1].key); is {
+				end, named = i+1, true
 				if r == roleNone {
 					r = dr
 				}
 			}
 		}
 		if r == roleNone && i > 0 {
-			switch keys[i-1] {
+			switch ts[i-1].key {
 			case "iz", "ot", "s":
 				r = roleFrom
 			case "v", "do", "na":
 				r = roleTo
 			}
 		}
-		if p.vague && r == roleNone && !named {
-			continue
+		h := hit{mention: mention{p.region, r}, vague: p.vague && r == roleNone && !named}
+		if prev == i-1 && !strings.ContainsAny(ts[i].sep, ",;.:0123456789") {
+			h.joined = true
+			h.arrow = strings.ContainsAny(ts[i].sep, arrows)
+			h.line = strings.Contains(ts[i].sep, "\n")
 		}
-		out = append(out, mention{p.region, r})
+		hits = append(hits, h)
+		prev, i = end, end
+	}
+	// слово с двумя значениями считаем местом, только если оно в паре со стрелкой
+	for i := range hits {
+		if hits[i].vague && (hits[i].arrow || i+1 < len(hits) && hits[i+1].arrow) {
+			hits[i].vague = false
+		}
+	}
+	var out []mention
+	for i := 0; i < len(hits); {
+		// цепочка мест подряд: первое – откуда, последнее – куда
+		j := i + 1
+		for j < len(hits) && hits[j].joined && !hits[j].vague && !hits[j-1].vague && !(hits[j].line && j-i >= 2) {
+			j++
+		}
+		plain := j-i >= 2
+		for _, h := range hits[i:j] {
+			plain = plain && h.role == roleNone
+		}
+		if plain {
+			hits[i].role, hits[j-1].role = roleFrom, roleTo
+		}
+		for _, h := range hits[i:j] {
+			if !h.vague {
+				out = append(out, h.mention)
+			}
+		}
+		i = j
 	}
 	return out
 }
@@ -205,7 +274,7 @@ func PlaceRegion(s string) string {
 
 // FixRoute сверяет маршрут, который разобрал ИИ, с текстом объявления.
 // Незнакомое место приводит к области, а область, которой в тексте нет вовсе,
-// заменяет на ту, что в тексте стоит с падежом "откуда" или "куда".
+// заменяет на ту, что в тексте стоит на этом месте: "Buxorodan Shahrisabzga", "Buxoro → Shahrisabz".
 // Сомневаемся – не трогаем; зарубежные направления не трогаем никогда.
 func FixRoute(from, to, text string) (string, string) {
 	if r := PlaceRegion(from); r != "" {
@@ -223,19 +292,24 @@ func pick(cur string, ms []mention, want role) string {
 	if cur != "" && Abroad(cur) {
 		return cur
 	}
-	found := ""
+	found, seen, seenOnlyOpposite := "", false, true
 	for _, m := range ms {
 		if sameArea(m.region, cur) {
-			return cur // область в тексте есть, ИИ не выдумал
-		}
-		if m.role == want {
-			if found != "" && found != m.region {
-				return cur // несколько направлений: не угадываем
+			seen = true
+			if m.role == want || m.role == roleNone {
+				seenOnlyOpposite = false
 			}
-			found = m.region
 		}
+		if m.role != want {
+			continue
+		}
+		if found != "" && found != m.region {
+			return cur // несколько направлений: не угадываем
+		}
+		found = m.region
 	}
-	if found == "" {
+	// область в тексте есть, и не только на другом конце маршрута, – ИИ не выдумал
+	if found == "" || seen && !seenOnlyOpposite {
 		return cur
 	}
 	return found

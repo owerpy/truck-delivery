@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"unicode"
+	"unicode/utf8"
 )
 
 // VehicleSpec — машина из списка: её заводят и меняют в админке.
@@ -31,21 +32,21 @@ type VehicleSpec struct {
 // Исузу Фергана→Самарканд 4 млн; Чакман Ташкент→Кашкадарья 7 млн.
 // Порядок тот же, что в приложении: сперва малотоннажные.
 var builtinVehicles = []VehicleSpec{
-	{"labo", "Лабо / Дамас", "Labo / Damas", "Labo / Damas", 700, 100_000, 2_500, "labo", true, false, "", false},
-	{"gazelle", "Газель (фургон)", "Gazel (furgon)", "Gazelle (van)", 1_500, 250_000, 4_000, "gazelle", true, false, "", false},
+	{"labo", "Лабо / Дамас", "Labo / Damas", "Labo / Damas", 700, 100_000, 2_500, "labo", true, false, "лабо, labo, дамас, damas", false},
+	{"gazelle", "Газель (фургон)", "Gazel (furgon)", "Gazelle (van)", 1_500, 250_000, 4_000, "gazelle", true, false, "газель, газел, gazel", false},
 	{"isuzu_5", "Исузу 3-5 т", "Isuzu 3-5 t", "Isuzu 3-5 t", 5_000, 500_000, 6_500, "isuzu_5", true, false, "", false},
 	{"ref_5", "Малый рефрижератор", "Kichik refrijerator", "Small reefer", 5_000, 700_000, 8_500, "ref_small", false, true, "исузу реф, isuzu ref", false},
 	{"isuzu_10", "Исузу 10 т", "Isuzu 10 t", "Isuzu 10 t", 10_000, 900_000, 9_000, "isuzu_10", true, false, "", false},
 	{"kamaz", "Камаз", "Kamaz", "Kamaz", 15_000, 1_100_000, 10_500, "kamaz", false, false, "камаз, kamaz", false},
-	{"shacman", "Чакман", "Chakman", "Shacman", 25_000, 1_300_000, 12_000, "shacman", false, false, "", false},
+	{"shacman", "Чакман", "Chakman", "Shacman", 25_000, 1_300_000, 12_000, "shacman", false, false, "чакман, шакман, chakman, shakman, shacman", false},
 	{"samosval", "Самосвал", "Samosval", "Dump truck", 25_000, 1_500_000, 13_000, "dump", false, true, "самосвал, samosval", false},
-	{"open", "Бортовая шаланда", "Bortli shalanda", "Flatbed truck", 25_000, 1_700_000, 14_000, "open", false, false, "", false},
-	{"closed", "Фура (тент)", "Fura (tentli)", "Tented truck", 25_000, 1_700_000, 14_000, "closed", true, false, "", false},
+	{"open", "Бортовая шаланда", "Bortli shalanda", "Flatbed truck", 25_000, 1_700_000, 14_000, "open", false, false, "шаланда, shalanda, борт, bort", false},
+	{"closed", "Фура (тент)", "Fura (tentli)", "Tented truck", 25_000, 1_700_000, 14_000, "closed", true, false, "тент, tent", false},
 	{"mega", "Мега-фура", "Mega fura", "Mega trailer", 25_000, 1_900_000, 15_500, "mega", false, false, "мега фура, мега-фура, мегафура, mega fura, юмбо, jumbo, yumbo", false},
-	{"refrigerator", "Рефрижератор", "Refrijerator", "Refrigerator", 22_000, 2_100_000, 17_000, "refrigerator", false, true, "", false},
+	{"refrigerator", "Рефрижератор", "Refrijerator", "Refrigerator", 22_000, 2_100_000, 17_000, "refrigerator", false, true, "реф, ref, холодильник", false},
 	{"container", "Контейнеровоз", "Konteyner tashuvchi", "Container truck", 25_000, 1_800_000, 14_500, "container", false, true, "контейнеровоз, konteynerovoz", false},
-	{"flatbed", "Площадка", "Maydoncha", "Platform", 25_000, 2_100_000, 16_000, "flatbed", false, false, "", false},
-	{"tank", "Цистерна", "Sisterna", "Tanker", 25_000, 2_100_000, 16_000, "tank", false, true, "", false},
+	{"flatbed", "Площадка", "Maydoncha", "Platform", 25_000, 2_100_000, 16_000, "flatbed", false, false, "площадка, ploshadka, платформа, platforma", false},
+	{"tank", "Цистерна", "Sisterna", "Tanker", 25_000, 2_100_000, 16_000, "tank", false, true, "цистерна, sisterna, tsisterna, бензовоз, benzovoz", false},
 	{"tral", "Трал", "Tral", "Lowboy", 40_000, 3_000_000, 22_000, "lowboy", false, true, "трал, низкорамник, tral", false},
 }
 
@@ -93,29 +94,61 @@ func (v VehicleType) Spec() (VehicleSpec, bool) {
 // старая версия приложения и повтор старой заявки.
 func (v VehicleType) Valid() bool { _, ok := v.Spec(); return ok }
 
-// VehicleInText ищет в объявлении слова, по которым узнают машину. Слово должно
-// начинаться с начала: "самосвалы" подходит, "несамосвал" — нет.
-func VehicleInText(text string) string {
-	words := catalog.Load().words
-	if len(words) == 0 {
-		return ""
-	}
+// brandOnly — марка, а не кузов: "камаз самосвал" – это самосвал.
+var brandOnly = map[string]bool{"kamaz": true, "shacman": true}
+
+// notVehicle — слова, которые только начинаются как кузов: "лаборатория" – не "Лабо".
+var notVehicle = []string{"лаборатор", "laborator", "реферат", "referat", "reforma", "реформ"}
+
+// VehicleFor сверяет кузов, который разобрал ИИ, с текстом объявления.
+// Назван в тексте – оставляем. Не назван, а в тексте стоит другой, и он один, –
+// берём его. Слово сравниваем с начала: "самосвалы" подходит, "автосамосвал" – нет. Кузовов несколько ("тент или реф") или ни одного – не трогаем.
+func VehicleFor(text, current string) string {
 	low := strings.ToLower(text)
-	for _, w := range words {
+	type span struct{ from, to int }
+	var taken []span
+	found := map[string]bool{}
+	for _, w := range catalog.Load().words { // длинные слова первыми: "исузу реф" раньше "реф"
 		for from := 0; ; {
 			i := strings.Index(low[from:], w.word)
 			if i < 0 {
 				break
 			}
 			i += from
-			before := []rune(low[:i])
-			if len(before) == 0 || !unicode.IsLetter(before[len(before)-1]) {
-				return w.code
-			}
 			from = i + len(w.word)
+			before, _ := utf8.DecodeLastRuneInString(low[:i])
+			inside := false
+			for _, t := range taken {
+				inside = inside || i >= t.from && i < t.to
+			}
+			for _, n := range notVehicle {
+				inside = inside || strings.HasPrefix(low[i:], n)
+			}
+			if inside || unicode.IsLetter(before) {
+				continue
+			}
+			taken = append(taken, span{i, from})
+			found[w.code] = true
 		}
 	}
-	return ""
+	if found[current] && !brandOnly[current] {
+		return current
+	}
+	bodies, brands := []string{}, []string{}
+	for c := range found {
+		if brandOnly[c] {
+			brands = append(brands, c)
+		} else {
+			bodies = append(bodies, c)
+		}
+	}
+	switch {
+	case len(bodies) == 1:
+		return bodies[0]
+	case len(bodies) == 0 && len(brands) == 1:
+		return brands[0]
+	}
+	return current
 }
 
 //go:embed vehicle_icons.json
