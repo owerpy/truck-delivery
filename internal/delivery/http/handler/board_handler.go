@@ -13,6 +13,7 @@ import (
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/internal/usecase/board"
 	"github.com/truck-delivery/platform/internal/usecase/tariff"
+	"github.com/truck-delivery/platform/pkg/adtext"
 	"github.com/truck-delivery/platform/pkg/geo"
 )
 
@@ -35,11 +36,11 @@ func NewBoardHandler(uc board.UseCase, quoter AdQuoter) *BoardHandler {
 const overloadLimit = 1.35
 
 // adJSON — объявление для водителя: к тексту автора добавляем расстояние и ориентир цены.
-// Чаще всего автор пишет «договорная», и без этих двух чисел водителю не с чего начать торг.
+// Ориентир нужен только для сравнения с названной ценой: если автор пишет "договорная"
+// или молчит о цене, свою сумму не подставляем.
 // Ориентир даём, только когда кузов назван: на реальных объявлениях (декабрь 2026) он тогда
 // расходился с ценой автора не больше чем на 30 %, а при угадывании кузова по весу — до 2,5 раза.
-func (h *BoardHandler) adJSON(ctx context.Context, a *entity.BoardAd) gin.H {
-	out := boardAdJSON(a)
+func (h *BoardHandler) adJSON(ctx context.Context, a *entity.BoardAd, out gin.H) gin.H {
 	from, to := geo.Canonical(a.FromRegion), geo.Canonical(a.ToRegion)
 	if from == to || !geo.KnownRegion(from) || !geo.KnownRegion(to) {
 		return out
@@ -50,6 +51,9 @@ func (h *BoardHandler) adJSON(ctx context.Context, a *entity.BoardAd) gin.H {
 		return out
 	}
 	out["distance_km"] = km
+	if !strings.ContainsAny(a.PriceText, "0123456789") {
+		return out
+	}
 	v, weight := entity.VehicleType(a.VehicleType), 0.0
 	if a.WeightKg != nil {
 		weight = *a.WeightKg
@@ -62,6 +66,41 @@ func (h *BoardHandler) adJSON(ctx context.Context, a *entity.BoardAd) gin.H {
 		out["est_uzs"] = est
 	}
 	return out
+}
+
+// publicAd — объявление для водителя: без канала, из которого оно взято.
+// Канал видит только админ; автора, телефон и сам текст водитель видит как раньше.
+func publicAd(a *entity.BoardAd, channels []string) gin.H {
+	names := append([]string{a.SourceChannel}, channels...)
+	author := adtext.Author(a.ContactUsername, names)
+	src := adtext.Source{Names: names, Author: author}
+	out := boardAdJSON(a)
+	delete(out, "source_channel")
+	delete(out, "source_link")
+	out["contact_username"] = author
+	out["original_text"] = adtext.Clean(a.OriginalText, src)
+	out["cargo_desc"] = adtext.Clean(a.CargoDesc, src)
+	return out
+}
+
+// reachable — есть ли как связаться с автором. Ссылку на пост водителю не даём,
+// поэтому объявление без телефона и ника для него бесполезно.
+func reachable(ad gin.H) bool {
+	return ad["contact_phone"] != "" || ad["contact_username"] != "" || adtext.HasPhone(ad["original_text"].(string))
+}
+
+// channelNames — ники и названия каналов доски, чтобы вырезать их из текста.
+// Не прочитались — не страшно: ссылки и @ники убираем и без списка.
+func (h *BoardHandler) channelNames(ctx context.Context) []string {
+	list, err := h.uc.ListChannels(ctx, false)
+	if err != nil {
+		return nil
+	}
+	names := make([]string, 0, 2*len(list))
+	for _, ch := range list {
+		names = append(names, ch.Channel, ch.Title)
+	}
+	return names
 }
 
 func boardAdJSON(a *entity.BoardAd) gin.H {
@@ -107,10 +146,38 @@ func boardChannelJSON(c *entity.BoardChannel) gin.H {
 
 // GET /board/ads?kind=&from_country=&from_region=&to_country=&to_region=&vehicle_type=&limit=&offset=
 func (h *BoardHandler) ListAds(c *gin.Context) {
+	ads, ok := h.findAds(c)
+	if !ok {
+		return
+	}
+	ctx := c.Request.Context()
+	names := h.channelNames(ctx)
+	out := make([]gin.H, 0, len(ads))
+	for _, a := range ads {
+		if pub := publicAd(a, names); reachable(pub) {
+			out = append(out, h.adJSON(ctx, a, pub))
+		}
+	}
+	dto.OK(c, out)
+}
+
+// GET /admin/board/ads — то же, но с каналом и нетронутым текстом.
+func (h *BoardHandler) AdminListAds(c *gin.Context) {
+	ads, ok := h.findAds(c)
+	if !ok {
+		return
+	}
+	out := make([]gin.H, 0, len(ads))
+	for _, a := range ads {
+		out = append(out, h.adJSON(c.Request.Context(), a, boardAdJSON(a)))
+	}
+	dto.OK(c, out)
+}
+
+func (h *BoardHandler) findAds(c *gin.Context) ([]*entity.BoardAd, bool) {
 	limit, _ := strconv.Atoi(c.DefaultQuery("limit", "30"))
 	offset, _ := strconv.Atoi(c.DefaultQuery("offset", "0"))
-
-	f := entity.BoardFilter{
+	ads, err := h.uc.ListAds(c.Request.Context(), entity.BoardFilter{
 		Kind:        c.Query("kind"), // "", "cargo", "truck"
 		FromCountry: c.Query("from_country"),
 		FromRegion:  c.Query("from_region"),
@@ -119,33 +186,41 @@ func (h *BoardHandler) ListAds(c *gin.Context) {
 		VehicleType: c.Query("vehicle_type"),
 		Limit:       limit,
 		Offset:      offset,
-	}
-
-	ads, err := h.uc.ListAds(c.Request.Context(), f)
+	})
 	if err != nil {
 		dto.BadRequest(c, err.Error())
-		return
+		return nil, false
 	}
-	out := make([]gin.H, 0, len(ads))
-	for _, a := range ads {
-		out = append(out, h.adJSON(c.Request.Context(), a))
-	}
-	dto.OK(c, out)
+	return ads, true
 }
 
 // GET /board/ads/:id
 func (h *BoardHandler) GetAd(c *gin.Context) {
+	if a, ok := h.findAd(c); ok {
+		ctx := c.Request.Context()
+		dto.OK(c, h.adJSON(ctx, a, publicAd(a, h.channelNames(ctx))))
+	}
+}
+
+// GET /admin/board/ads/:id
+func (h *BoardHandler) AdminGetAd(c *gin.Context) {
+	if a, ok := h.findAd(c); ok {
+		dto.OK(c, h.adJSON(c.Request.Context(), a, boardAdJSON(a)))
+	}
+}
+
+func (h *BoardHandler) findAd(c *gin.Context) (*entity.BoardAd, bool) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
 		dto.BadRequest(c, "bad id")
-		return
+		return nil, false
 	}
 	a, err := h.uc.GetAd(c.Request.Context(), id)
 	if err != nil {
 		dto.NotFound(c)
-		return
+		return nil, false
 	}
-	dto.OK(c, h.adJSON(c.Request.Context(), a))
+	return a, true
 }
 
 // ── Админ: управление каналами ──
@@ -260,11 +335,12 @@ func (h *BoardHandler) FindRoutes(c *gin.Context) {
 	if res.BestDirect != nil {
 		out["best_direct_usd"] = round1f(res.BestDirect.TotalUSD)
 	}
+	names := h.channelNames(c.Request.Context())
 	opts := make([]gin.H, 0, len(res.Options))
 	for _, o := range res.Options {
 		legsOut := make([]gin.H, 0, len(o.Legs))
 		for _, l := range o.Legs {
-			item := boardAdJSON(l.Ad)
+			item := publicAd(l.Ad, names)
 			item["price_usd"] = round1f(l.PriceUSD)
 			item["price_known"] = l.Price.Known()
 			item["leg_km"] = round1f(l.Km)

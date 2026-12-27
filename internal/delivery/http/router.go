@@ -276,8 +276,8 @@ func (r *Router) Setup() *gin.Engine {
 	adminBoard.Use(authMW, middleware.RequireRole(entity.RoleAdmin))
 	{
 		// Объявления доски — чтобы админ видел, что собрал бот
-		adminBoard.GET("/ads", r.boardHandler.ListAds)
-		adminBoard.GET("/ads/:id", r.boardHandler.GetAd)
+		adminBoard.GET("/ads", r.boardHandler.AdminListAds)
+		adminBoard.GET("/ads/:id", r.boardHandler.AdminGetAd)
 		adminBoard.GET("/channels", r.boardHandler.ListChannels)
 		adminBoard.POST("/channels", r.boardHandler.AddChannel)
 		adminBoard.PATCH("/channels/:id", r.boardHandler.SetChannelActive)
