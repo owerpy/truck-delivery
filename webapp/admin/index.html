@@ -391,6 +391,12 @@
   .fchip{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:999px;border:1px solid #CBD5E3;background:#fff;font-size:13px;font-weight:700;color:var(--text)}
   .fchip:hover{background:#F1F5FA}
   .cgo{max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .amsg textarea{width:100%;min-height:96px;resize:vertical;font:inherit;font-size:14.5px;line-height:1.45;font-weight:500;color:var(--text);padding:10px 12px;border:1px solid #CBD5E3;border-radius:12px;background:#fff}
+  .amsg .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:22px;margin-top:14px}
+  .amsg label{display:block;font-size:13px;font-weight:700;color:var(--muted);margin-bottom:12px}
+  .amsg label textarea,.amsg label input{margin-top:5px;width:100%}
+  .ambub{background:#E3F2D9;border-radius:16px 16px 4px 16px;padding:11px 14px;font-size:14.5px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere;color:#10240B}
+  @media(max-width:900px){.amsg .grid{grid-template-columns:1fr}}
   .vform label{font-size:13px}
   .vics{display:flex;flex-wrap:wrap;gap:8px}
   .vics button{width:84px;height:52px;border-radius:12px;border:1px solid #CBD5E3;background:#fff;color:#4A5A72;display:grid;place-items:center;cursor:pointer;padding:0}
@@ -751,6 +757,7 @@
 
     <div id="tab-board" style="display:none">
       <div class="content">
+        <div id="adMsgWrap" style="margin-bottom:18px"></div>
         <div class="toolbar">
           <input id="chName" placeholder="@канал (например @yuk_kanal)" style="min-width:230px"/>
           <input id="chTitle" placeholder="Название (для себя)" style="min-width:200px"/>
@@ -799,7 +806,7 @@ const I18N = {
     "logout":"Выйти","role.admin":"Администратор","role.fleet":"Владелец автопарка",
     "mode.all":"Вся система","mode.fleet":"Мой автопарк","fl.title":"Мой автопарк","fl.drivers":"водителей в автопарке","fl.free":"свободны сейчас","fl.trip":"сейчас в рейсе","fl.month":"рейсов в этом месяце","fl.trucks":"машин: {n}","fl.ratings":["оценка","оценки","оценок"],"lang.partial":"Часть разделов пока только на русском",
     "grp.work":"Работа","grp.checks":"Проверки","grp.data":"Данные","grp.system":"Система",
-    "nav.dash":"Обзор","nav.orders":"Заявки","nav.calls":"Звонки","nav.vehicles":"Машины","title.vehicles":"Машины","vh.lead":"Из этого списка выбирают машину в приложении и мини-аппе. Новая появится, когда человек откроет их снова.","vh.add":"Добавить машину","vh.new":"Новая машина","vh.edit":"Изменить машину","vh.tpl":"Готовые заготовки","vh.tplNote":"Цены в заготовках примерные, проверьте их.","vh.ru":"Название на русском","vh.uz":"Название на узбекском","vh.cap":"Сколько тонн возит","vh.base":"Подача, сум","vh.km":"За километр, сум","vh.icon":"Иконка","vh.words":"Как её пишут в Telegram","vh.wordsPh":"через запятую: самосвал, samosval","vh.wordsNote":"По этим словам узнаем машину в новых объявлениях из каналов.","vh.auto":"Предлагать самой по весу груза","vh.exact":"Заявку может взять только такая машина","vh.save":"Сохранить","vh.price":"{b} + {k} за км","vh.t":"до {n} т","vh.sum":"Ташкент – Самарканд: {s} сум","vh.fAuto":"по весу","vh.fExact":"только такая","vh.hidden":"скрыта","vh.hide":"Скрыть","vh.show":"Показать","vh.change":"Изменить","vh.up":"Выше","vh.note":"Удалить машину нельзя, только скрыть: она может стоять в старых заявках и у водителей.","vh.bad":"Заполните названия, тоннаж и обе цены.","vh.added":"Машина \"{n}\" добавлена.","vh.saved":"Изменения сохранены.","au.vehAdd":"Добавил машину","au.vehEdit":"Изменил машину","au.vehHide":"Скрыл машину","au.vehShow":"Вернул машину в список","au.vehOrder":"Поменял порядок машин","title.calls":"Звонки","cl.all":"Все","cl.orders":"По заявкам","cl.ads":"По объявлениям из Telegram","cl.ph":"Поиск по имени, телефону, номеру заявки или городу","cl.today":"Сегодня: {n}","cl.week":"за 7 дней: {n}","cl.when":"Когда","cl.who":"Кто звонил","cl.whom":"Кому","cl.about":"По какому грузу","cl.ad":"Объявление из Telegram","cl.outside":"не в Karvon","cl.none":"Звонков пока нет.","cl.notFound":"Ничего не найдено.","cl.note":"Здесь видно, кто нажал \"Позвонить\" в мини-аппе или приложении. Ответили ли на звонок и сколько говорили, телефон не сообщает.","cl.card":"Звонки","cl.cardNone":"По этой заявке не звонили.","cl.personNone":"Звонков пока нет.","cl.out":"Кому:","cl.in":"От кого:","nav.people":"Пользователи","nav.drivers":"Водители","nav.map":"Карта",
+    "nav.dash":"Обзор","nav.orders":"Заявки","nav.calls":"Звонки","nav.vehicles":"Машины","title.vehicles":"Машины","vh.lead":"Из этого списка выбирают машину в приложении и мини-аппе. Новая появится, когда человек откроет их снова.","vh.add":"Добавить машину","vh.new":"Новая машина","vh.edit":"Изменить машину","vh.tpl":"Готовые заготовки","vh.tplNote":"Цены в заготовках примерные, проверьте их.","vh.ru":"Название на русском","vh.uz":"Название на узбекском","vh.cap":"Сколько тонн возит","vh.base":"Подача, сум","vh.km":"За километр, сум","vh.icon":"Иконка","vh.words":"Как её пишут в Telegram","vh.wordsPh":"через запятую: самосвал, samosval","vh.wordsNote":"По этим словам узнаем машину в новых объявлениях из каналов.","vh.auto":"Предлагать самой по весу груза","vh.exact":"Заявку может взять только такая машина","vh.save":"Сохранить","vh.price":"{b} + {k} за км","vh.t":"до {n} т","vh.sum":"Ташкент – Самарканд: {s} сум","vh.fAuto":"по весу","vh.fExact":"только такая","vh.hidden":"скрыта","vh.hide":"Скрыть","vh.show":"Показать","vh.change":"Изменить","vh.up":"Выше","vh.note":"Удалить машину нельзя, только скрыть: она может стоять в старых заявках и у водителей.","vh.bad":"Заполните названия, тоннаж и обе цены.","vh.added":"Машина \"{n}\" добавлена.","vh.saved":"Изменения сохранены.","am.title":"Сообщение автору объявления","am.lead":"Этот текст подставляется в чат, когда водитель нажимает \"Написать\". Отправляет его сам водитель, со своего аккаунта.","am.ru":"Текст на русском","am.uz":"Текст на узбекском","am.link":"Ссылка в сообщении","am.linkPh":"@ник канала или бота, можно пусто","am.linkNote":"Встанет вместо {ссылка}. Пусто – ссылки в сообщении не будет.","am.hint":"{маршрут} заменится на города и вес, {ссылка} – на ссылку.","am.prev":"Так увидит автор","am.prevNote":"Объявление на узбекском: первым идёт узбекский текст.","am.save":"Сохранить","am.reset":"Вернуть исходный текст","am.saved":"Сохранено. Водители увидят новый текст, когда откроют мини-апп снова.","am.edit":"Изменить","am.noLink":"без ссылки","au.adMsg":"Изменил сообщение автору","au.adMsgReset":"Вернул исходное сообщение","au.vehAdd":"Добавил машину","au.vehEdit":"Изменил машину","au.vehHide":"Скрыл машину","au.vehShow":"Вернул машину в список","au.vehOrder":"Поменял порядок машин","title.calls":"Звонки","cl.all":"Все","cl.orders":"По заявкам","cl.ads":"По объявлениям из Telegram","cl.ph":"Поиск по имени, телефону, номеру заявки или городу","cl.today":"Сегодня: {n}","cl.week":"за 7 дней: {n}","cl.when":"Когда","cl.who":"Кто звонил","cl.whom":"Кому","cl.about":"По какому грузу","cl.ad":"Объявление из Telegram","cl.outside":"не в Karvon","cl.none":"Звонков пока нет.","cl.notFound":"Ничего не найдено.","cl.note":"Здесь видно, кто нажал \"Позвонить\" в мини-аппе или приложении. Ответили ли на звонок и сколько говорили, телефон не сообщает.","cl.card":"Звонки","cl.cardNone":"По этой заявке не звонили.","cl.personNone":"Звонков пока нет.","cl.out":"Кому:","cl.in":"От кого:","nav.people":"Пользователи","nav.drivers":"Водители","nav.map":"Карта",
     "nav.docs":"Документы","nav.support":"Поддержка","nav.deletion":"Удаление","nav.analytics":"Аналитика",
     "nav.board":"Доска объявлений","nav.apps":"Версии приложений",
     "title.dash":"Обзор","title.analytics":"Продуктовая аналитика","title.map":"Карта и водители","title.orders":"Заявки",
@@ -851,7 +858,7 @@ const I18N = {
     "logout":"Chiqish","role.admin":"Administrator","role.fleet":"Avtopark egasi",
     "mode.all":"Butun tizim","mode.fleet":"Mening avtoparkim","fl.title":"Mening avtoparkim","fl.drivers":"avtoparkdagi haydovchilar","fl.free":"hozir bo‘sh","fl.trip":"hozir reysda","fl.month":"shu oydagi reyslar","fl.trucks":"mashinalar: {n}","fl.ratings":"baho","lang.partial":"Ayrim bo‘limlar hozircha faqat rus tilida",
     "grp.work":"Ish","grp.checks":"Tekshiruvlar","grp.data":"Ma‘lumotlar","grp.system":"Tizim",
-    "nav.dash":"Umumiy ko‘rinish","nav.orders":"Arizalar","nav.calls":"Qo‘ng‘iroqlar","nav.vehicles":"Mashinalar","title.vehicles":"Mashinalar","vh.lead":"Ilova va mini-ilovada mashina shu ro‘yxatdan tanlanadi. Yangisi ular qayta ochilganda paydo bo‘ladi.","vh.add":"Mashina qo‘shish","vh.new":"Yangi mashina","vh.edit":"Mashinani o‘zgartirish","vh.tpl":"Tayyor namunalar","vh.tplNote":"Namunalardagi narxlar taxminiy, tekshirib chiqing.","vh.ru":"Ruscha nomi","vh.uz":"O‘zbekcha nomi","vh.cap":"Necha tonna tashiydi","vh.base":"Yetib borish, so‘m","vh.km":"Bir kilometr, so‘m","vh.icon":"Belgi","vh.words":"Telegramda qanday yoziladi","vh.wordsPh":"vergul bilan: самосвал, samosval","vh.wordsNote":"Kanallardagi yangi e’lonlarda mashinani shu so‘zlardan taniymiz.","vh.auto":"Yuk og‘irligiga qarab o‘zi taklif qilinsin","vh.exact":"Arizani faqat shunday mashina olsin","vh.save":"Saqlash","vh.price":"{b} + km uchun {k}","vh.t":"{n} t gacha","vh.sum":"Toshkent – Samarqand: {s} so‘m","vh.fAuto":"og‘irlik bo‘yicha","vh.fExact":"faqat shunday","vh.hidden":"yashirilgan","vh.hide":"Yashirish","vh.show":"Ko‘rsatish","vh.change":"O‘zgartirish","vh.up":"Yuqoriga","vh.note":"Mashinani o‘chirib bo‘lmaydi, faqat yashirish mumkin: u eski arizalarda va haydovchilarda bo‘lishi mumkin.","vh.bad":"Nomlar, tonnaj va ikkala narxni to‘ldiring.","vh.added":"\"{n}\" mashinasi qo‘shildi.","vh.saved":"O‘zgarishlar saqlandi.","au.vehAdd":"Mashina qo‘shdi","au.vehEdit":"Mashinani o‘zgartirdi","au.vehHide":"Mashinani yashirdi","au.vehShow":"Mashinani ro‘yxatga qaytardi","au.vehOrder":"Mashinalar tartibini o‘zgartirdi","title.calls":"Qo‘ng‘iroqlar","cl.all":"Hammasi","cl.orders":"Arizalar bo‘yicha","cl.ads":"Telegram e’lonlari bo‘yicha","cl.ph":"Ism, telefon, ariza raqami yoki shahar bo‘yicha qidirish","cl.today":"Bugun: {n}","cl.week":"7 kunda: {n}","cl.when":"Qachon","cl.who":"Kim qo‘ng‘iroq qildi","cl.whom":"Kimga","cl.about":"Qaysi yuk bo‘yicha","cl.ad":"Telegram e’loni","cl.outside":"Karvonda yo‘q","cl.none":"Hozircha qo‘ng‘iroqlar yo‘q.","cl.notFound":"Hech narsa topilmadi.","cl.note":"Bu yerda mini-ilova yoki ilovada \"Qo‘ng‘iroq qilish\" tugmasini kim bosgani ko‘rinadi. Javob berilganmi va qancha gaplashilgan – telefon buni bildirmaydi.","cl.card":"Qo‘ng‘iroqlar","cl.cardNone":"Bu ariza bo‘yicha qo‘ng‘iroq bo‘lmagan.","cl.personNone":"Qo‘ng‘iroqlar bo‘lmagan.","cl.out":"Kimga:","cl.in":"Kimdan:","nav.people":"Foydalanuvchilar","nav.drivers":"Haydovchilar","nav.map":"Xarita",
+    "nav.dash":"Umumiy ko‘rinish","nav.orders":"Arizalar","nav.calls":"Qo‘ng‘iroqlar","nav.vehicles":"Mashinalar","title.vehicles":"Mashinalar","vh.lead":"Ilova va mini-ilovada mashina shu ro‘yxatdan tanlanadi. Yangisi ular qayta ochilganda paydo bo‘ladi.","vh.add":"Mashina qo‘shish","vh.new":"Yangi mashina","vh.edit":"Mashinani o‘zgartirish","vh.tpl":"Tayyor namunalar","vh.tplNote":"Namunalardagi narxlar taxminiy, tekshirib chiqing.","vh.ru":"Ruscha nomi","vh.uz":"O‘zbekcha nomi","vh.cap":"Necha tonna tashiydi","vh.base":"Yetib borish, so‘m","vh.km":"Bir kilometr, so‘m","vh.icon":"Belgi","vh.words":"Telegramda qanday yoziladi","vh.wordsPh":"vergul bilan: самосвал, samosval","vh.wordsNote":"Kanallardagi yangi e’lonlarda mashinani shu so‘zlardan taniymiz.","vh.auto":"Yuk og‘irligiga qarab o‘zi taklif qilinsin","vh.exact":"Arizani faqat shunday mashina olsin","vh.save":"Saqlash","vh.price":"{b} + km uchun {k}","vh.t":"{n} t gacha","vh.sum":"Toshkent – Samarqand: {s} so‘m","vh.fAuto":"og‘irlik bo‘yicha","vh.fExact":"faqat shunday","vh.hidden":"yashirilgan","vh.hide":"Yashirish","vh.show":"Ko‘rsatish","vh.change":"O‘zgartirish","vh.up":"Yuqoriga","vh.note":"Mashinani o‘chirib bo‘lmaydi, faqat yashirish mumkin: u eski arizalarda va haydovchilarda bo‘lishi mumkin.","vh.bad":"Nomlar, tonnaj va ikkala narxni to‘ldiring.","vh.added":"\"{n}\" mashinasi qo‘shildi.","vh.saved":"O‘zgarishlar saqlandi.","am.title":"E’lon egasiga xabar","am.lead":"Haydovchi \"Yozish\" tugmasini bosganda chatga shu matn qo‘yiladi. Uni haydovchi o‘z akkauntidan o‘zi yuboradi.","am.ru":"Ruscha matn","am.uz":"O‘zbekcha matn","am.link":"Xabardagi havola","am.linkPh":"@kanal yoki bot, bo‘sh qoldirsa ham bo‘ladi","am.linkNote":"{ссылка} o‘rniga qo‘yiladi. Bo‘sh bo‘lsa, xabarda havola bo‘lmaydi.","am.hint":"{маршрут} o‘rniga shaharlar va og‘irlik, {ссылка} o‘rniga havola qo‘yiladi.","am.prev":"E’lon egasi shunday ko‘radi","am.prevNote":"E’lon o‘zbekcha: avval o‘zbekcha matn turadi.","am.save":"Saqlash","am.reset":"Boshlang‘ich matnni qaytarish","am.saved":"Saqlandi. Haydovchilar mini-ilovani qayta ochganda yangi matnni ko‘radi.","am.edit":"O‘zgartirish","am.noLink":"havolasiz","au.adMsg":"E’lon egasiga xabarni o‘zgartirdi","au.adMsgReset":"Boshlang‘ich xabarni qaytardi","au.vehAdd":"Mashina qo‘shdi","au.vehEdit":"Mashinani o‘zgartirdi","au.vehHide":"Mashinani yashirdi","au.vehShow":"Mashinani ro‘yxatga qaytardi","au.vehOrder":"Mashinalar tartibini o‘zgartirdi","title.calls":"Qo‘ng‘iroqlar","cl.all":"Hammasi","cl.orders":"Arizalar bo‘yicha","cl.ads":"Telegram e’lonlari bo‘yicha","cl.ph":"Ism, telefon, ariza raqami yoki shahar bo‘yicha qidirish","cl.today":"Bugun: {n}","cl.week":"7 kunda: {n}","cl.when":"Qachon","cl.who":"Kim qo‘ng‘iroq qildi","cl.whom":"Kimga","cl.about":"Qaysi yuk bo‘yicha","cl.ad":"Telegram e’loni","cl.outside":"Karvonda yo‘q","cl.none":"Hozircha qo‘ng‘iroqlar yo‘q.","cl.notFound":"Hech narsa topilmadi.","cl.note":"Bu yerda mini-ilova yoki ilovada \"Qo‘ng‘iroq qilish\" tugmasini kim bosgani ko‘rinadi. Javob berilganmi va qancha gaplashilgan – telefon buni bildirmaydi.","cl.card":"Qo‘ng‘iroqlar","cl.cardNone":"Bu ariza bo‘yicha qo‘ng‘iroq bo‘lmagan.","cl.personNone":"Qo‘ng‘iroqlar bo‘lmagan.","cl.out":"Kimga:","cl.in":"Kimdan:","nav.people":"Foydalanuvchilar","nav.drivers":"Haydovchilar","nav.map":"Xarita",
     "nav.docs":"Hujjatlar","nav.support":"Qo‘llab-quvvatlash","nav.deletion":"O‘chirish","nav.analytics":"Tahlil",
     "nav.board":"E‘lonlar taxtasi","nav.apps":"Ilova versiyalari",
     "title.dash":"Umumiy ko‘rinish","title.analytics":"Mahsulot tahlili","title.map":"Xarita va haydovchilar","title.orders":"Arizalar",
@@ -1232,7 +1239,7 @@ function go(tab){
   if(tab==="calls"){ clData = []; document.getElementById("callsWrap").innerHTML = ""; loadCalls(); }
   if(tab==="vehicles"){ vhForm = null; vhMsg = ""; loadVehicles(); }
   if(tab==="people") loadPeople();
-  if(tab==="board"){ loadChannels(); loadAds(); }
+  if(tab==="board"){ loadAdMsg(); loadChannels(); loadAds(); }
   if(tab==="support") loadTickets();
   if(tab==="deletion") loadDeletions();
   if(tab==="docs") loadDocs();
@@ -2282,7 +2289,7 @@ const AU_ACTS = {
   "PATCH /api/v1/admin/orders/:id/cancel": "au.orderCancel", "AUTO stale-cancel": "au.orderAuto",
   "PATCH /api/v1/admin/users/:id/block": "au.block", "PATCH /api/v1/admin/users/:id/unblock": "au.unblock",
   "PATCH /api/v1/admin/deletion-requests/:id": "au.del", "POST /api/v1/admin/deletion-requests/:id/execute": "au.delDone",
-  "PUT /api/v1/admin/goals": "au.goals", "PUT /api/v1/admin/rules/stale": "au.rule",
+  "PUT /api/v1/admin/goals": "au.goals", "PUT /api/v1/admin/rules/ad-message": "au.adMsg", "DELETE /api/v1/admin/rules/ad-message": "au.adMsgReset", "PUT /api/v1/admin/rules/stale": "au.rule",
   "POST /api/v1/admin/team/enable": "au.teamOn", "POST /api/v1/admin/team": "au.teamAdd",
   "POST /api/v1/admin/vehicle-types": "au.vehAdd", "PUT /api/v1/admin/vehicle-types/:id": "au.vehEdit", "PUT /api/v1/admin/vehicle-types": "au.vehOrder",
   "PATCH /api/v1/admin/team/:id": "au.teamRole", "PUT /api/v1/admin/team/:id/password": "au.teamPass", "DELETE /api/v1/admin/team/:id": "au.teamDel",
@@ -2307,6 +2314,7 @@ function auDetails(e){
   if(e.action.endsWith("/goals")) parts.push(`${d.orders || 0} / ${d.trips || 0} / ${d.drivers || 0}`);
   if(d.version) parts.push(esc(`${d.platform || ""} ${d.version}`.trim()));
   if(d.channel) parts.push(esc(d.channel));
+  if(d.link !== undefined) parts.push(esc(d.link) || t("am.noLink"));
   return parts.join(" · ") || "–";
 }
 async function loadAudit(more){
@@ -2369,6 +2377,42 @@ function callRows(list, meId){
     return `<div class="urow"><div class="tx">${line}<div class="sub2">${[fmtDT(c.at), callFrom(c)].filter(Boolean).join(" · ")}</div>${meId ? `<div class="sub2">${[callRoute(c), callRef(c)].filter(Boolean).join(" · ")}</div>` : ""}</div></div>`;
   }).join("")}</div>`;
 }
+
+// ============ СООБЩЕНИЕ АВТОРУ ОБЪЯВЛЕНИЯ ============
+let amData = null, amOpen = false, amMsg = "", amErr = "";
+async function loadAdMsg(){
+  amOpen = false; amMsg = amErr = "";
+  try{ const r = await api("/admin/rules/ad-message"); amData = r.data || r; renderAdMsg(); }
+  catch(e){ document.getElementById("adMsgWrap").innerHTML = ""; }
+}
+// То же делает мини-апп (tma/src/adchat.ts): без ссылки и маршрута не остаётся пустых скобок и двоеточий.
+function amFill(text, route, link){
+  return text.replaceAll("{маршрут}", route).replaceAll("{ссылка}", link).replace(/\(\s*\)/g, "").replace(/[ \t]{2,}/g, " ").replace(/ +([.,:;!?])/g, "$1").replace(/:(?=\s*[.!?])/g, "").trim();
+}
+function amPreview(m){
+  return amFill(m.text_uz, "Farg‘ona – Toshkent, 5 t", m.link) + "\n\n" + amFill(m.text_ru, "Фергана – Ташкент, 5 т", m.link);
+}
+function amRead(){ return {text_ru: document.getElementById("amRu").value, text_uz: document.getElementById("amUz").value, link: document.getElementById("amLink").value.trim()}; }
+function renderAdMsg(draft){
+  const m = draft || amData.message;
+  const prev = `<div><div class="sub2" style="font-weight:700;margin-bottom:7px">${t("am.prev")}</div><div class="ambub" id="amPrev">${esc(amPreview(m))}</div><div class="sub2" style="margin-top:7px">${t("am.prevNote")}</div></div>`;
+  const form = `<div><label>${t("am.uz")}<textarea id="amUz" maxlength="600" oninput="amLive()">${esc(m.text_uz)}</textarea></label><label>${t("am.ru")}<textarea id="amRu" maxlength="600" oninput="amLive()">${esc(m.text_ru)}</textarea></label>
+    <label style="margin-bottom:4px">${t("am.link")}<input id="amLink" autocomplete="off" placeholder="${t("am.linkPh")}" value="${esc(m.link)}" oninput="amLive()"></label><div class="sub2">${t("am.linkNote")}</div><div class="sub2" style="margin-top:4px">${t("am.hint")}</div>
+    ${amErr ? `<p style="color:var(--red);font-weight:700;margin:10px 0 0" role="alert">${esc(amErr)}</p>` : ""}
+    <div class="fbar" style="margin:14px 0 0"><button class="btn2 on" onclick="amSave()">${t("am.save")}</button><button class="btn2" onclick="loadAdMsg()">${t("cancel")}</button>${amData.custom ? `<button class="btn2" onclick="amReset()">${t("am.reset")}</button>` : ""}</div></div>`;
+  document.getElementById("adMsgWrap").innerHTML = `<section class="ov-card amsg"><h3>${t("am.title")}</h3><p class="sub2" style="margin:8px 0 0">${t("am.lead")}</p>${amMsg ? `<p style="color:var(--green);font-weight:700;margin:10px 0 0" role="status">${esc(amMsg)}</p>` : ""}
+    <div class="grid">${amOpen ? form + prev : prev + `<div><div class="sub2" style="font-weight:700">${t("am.link")}</div><div style="font-weight:700;margin:3px 0 14px">${esc(m.link) || t("am.noLink")}</div><button class="btn2" onclick="amOpen=true;amMsg='';renderAdMsg()">${t("am.edit")}</button></div>`}</div></section>`;
+}
+function amLive(){ amErr = ""; const a = document.querySelector("#adMsgWrap [role=alert]"); if(a) a.remove(); document.getElementById("amPrev").textContent = amPreview(amRead()); }
+async function amSend(method, body){
+  const draft = body && amRead();
+  try{
+    const r = await api("/admin/rules/ad-message", {method, ...(body ? {body: JSON.stringify(draft)} : {})});
+    amData = r.data || r; amOpen = false; amErr = ""; amMsg = t("am.saved"); renderAdMsg();
+  }catch(e){ amErr = e.message; renderAdMsg(draft); }
+}
+function amSave(){ return amSend("PUT", true); }
+function amReset(){ return amSend("DELETE"); }
 
 // ============ МАШИНЫ: список для приложения и мини-аппа ============
 let vhData = null, vhIcons = {}, vhForm = null, vhMsg = "", vhErr = "", vhHit = "", vhBusy = false;

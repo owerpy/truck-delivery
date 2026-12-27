@@ -38,6 +38,7 @@ type Router struct {
 	vehTypes           *handler.VehicleTypeHandler
 	callHandler        *handler.CallHandler
 	overviewHandler    *handler.OverviewHandler
+	adMessage          *handler.AdMessageHandler
 	notifHandler       *handler.NotificationHandler
 	touchLastSeen      func(uuid.UUID, string)
 }
@@ -64,6 +65,12 @@ func (r *Router) SetCalls(h *handler.CallHandler) *Router {
 // SetVehicleTypes подключает список машин, который ведут в админке.
 func (r *Router) SetVehicleTypes(h *handler.VehicleTypeHandler) *Router {
 	r.vehTypes = h
+	return r
+}
+
+// SetAdMessage подключает сообщение автору объявления, которое правят в админке.
+func (r *Router) SetAdMessage(h *handler.AdMessageHandler) *Router {
+	r.adMessage = h
 	return r
 }
 
@@ -254,6 +261,9 @@ func (r *Router) Setup() *gin.Engine {
 	// Проверка обновлений — без авторизации: приложение спрашивает при запуске
 	api.GET("/app/version", r.releaseHandler.Check)
 
+	if r.adMessage != nil {
+		api.GET("/ad-message", r.adMessage.Get)
+	}
 	if r.vehTypes != nil {
 		api.GET("/vehicle-types", r.vehTypes.List)
 	}
@@ -329,6 +339,11 @@ func (r *Router) Setup() *gin.Engine {
 		}
 		if r.callHandler != nil {
 			admin.GET("/calls", r.callHandler.List)
+		}
+		if r.adMessage != nil {
+			admin.GET("/rules/ad-message", r.adMessage.AdminGet)
+			admin.PUT("/rules/ad-message", r.adMessage.Put)
+			admin.DELETE("/rules/ad-message", r.adMessage.Reset)
 		}
 		if r.vehTypes != nil {
 			admin.GET("/vehicle-types", r.vehTypes.AdminList)

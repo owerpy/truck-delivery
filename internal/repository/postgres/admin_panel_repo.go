@@ -486,6 +486,39 @@ func (r *OverviewRepo) SetStaleRule(ctx context.Context, days int) error {
 	return err
 }
 
+// AdMessage — сообщение автору объявления; nil, если в админке его ещё не меняли.
+func (r *OverviewRepo) AdMessage(ctx context.Context) (*entity.AdMessage, error) {
+	var raw []byte
+	err := r.db.Pool.QueryRow(ctx, `SELECT value FROM admin_settings WHERE key = 'ad_message'`).Scan(&raw)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var m entity.AdMessage
+	if err := json.Unmarshal(raw, &m); err != nil {
+		return nil, err
+	}
+	return &m, nil
+}
+
+// SetAdMessage сохраняет сообщение; nil возвращает исходное.
+func (r *OverviewRepo) SetAdMessage(ctx context.Context, m *entity.AdMessage) error {
+	if m == nil {
+		_, err := r.db.Pool.Exec(ctx, `DELETE FROM admin_settings WHERE key = 'ad_message'`)
+		return err
+	}
+	raw, err := json.Marshal(m)
+	if err != nil {
+		return err
+	}
+	_, err = r.db.Pool.Exec(ctx, `
+		INSERT INTO admin_settings (key, value, updated_at) VALUES ('ad_message', $1::jsonb, NOW())
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, string(raw))
+	return err
+}
+
 // StaleOrderIDs — заявки, которые ищут водителя дольше days дней.
 func (r *OverviewRepo) StaleOrderIDs(ctx context.Context, days int, now time.Time) ([]uuid.UUID, error) {
 	rows, err := r.db.Pool.Query(ctx, `

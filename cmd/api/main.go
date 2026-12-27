@@ -198,7 +198,8 @@ func main() {
 		},
 	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db))).
 		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo).
-		SetCalls(handler.NewCallHandler(overviewRepo)).SetVehicleTypes(handler.NewVehicleTypeHandler(vehicleSvc))
+		SetCalls(handler.NewCallHandler(overviewRepo)).SetVehicleTypes(handler.NewVehicleTypeHandler(vehicleSvc)).
+		SetAdMessage(handler.NewAdMessageHandler(overviewRepo, os.Getenv("TELEGRAM_BOT_USERNAME")))
 
 	port := cfg.App.Port
 	if port == 0 {
