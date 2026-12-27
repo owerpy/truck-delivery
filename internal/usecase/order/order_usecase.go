@@ -24,6 +24,7 @@ type UseCase interface {
 	StartLoading(ctx context.Context, orderID, driverID uuid.UUID) error
 	StartDelivery(ctx context.Context, orderID, driverID uuid.UUID) error
 	CompleteDelivery(ctx context.Context, orderID, driverID uuid.UUID) error
+	CompleteByStaff(ctx context.Context, orderID uuid.UUID) error
 	StartWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) error
 	StopWaiting(ctx context.Context, orderID, driverUserID uuid.UUID) (*WaitingResult, error)
 
@@ -307,6 +308,23 @@ func (uc *orderUseCase) CompleteDelivery(ctx context.Context, orderID, userID uu
 		return domainerrors.ErrForbidden
 	}
 
+	return uc.complete(ctx, order, profile)
+}
+
+// CompleteByStaff — рейс завершает сотрудник панели: водитель довёз груз, но не отметил.
+func (uc *orderUseCase) CompleteByStaff(ctx context.Context, orderID uuid.UUID) error {
+	order, err := uc.orderRepo.GetByID(ctx, orderID)
+	if err != nil {
+		return err
+	}
+	var profile *entity.DriverProfile
+	if order.AssignedDriverID != nil && uc.driverRepo != nil {
+		profile, _ = uc.driverRepo.GetByID(ctx, *order.AssignedDriverID)
+	}
+	return uc.complete(ctx, order, profile)
+}
+
+func (uc *orderUseCase) complete(ctx context.Context, order *entity.Order, profile *entity.DriverProfile) error {
 	prev := order.Status
 	if err := order.Transition(entity.OrderStatusCompleted); err != nil {
 		return err
@@ -315,7 +333,7 @@ func (uc *orderUseCase) CompleteDelivery(ctx context.Context, orderID, userID uu
 		return err
 	}
 	// Освобождаем водителя.
-	if uc.driverRepo != nil {
+	if uc.driverRepo != nil && profile != nil {
 		profile.GoOnline()
 		_ = uc.driverRepo.Update(ctx, profile)
 	}

@@ -29,7 +29,8 @@ const orderColumns = `
 	delivery_type, scheduled_at, status, total_cost,
 	waiting_started_at, waiting_minutes, waiting_surcharge_uzs,
 	created_at, updated_at,
-	confirm_state, offered_price, reserved_until
+	confirm_state, offered_price, reserved_until,
+	(status IN ('created', 'searching') AND COALESCE(still_asked_at > updated_at AND still_asked_at > NOW() - INTERVAL '3 days', FALSE)) AS ask_still
 `
 
 func (r *OrderRepo) Create(ctx context.Context, o *entity.Order) error {
@@ -363,6 +364,7 @@ func scanOrder(row pgx.Row) (*entity.Order, error) {
 		&o.WaitingStartedAt, &o.WaitingMinutes, &o.WaitingSurchargeUzs,
 		&o.CreatedAt, &o.UpdatedAt,
 		&o.ConfirmState, &o.OfferedPrice, &o.ReservedUntil,
+		&o.AskStill,
 	)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {

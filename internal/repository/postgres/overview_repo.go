@@ -191,6 +191,11 @@ func (r *OverviewRepo) Overview(ctx context.Context, days int, now time.Time) (*
 		&a.StaleOrders, &a.OldestStaleDays); err != nil {
 		return nil, err
 	}
+	if err := age(`SELECT COUNT(*), COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(`+quietSince+`))) / 86400, 0)::float8
+		FROM orders WHERE status = 'in_progress' AND `+quietSince+` < NOW() - INTERVAL '7 days'`,
+		&a.QuietTrips, &a.OldestQuietDays); err != nil {
+		return nil, err
+	}
 	if err := age(`SELECT COUNT(*), COALESCE(EXTRACT(EPOCH FROM (NOW() - MIN(created_at))) / 86400, 0)::float8
 		FROM driver_documents WHERE status = 'pending'`, &a.PendingDocs, &a.OldestDocDays); err != nil {
 		return nil, err

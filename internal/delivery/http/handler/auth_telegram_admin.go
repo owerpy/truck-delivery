@@ -2,14 +2,18 @@ package handler
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"go.uber.org/zap"
 
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
+	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/pkg/adminauth"
 	"github.com/truck-delivery/platform/pkg/logger"
@@ -20,6 +24,7 @@ import (
 type TelegramStaffSource interface {
 	StaffByTelegram(ctx context.Context, telegramID int64) (*adminauth.TelegramStaff, error)
 	StaffTelegramLogin(ctx context.Context, telegramID int64, passMark string) error
+	StaffSetPassword(ctx context.Context, userID uuid.UUID, passHash string) error
 }
 
 // SetTelegramStaff включает вход в панель из Telegram.
@@ -86,4 +91,53 @@ func (h *AuthHandler) TelegramAdmin(c *gin.Context) {
 	}
 	logger.L().Info("вход в панель из Telegram", zap.Int64("telegram_id", who.ID), zap.String("role", staff.Login.Role))
 	dto.OK(c, gin.H{"access_token": tokens.AccessToken, "refresh_token": tokens.RefreshToken})
+}
+
+// PUT /api/v1/admin/me/password {current, password} — сотрудник меняет свой пароль.
+// Прежний спрашиваем: открытый на чужом столе браузер не повод отдать панель.
+func (h *AuthHandler) ChangeStaffPassword(c *gin.Context) {
+	var req struct {
+		Current  string `json:"current"`
+		Password string `json:"password"`
+	}
+	if c.ShouldBindJSON(&req) != nil || h.tgStaff == nil {
+		dto.BadRequest(c, "нужен пароль")
+		return
+	}
+	ctx, id := c.Request.Context(), middleware.MustUserID(c)
+	u, err := h.uc.GetUserByID(ctx, id)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	hash, err := adminauth.HashStaff(req.Password)
+	if err != nil {
+		staffPasswordError(c, err)
+		return
+	}
+	if h.passGuard.Blocked(u.Phone) {
+		c.JSON(http.StatusTooManyRequests, gin.H{"error": "Слишком много неверных паролей. Попробуйте через 15 минут."})
+		return
+	}
+	login, err := h.staff.StaffLogin(ctx, u.Phone)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	if !adminauth.CheckStaff(login, req.Current) {
+		h.passGuard.Fail(u.Phone)
+		// Не 401: он значил бы, что сессия кончилась.
+		c.JSON(http.StatusConflict, gin.H{"code": "current", "error": "Текущий пароль неверный."})
+		return
+	}
+	h.passGuard.Success(u.Phone)
+	if err := h.tgStaff.StaffSetPassword(ctx, id, hash); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			dto.BadRequest(c, "Сначала включите личные доступы в разделе \"Команда и доступ\".")
+			return
+		}
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"ok": true})
 }

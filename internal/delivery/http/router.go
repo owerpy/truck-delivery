@@ -206,6 +206,7 @@ func (r *Router) Setup() *gin.Engine {
 		orders.GET("/:id", r.orderHandler.GetByID)
 		orders.GET("/:id/market", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), r.orderHandler.Market)
 		orders.PATCH("/:id/cancel", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), staffWrite, r.orderHandler.Cancel)
+		orders.PATCH("/:id/still", middleware.RequireRole(entity.RoleCustomer), r.orderHandler.Still)
 		orders.PATCH("/:id/accept", middleware.RequireRole(entity.RoleDriver), r.orderHandler.Accept)
 		orders.PATCH("/:id/release", middleware.RequireRole(entity.RoleDriver), r.orderHandler.ReleaseReservation)
 		orders.PATCH("/:id/confirm-driver", middleware.RequireRole(entity.RoleCustomer, entity.RoleAdmin, entity.RoleDispatcher), staffWrite, r.orderHandler.ConfirmDriver)
@@ -367,6 +368,7 @@ func (r *Router) Setup() *gin.Engine {
 			admin.GET("/orders/:id", r.overviewHandler.Order)
 			// Отмена из панели идёт через этот адрес, чтобы попасть в журнал действий.
 			admin.PATCH("/orders/:id/cancel", r.orderHandler.Cancel)
+			admin.PATCH("/orders/:id/complete", r.orderHandler.AdminComplete)
 			admin.GET("/audit", r.overviewHandler.Audit)
 			admin.GET("/system", r.overviewHandler.System)
 			admin.PUT("/rules/stale", r.overviewHandler.PutStaleRule)
@@ -399,6 +401,7 @@ func (r *Router) Setup() *gin.Engine {
 		admin.PATCH("/deletion-requests/:id", r.deletionHandler.SetStatus)
 		admin.POST("/deletion-requests/:id/execute", r.deletionHandler.Execute)
 
+		admin.PUT("/me/password", r.authHandler.ChangeStaffPassword)
 		admin.GET("/export/users.xlsx", r.exportHandler.Users)
 		admin.GET("/export/orders.xlsx", r.exportHandler.Orders)
 		admin.GET("/export/board.xlsx", r.exportHandler.Board)

@@ -33,8 +33,8 @@ func isRead(method string) bool {
 
 // staffAllows — что роли разрешено менять. Смотреть могут все, кто в команде.
 func staffAllows(role, method, path string) bool {
-	if isRead(method) {
-		return true
+	if isRead(method) || strings.HasSuffix(path, "/admin/me/password") {
+		return true // смотреть и менять свой пароль может каждый в команде
 	}
 	switch role {
 	case "owner":

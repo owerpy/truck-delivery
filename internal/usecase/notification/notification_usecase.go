@@ -7,6 +7,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 	"github.com/truck-delivery/platform/pkg/fcm"
+	"github.com/truck-delivery/platform/pkg/tgbot"
 )
 
 // TgSender — отправка сообщений в Telegram (реализует pkg/tgbot.Bot).
@@ -61,6 +62,31 @@ func (uc *UseCase) NotifyUser(ctx context.Context, userID uuid.UUID, title, body
 			}
 		}
 	}
+}
+
+// AskUser — вопрос, на который отвечают кнопками прямо в чате с ботом. В ленту и пуш
+// идёт обычное уведомление: из него человек попадёт на экран, где может ответить.
+func (uc *UseCase) AskUser(ctx context.Context, userID uuid.UUID, title, body string, data map[string]string,
+	tgText string, choices []tgbot.Choice) {
+	user, err := uc.userRepo.GetByID(ctx, userID)
+	if err != nil {
+		return
+	}
+	if uc.store != nil {
+		_ = uc.store.Add(ctx, userID, title, body, data["open"])
+	}
+	if user.FCMToken != "" {
+		uc.fcm.Send(ctx, user.FCMToken, title, body, data)
+	}
+	if cs, can := uc.tg.(tgChoiceSender); can && uc.tg.Enabled() && uc.tgRepo != nil {
+		if tgID, ok := uc.tgRepo.GetTelegramIDByUserID(ctx, userID); ok {
+			_ = cs.SendChoices(ctx, tgID, tgText, choices)
+		}
+	}
+}
+
+type tgChoiceSender interface {
+	SendChoices(ctx context.Context, chatID int64, text string, choices []tgbot.Choice) error
 }
 
 // tgButtonSender — бот умеет слать сообщение с кнопкой мини-аппа.

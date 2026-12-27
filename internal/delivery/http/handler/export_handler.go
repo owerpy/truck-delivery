@@ -1,9 +1,12 @@
 package handler
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
+	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 	adminUC "github.com/truck-delivery/platform/internal/usecase/admin"
@@ -34,6 +38,24 @@ type ExportHandler struct {
 	board   boardUC.UseCase
 	users   repository.UserRepository
 	drivers repository.DriverRepository
+	chats   StaffChats
+	bot     FileSender
+}
+
+// StaffChats — чей это чат с ботом.
+type StaffChats interface {
+	StaffChat(ctx context.Context, userID uuid.UUID, telegramID int64) (bool, error)
+}
+
+// FileSender — бот, который шлёт файл.
+type FileSender interface {
+	SendFile(ctx context.Context, chatID int64, name, caption string, data []byte) error
+}
+
+// SetTelegram включает отчёты в чат: внутри Telegram скачать файл со страницы нельзя.
+func (h *ExportHandler) SetTelegram(chats StaffChats, bot FileSender) *ExportHandler {
+	h.chats, h.bot = chats, bot
+	return h
 }
 
 func NewExportHandler(
@@ -165,7 +187,7 @@ func (h *ExportHandler) Users(c *gin.Context) {
 		}
 	}
 
-	send(c, sheet, "Пользователи")
+	h.send(c, sheet, "Пользователи")
 }
 
 // GET /api/v1/admin/export/orders.xlsx?status=&q=
@@ -247,7 +269,7 @@ func (h *ExportHandler) Orders(c *gin.Context) {
 		}
 	}
 
-	send(c, sheet, "Заявки")
+	h.send(c, sheet, "Заявки")
 }
 
 // GET /api/v1/admin/export/board.xlsx?kind=&vehicle_type=&from_region=&to_region=
@@ -291,15 +313,21 @@ func (h *ExportHandler) Board(c *gin.Context) {
 		)
 	}
 
-	send(c, sheet, "Доска объявлений")
+	h.send(c, sheet, "Доска объявлений")
 }
 
 // ─── вспомогательное ──────────────────────────────────────────────────────────
 
 // send отдаёт готовый файл. Имя — с датой, чтобы выгрузки за разные дни
 // не перетирали друг друга в папке «Загрузки».
-func send(c *gin.Context, s *xlsx.Sheet, title string) {
-	name := fmt.Sprintf("%s %s.xlsx", title, time.Now().Format("2006-01-02"))
+//
+// ?telegram=<id аккаунта> — файл уходит в чат с ботом, но только в свой.
+func (h *ExportHandler) send(c *gin.Context, s *xlsx.Sheet, title string) {
+	name := fmt.Sprintf("%s %s.xlsx", title, time.Now().In(tashkent).Format("2006-01-02"))
+	if v := c.Query("telegram"); v != "" {
+		h.sendToChat(c, s, name, v)
+		return
+	}
 	// filename* по RFC 5987: без него браузер получит кириллицу в заголовке
 	// и сохранит файл под именем вроде _____.xlsx
 	c.Header("Content-Disposition", fmt.Sprintf(
@@ -312,6 +340,33 @@ func send(c *gin.Context, s *xlsx.Sheet, title string) {
 		// Заголовки уже ушли, менять ответ поздно — пишем в лог через Gin.
 		_ = c.Error(err)
 	}
+}
+
+func (h *ExportHandler) sendToChat(c *gin.Context, s *xlsx.Sheet, name, chat string) {
+	id, err := strconv.ParseInt(chat, 10, 64)
+	if err != nil || h.chats == nil || h.bot == nil {
+		dto.BadRequest(c, "нет чата")
+		return
+	}
+	ok, err := h.chats.StaffChat(c.Request.Context(), middleware.MustUserID(c), id)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	if !ok {
+		dto.Forbidden(c)
+		return
+	}
+	var buf bytes.Buffer
+	if err := s.Write(&buf); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	if err := h.bot.SendFile(c.Request.Context(), id, name, "", buf.Bytes()); err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"sent": true})
 }
 
 func matchUser(u *entity.User, q string) bool {

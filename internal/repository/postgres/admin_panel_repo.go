@@ -453,7 +453,7 @@ func (r *OverviewRepo) StaleCounts(ctx context.Context, now time.Time, days []in
 	for _, d := range days {
 		var n int64
 		if err := r.db.Pool.QueryRow(ctx, `
-			SELECT COUNT(*) FROM orders WHERE status IN ('created', 'searching') AND created_at < $1`,
+			SELECT COUNT(*) FROM orders WHERE status IN ('created', 'searching') AND `+quietSince+` < $1`,
 			now.Add(-time.Duration(d)*24*time.Hour)).Scan(&n); err != nil {
 			return nil, err
 		}
@@ -517,26 +517,6 @@ func (r *OverviewRepo) SetAdMessage(ctx context.Context, m *entity.AdMessage) er
 		INSERT INTO admin_settings (key, value, updated_at) VALUES ('ad_message', $1::jsonb, NOW())
 		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, string(raw))
 	return err
-}
-
-// StaleOrderIDs — заявки, которые ищут водителя дольше days дней.
-func (r *OverviewRepo) StaleOrderIDs(ctx context.Context, days int, now time.Time) ([]uuid.UUID, error) {
-	rows, err := r.db.Pool.Query(ctx, `
-		SELECT id FROM orders WHERE status IN ('created', 'searching') AND created_at < $1
-		ORDER BY created_at LIMIT 200`, now.Add(-time.Duration(days)*24*time.Hour))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []uuid.UUID
-	for rows.Next() {
-		var id uuid.UUID
-		if err := rows.Scan(&id); err != nil {
-			return nil, err
-		}
-		out = append(out, id)
-	}
-	return out, rows.Err()
 }
 
 // ============ команда и доступ ============

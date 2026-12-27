@@ -22,6 +22,9 @@ func Logger() gin.HandlerFunc {
 			zap.String("path", path),
 			zap.Duration("latency", time.Since(start)),
 			zap.String("ip", c.ClientIP()),
+			// Мимо Cloudflare: так ходят старые сборки приложения и сканеры портов.
+			// По этой отметке видно, можно ли закрыть порт 8080 снаружи.
+			zap.Bool("direct", c.GetHeader("Cf-Ray") == ""),
 		)
 	}
 }

@@ -209,7 +209,7 @@ func TestEngagementEndToEnd(t *testing.T) {
 		t.Fatalf("у новой заявки должна быть цена по тарифу: %v", o["total_cost"])
 	}
 	m := tg.wait(t, tgBase+2, "Новый груз по вашему маршруту")
-	if !strings.Contains(m.Text, "Ташкент → Самарканд · 18 т · Тентованный") {
+	if !strings.Contains(m.Text, "Ташкент → Самарканд · 18 т · Фура (тент)") {
 		t.Fatalf("текст: %s", m.Text)
 	}
 	if len(m.Markup.Inline) != 1 || !strings.Contains(m.Markup.Inline[0][0].WebApp.URL, "open=order%3A"+orderID) {

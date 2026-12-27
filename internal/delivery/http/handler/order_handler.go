@@ -22,6 +22,7 @@ import (
 )
 
 type OrderHandler struct {
+	still       StillKeeper
 	uc          orderUC.UseCase
 	driverRepo  repository.DriverRepository
 	userRepo    repository.UserRepository
@@ -627,6 +628,53 @@ func (h *OrderHandler) Complete(c *gin.Context) {
 	dto.OK(c, gin.H{"message": "delivery completed"})
 }
 
+// StillKeeper — заказчик подтверждает, что заявка ещё нужна.
+type StillKeeper interface {
+	Keep(ctx context.Context, id, customerID uuid.UUID) error
+}
+
+func (h *OrderHandler) SetStillKeeper(k StillKeeper) { h.still = k }
+
+// PATCH /api/v1/orders/:id/still — "да, заявка ещё нужна".
+func (h *OrderHandler) Still(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil || h.still == nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	if err := h.still.Keep(c.Request.Context(), id, middleware.MustUserID(c)); err != nil {
+		stageErr(c, err)
+		return
+	}
+	dto.OK(c, gin.H{"ask_still": false})
+}
+
+// PATCH /api/v1/admin/orders/:id/complete — груз довезли, а водитель не отметил.
+func (h *OrderHandler) AdminComplete(c *gin.Context) {
+	id, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		dto.BadRequest(c, "invalid order id")
+		return
+	}
+	o, err := h.uc.GetByID(c.Request.Context(), id, uuid.Nil, entity.RoleAdmin)
+	if err == nil {
+		err = h.uc.CompleteByStaff(c.Request.Context(), id)
+	}
+	if err != nil {
+		stageErr(c, err)
+		return
+	}
+	h.notifyCustomerByOrder(id, "Груз доставлен ✅", "Рейс завершила служба поддержки. Если груз не пришёл, напишите нам в поддержку.", "completed")
+	if o.AssignedDriverID != nil && h.notifUC != nil {
+		if prof, derr := h.driverRepo.GetByID(c.Request.Context(), *o.AssignedDriverID); derr == nil && prof != nil {
+			go h.notifUC.NotifyUser(context.Background(), prof.UserID, "Рейс завершён",
+				"Рейс "+o.FromRegion+" – "+o.ToRegion+" завершила служба поддержки. Можно брать новые заявки.",
+				map[string]string{"order_id": id.String(), "type": "completed"})
+		}
+	}
+	dto.OK(c, gin.H{"message": "completed"})
+}
+
 func (h *OrderHandler) StartWaiting(c *gin.Context) {
 	id, err := uuid.Parse(c.Param("id"))
 	if err != nil {
@@ -694,6 +742,7 @@ func mapOrder(o *entity.Order) dto.OrderResponse {
 		ConfirmState:        confirmState(o),
 		OfferedPrice:        o.OfferedPrice,
 		ReservedUntil:       reservedUntil(o),
+		AskStill:            o.AskStill,
 	}
 }
 

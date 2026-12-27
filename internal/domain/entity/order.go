@@ -78,9 +78,11 @@ type Order struct {
 	ConfirmState        string     // pending | confirmed
 	OfferedPrice        *float64   // цена, которую предложил водитель (nil — согласен с ценой заказчика)
 	ReservedUntil       *time.Time // до когда заказчик может ответить
-	Waypoints           []OrderWaypoint
-	CreatedAt           time.Time
-	UpdatedAt           time.Time
+	// AskStill – спросили заказчика, нужна ли ещё заявка, и ждём ответа.
+	AskStill  bool
+	Waypoints []OrderWaypoint
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // OrderWaypoint — одна остановка маршрута заявки (по порядку seq).

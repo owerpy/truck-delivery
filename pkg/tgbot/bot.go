@@ -8,11 +8,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -40,6 +43,9 @@ type Bot struct {
 	// OnAdmin — пускать ли этот аккаунт в панель управления (/admin). Остальным
 	// бот не отвечает: о том, что панель здесь есть, посторонним знать незачем.
 	OnAdmin func(ctx context.Context, telegramID int64) bool
+	// OnChoice — нажали кнопку под вопросом бота. Возвращает, чем закончилось:
+	// эта строка заменяет кнопки. Пусто — кнопки остаются, человек попробует ещё раз.
+	OnChoice func(ctx context.Context, telegramID int64, data string) string
 }
 
 func New(token, webappURL string, log *zap.Logger) *Bot {
@@ -66,8 +72,15 @@ type update struct {
 	UpdateID      int64    `json:"update_id"`
 	Message       *message `json:"message"`
 	EditedMessage *message `json:"edited_message"`
+	Callback      *struct {
+		ID      string   `json:"id"`
+		From    *tgUser  `json:"from"`
+		Message *message `json:"message"`
+		Data    string   `json:"data"`
+	} `json:"callback_query"`
 }
 type message struct {
+	ID       int64     `json:"message_id"`
 	From     *tgUser   `json:"from"`
 	Chat     *chat     `json:"chat"`
 	Text     string    `json:"text"`
@@ -111,7 +124,7 @@ func (b *Bot) Start(ctx context.Context) {
 			updates, err := b.getUpdates(ctx, offset)
 			if err != nil {
 				if b.log != nil {
-					b.log.Warn("telegram getUpdates failed", zap.Error(err))
+					b.log.Warn("telegram getUpdates failed", zap.String("error", strings.ReplaceAll(err.Error(), b.token, "***")))
 				}
 				time.Sleep(3 * time.Second)
 				continue
@@ -128,6 +141,10 @@ func (b *Bot) Start(ctx context.Context) {
 }
 
 func (b *Bot) handle(ctx context.Context, u update) {
+	if u.Callback != nil {
+		b.handleChoice(ctx, u)
+		return
+	}
 	msg := u.Message
 	if msg == nil {
 		msg = u.EditedMessage // live location приходит edited_message
@@ -242,6 +259,62 @@ func (b *Bot) SendMessage(ctx context.Context, chatID int64, text string) error 
 	return b.send(ctx, chatID, text, nil)
 }
 
+// Choice — кнопка под вопросом: подпись и что придёт обратно в OnChoice (до 64 байт).
+type Choice struct{ Text, Data string }
+
+// SendChoices — вопрос с кнопками, каждая на своей строке.
+func (b *Bot) SendChoices(ctx context.Context, chatID int64, text string, choices []Choice) error {
+	if !b.Enabled() {
+		return nil
+	}
+	rows := make([][]map[string]any, 0, len(choices))
+	for _, c := range choices {
+		rows = append(rows, []map[string]any{{"text": c.Text, "callback_data": c.Data}})
+	}
+	return b.send(ctx, chatID, text, map[string]any{"inline_keyboard": rows})
+}
+
+func (b *Bot) handleChoice(ctx context.Context, u update) {
+	q := u.Callback
+	if q.From == nil {
+		return
+	}
+	result := ""
+	if b.OnChoice != nil {
+		result = b.OnChoice(ctx, q.From.ID, q.Data)
+	}
+	answer := map[string]any{"callback_query_id": q.ID}
+	if result == "" {
+		answer["text"] = "Hozir bo‘lmadi, birozdan keyin urinib ko‘ring · Сейчас не получилось, попробуйте чуть позже"
+	}
+	_ = b.call(ctx, "answerCallbackQuery", answer) // иначе на кнопке крутится ожидание
+	if result != "" && q.Message != nil && q.Message.Chat != nil {
+		_ = b.call(ctx, "editMessageText", map[string]any{
+			"chat_id": q.Message.Chat.ID, "message_id": q.Message.ID, "text": strings.TrimSpace(q.Message.Text + "\n\n" + result),
+		})
+	}
+}
+
+// SendFile — документ в чат.
+func (b *Bot) SendFile(ctx context.Context, chatID int64, name, caption string, data []byte) error {
+	if !b.Enabled() {
+		return errors.New("бот не настроен")
+	}
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	_ = w.WriteField("chat_id", strconv.FormatInt(chatID, 10))
+	if caption != "" {
+		_ = w.WriteField("caption", caption)
+	}
+	part, err := w.CreateFormFile("document", name)
+	if err != nil {
+		return err
+	}
+	_, _ = part.Write(data)
+	_ = w.Close()
+	return b.post(ctx, "sendDocument", w.FormDataContentType(), &body)
+}
+
 // SendWebAppButton — сообщение с кнопкой, открывающей мини-апп на нужном экране.
 // open попадает в адрес мини-аппа параметром ?open=… (например, order:<id>).
 // Без адреса мини-аппа — обычное сообщение.
@@ -293,20 +366,29 @@ func (b *Bot) send(ctx context.Context, chatID int64, text string, replyMarkup a
 	if replyMarkup != nil {
 		payload["reply_markup"] = replyMarkup
 	}
+	return b.call(ctx, "sendMessage", payload)
+}
+
+func (b *Bot) call(ctx context.Context, method string, payload map[string]any) error {
 	body, _ := json.Marshal(payload)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.api+"/sendMessage", bytes.NewReader(body))
+	return b.post(ctx, method, "application/json", bytes.NewReader(body))
+}
+
+func (b *Bot) post(ctx context.Context, method, contentType string, body io.Reader) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.api+"/"+method, body)
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Content-Type", contentType)
 	resp, err := b.client.Do(req)
 	if err != nil {
-		return err
+		// в тексте ошибки http-клиента есть адрес, а в нём – токен бота
+		return fmt.Errorf("telegram %s: %s", method, strings.ReplaceAll(err.Error(), b.token, "***"))
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
 		rb, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-		return fmt.Errorf("telegram sendMessage: status=%d body=%s", resp.StatusCode, string(rb))
+		return fmt.Errorf("telegram %s: status=%d body=%s", method, resp.StatusCode, string(rb))
 	}
 	return nil
 }
@@ -315,7 +397,7 @@ func (b *Bot) getUpdates(ctx context.Context, offset int64) ([]update, error) {
 	payload := map[string]any{
 		"offset":          offset,
 		"timeout":         25,
-		"allowed_updates": []string{"message", "edited_message"},
+		"allowed_updates": []string{"message", "edited_message", "callback_query"},
 	}
 	body, _ := json.Marshal(payload)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, b.api+"/getUpdates", bytes.NewReader(body))

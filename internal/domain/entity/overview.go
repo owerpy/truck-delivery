@@ -68,6 +68,8 @@ type OverviewNow struct {
 type OverviewAttention struct {
 	StaleOrders        int64 `json:"stale_orders"` // ищут водителя дольше суток
 	OldestStaleDays    int   `json:"oldest_stale_days"`
+	QuietTrips         int64 `json:"quiet_trips"` // в пути, а изменений нет больше недели
+	OldestQuietDays    int   `json:"oldest_quiet_days"`
 	PendingDocs        int64 `json:"pending_docs"`
 	OldestDocDays      int   `json:"oldest_doc_days"`
 	OpenTickets        int64 `json:"open_tickets"`

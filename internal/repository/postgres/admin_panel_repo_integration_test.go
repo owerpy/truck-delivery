@@ -166,7 +166,14 @@ func TestAdminPanelAgainstPostgres(t *testing.T) {
 		t.Errorf("правило после записи: %d", d)
 	}
 	old := mkOrder(t, db, cust, "Пан-А", "Пан-Б", "closed", "searching", 0, nil, now.Add(-8*24*time.Hour))
-	ids, err := r.StaleOrderIDs(ctx, 7, now)
+	// mkOrder ставит updated_at = NOW(): для старой заявки возвращаем и его.
+	quiet := func(id uuid.UUID, at time.Time) {
+		if _, err := db.Pool.Exec(ctx, `UPDATE orders SET updated_at = $2 WHERE id = $1`, id, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	quiet(old, now.Add(-8*24*time.Hour))
+	ids, err := r.StaleToAsk(ctx, 7, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -180,6 +187,72 @@ func TestAdminPanelAgainstPostgres(t *testing.T) {
 	}
 	if len(ids) < 200 && (!has(old) || has(open) || has(done)) {
 		t.Errorf("зависшие: старая %v, свежая %v, завершённая %v", has(old), has(open), has(done))
+	}
+	in := func(what string, want bool, list []uuid.UUID, err error) {
+		t.Helper()
+		ids = list
+		if err != nil || len(list) < 200 && has(old) != want {
+			t.Errorf("%s: %v, ждали %v (%v)", what, has(old), want, err)
+		}
+	}
+	closing := func(at time.Time) ([]uuid.UUID, error) { return r.StaleToClose(ctx, 7, at) }
+	asking := func(at time.Time) ([]uuid.UUID, error) { return r.StaleToAsk(ctx, 7, at) }
+	l, e := closing(now)
+	in("не спросили – не закрываем", false, l, e)
+	if err := r.MarkAsked(ctx, old, now); err != nil {
+		t.Fatal(err)
+	}
+	l, e = asking(now.Add(time.Hour))
+	in("второй раз не спрашиваем", false, l, e)
+	l, e = closing(now.Add(23 * time.Hour))
+	in("сутки ещё не прошли", false, l, e)
+	l, e = closing(now.Add(25 * time.Hour))
+	in("сутки прошли, ответа нет", true, l, e)
+	l, e = closing(now.Add(80 * time.Hour))
+	in("вопрос устарел", false, l, e)
+	l, e = asking(now.Add(80 * time.Hour))
+	in("устаревший вопрос задаём снова", true, l, e)
+	repo := NewOrderRepo(db)
+	if o, err := repo.GetByID(ctx, old); err != nil || !o.AskStill {
+		t.Errorf("заказчику показываем вопрос: %+v %v", o, err)
+	}
+	if ok, err := r.StillNeeded(ctx, old, "in_progress"); ok || err != nil {
+		t.Errorf("чужой статус: %v %v", ok, err)
+	}
+	if ok, err := r.StillNeeded(ctx, old, "created", "searching"); !ok || err != nil {
+		t.Errorf("ответ \"нужна\": %v %v", ok, err)
+	}
+	if o, _ := repo.GetByID(ctx, old); o == nil || o.AskStill {
+		t.Error("после ответа вопроса нет")
+	}
+	l, e = asking(now.Add(time.Hour))
+	in("ответили – срок пошёл заново", false, l, e)
+	l, e = asking(now.Add(8 * 24 * time.Hour))
+	in("через неделю спросим опять", true, l, e)
+	if _, err := db.Pool.Exec(ctx, `UPDATE orders SET scheduled_at = $2 WHERE id = $1`, old, now.Add(30*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	l, e = asking(now.Add(8 * 24 * time.Hour))
+	in("погрузка впереди – не старая", false, l, e)
+	if _, err := db.Pool.Exec(ctx, `UPDATE orders SET scheduled_at = NULL, still_at = NULL WHERE id = $1`, old); err != nil {
+		t.Fatal(err)
+	}
+	trip := mkOrder(t, db, cust, "Пан-А", "Пан-Б", "closed", "in_progress", 0, nil, now.Add(-9*24*time.Hour))
+	quiet(trip, now.Add(-9*24*time.Hour))
+	trips := func(at time.Time) bool {
+		list, err := r.TripsToAsk(ctx, 7*24*time.Hour, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range list {
+			if x == trip {
+				return true
+			}
+		}
+		return false
+	}
+	if !trips(now) || r.MarkAsked(ctx, trip, now) != nil || trips(now.Add(24*time.Hour)) || !trips(now.Add(8*24*time.Hour)) {
+		t.Error("о рейсе без движения спрашиваем раз в неделю")
 	}
 	counts, err := r.StaleCounts(ctx, now, []int{3, 7, 30})
 	if err != nil || counts["3"] < counts["7"] || counts["7"] < counts["30"] || counts["7"] < 1 {

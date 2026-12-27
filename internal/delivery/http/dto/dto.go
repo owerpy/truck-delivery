@@ -183,6 +183,8 @@ type OrderResponse struct {
 	ConfirmState  string   `json:"confirm_state"`
 	OfferedPrice  *float64 `json:"offered_price"`  // цена, предложенная водителем
 	ReservedUntil *string  `json:"reserved_until"` // до когда ждём ответа заказчика
+	// Заявка давно в поиске: спрашиваем заказчика, нужна ли она ещё.
+	AskStill bool `json:"ask_still,omitempty"`
 }
 
 // OrderDriverInfo — данные назначенного водителя (для экрана заказчика).

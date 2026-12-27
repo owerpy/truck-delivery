@@ -33,6 +33,7 @@ import (
 	"github.com/truck-delivery/platform/internal/usecase/tgbridge"
 	vehicleUC "github.com/truck-delivery/platform/internal/usecase/vehicle"
 	wakeUC "github.com/truck-delivery/platform/internal/usecase/wake"
+	watchUC "github.com/truck-delivery/platform/internal/usecase/watch"
 	"github.com/truck-delivery/platform/pkg/fcm"
 	"github.com/truck-delivery/platform/pkg/jwt"
 	"github.com/truck-delivery/platform/pkg/logger"
@@ -184,6 +185,7 @@ func main() {
 	}
 
 	overviewRepo := postgres.NewOverviewRepo(db)
+	exportHandler.SetTelegram(overviewRepo, tgBot)
 	authHandler.SetStaffLogin(overviewRepo).SetTelegramNames(telegramRepo).SetTelegramStaff(overviewRepo)
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
@@ -239,12 +241,19 @@ func main() {
 		resTick = time.Duration(v) * time.Second
 	}
 	orderUC.StartReservationWorker(cleanupCtx, orderUseCase, notifUseCase, logger.L(), resTick)
-	// Зависшие заявки: закрываются по правилу из панели (по умолчанию правило выключено).
+	// Старые заявки: бот спрашивает, нужны ли ещё, и без ответа закрывает. Срок – в панели.
 	staleTick := time.Hour
 	if v, err := strconv.Atoi(os.Getenv("STALE_TICK_SEC")); err == nil && v > 0 {
 		staleTick = time.Duration(v) * time.Second
 	}
-	orderUC.StartStaleWorker(cleanupCtx, orderUseCase, overviewRepo, notifUseCase, logger.L(), staleTick)
+	stale := orderUC.NewStale(orderUseCase, overviewRepo, notifUseCase, telegramRepo, logger.L())
+	stale.Start(cleanupCtx, staleTick)
+	orderHandler.SetStillKeeper(stale)
+	tgBot.OnChoice = stale.Answer
+	// Объявления перестали приходить – владелец узнаёт от бота.
+	if tgBot.Enabled() {
+		watchUC.StartAds(cleanupCtx, overviewRepo, tgBot, logger.L(), 0)
+	}
 
 	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
 	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)
