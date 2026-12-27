@@ -45,11 +45,24 @@ type placeInfo struct {
 	vague  bool
 }
 
+// Как эти же места пишут в чатах: с ошибками, по-разговорному, без узбекских букв.
+var placeSlips = map[string]string{
+	"Ташкент": "Toshken Tashken", "Бухара": "Buxora G'ijdivon", "Наманган": "Nmangan", "Навои": "Navoyi",
+	"Фергана": "Kokand Quqon Kokon", "Самарканд": "Samarqant Samarkant Samrqand Mirbozor", "Хорезм": "Xorazim",
+	"Кашкадарья": "Shaxrisabs Shahrisabs Yakkaboq Qashqadarya", "Сурхандарья": "Surxandaryo Surxandarya Surxon",
+	"Каракалпакстан": "Qoraqalpoq Каракалпак Qoraqalpogiston",
+}
+
 var places = func() map[string]placeInfo {
 	m := map[string]placeInfo{}
 	for region, names := range placeNames {
 		for _, n := range strings.Fields(names) {
 			m[squeeze(placeKey(strings.TrimSuffix(n, "!")))] = placeInfo{region, strings.HasSuffix(n, "!")}
+		}
+	}
+	for region, names := range placeSlips {
+		for _, n := range strings.Fields(names) {
+			m[squeeze(placeKey(n))] = placeInfo{region: region}
 		}
 	}
 	return m
@@ -59,6 +72,8 @@ var cyr = map[rune]string{
 	'а': "a", 'б': "b", 'в': "v", 'г': "g", 'ғ': "g", 'д': "d", 'е': "e", 'ё': "yo", 'ж': "j", 'з': "z", 'и': "i", 'й': "y", 'к': "k", 'қ': "k",
 	'л': "l", 'м': "m", 'н': "n", 'о': "o", 'ў': "o", 'п': "p", 'р': "r", 'с': "s", 'т': "t", 'у': "u", 'ф': "f", 'х': "h", 'ҳ': "h", 'ц': "s",
 	'ч': "ch", 'ш': "sh", 'щ': "sh", 'ы': "i", 'э': "e", 'ю': "yu", 'я': "ya", 'ъ': "", 'ь': "", 'x': "h", 'q': "k",
+	// турецкая раскладка: "Toşkent", "Farğona"
+	'ş': "sh", 'ğ': "g", 'ı': "i", 'ö': "o", 'ü': "u", 'ç': "ch",
 }
 
 const apostrophes = "'‘’ʻʼ`´"
@@ -285,7 +300,111 @@ func FixRoute(from, to, text string) (string, string) {
 	}
 	ms := mentions(text)
 	newFrom, newTo := pick(from, ms, roleFrom), pick(to, ms, roleTo)
-	return newFrom, newTo
+	// Оба конца вышли одинаковыми, а в тексте один из них явно другой: "Самарканд (Нарпай) – Кукон".
+	if sameArea(newFrom, newTo) {
+		if r := another(newTo, ms, roleTo); r != "" {
+			newTo = r
+		} else if r := another(newFrom, ms, roleFrom); r != "" {
+			newFrom = r
+		}
+	}
+	// Роль по тексту не видна, но область ИИ выдумал, а в тексте осталась ровно одна другая.
+	if newTo == to {
+		newTo = onlyLeft(to, newFrom, ms, text, roleTo)
+	}
+	if newFrom == from {
+		newFrom = onlyLeft(from, newTo, ms, text, roleFrom)
+	}
+	return foreignName(newFrom, text), foreignName(newTo, text)
+}
+
+// another – первое место с нужной ролью, если среди мест с этой ролью нет области cur.
+func another(cur string, ms []mention, want role) string {
+	first := ""
+	for _, m := range ms {
+		if m.role != want {
+			continue
+		}
+		if sameArea(m.region, cur) {
+			return ""
+		}
+		if first == "" {
+			first = m.region
+		}
+	}
+	return first
+}
+
+// onlyLeft заменяет область, которой в тексте нет, на единственную, что осталась
+// кроме другого конца: "Yo'nalish: Toshkent, Yo'nalish: Qarshi".
+func onlyLeft(cur, other string, ms []mention, text string, want role) string {
+	if other == "" || cur != "" && !uzRegions[cur] {
+		return cur
+	}
+	left, otherSeen := "", false
+	for _, m := range ms {
+		switch {
+		case cur != "" && sameArea(m.region, cur):
+			return cur
+		case sameArea(m.region, other):
+			otherSeen = true
+		case left != "" && left != m.region:
+			return cur
+		default:
+			left = m.region
+		}
+	}
+	// На этом месте в тексте стоит село, которого мы не знаем: его ИИ мог понять верно.
+	if left == "" || !otherSeen && !Abroad(other) || unknownAt(text, want) {
+		return cur
+	}
+	return left
+}
+
+// unknownAt – рядом с известным местом стоит незнакомое слово на месте "откуда" или "куда":
+// "Buxoro → Qumrabot", "Toshkentdan Qumrabotga".
+func unknownAt(text string, want role) bool {
+	ts := tokens(text)
+	known := func(i int) bool { _, _, ok := find(ts[i].key); return ok }
+	for i := 1; i < len(ts); i++ {
+		if strings.Contains(ts[i].sep, "\n") {
+			continue
+		}
+		arrow := strings.ContainsAny(ts[i].sep, arrows)
+		a, b := known(i-1), known(i)
+		if want == roleTo && a && !b {
+			if _, is := district(ts[i].key); !is && (arrow || len(ts[i].key) > 5 && strings.HasSuffix(ts[i].key, "ga")) {
+				return true
+			}
+		}
+		if want == roleFrom && !a && b && (arrow || len(ts[i-1].key) > 6 && strings.HasSuffix(ts[i-1].key, "dan")) {
+			return true
+		}
+	}
+	return false
+}
+
+// foreignName – зарубежный город, который ИИ записал латиницей, берём из текста как есть:
+// "Klaipeda" → "Клайпеда".
+func foreignName(cur, text string) string {
+	loose := func(s string) string {
+		return squeeze(strings.NewReplacer("ts", "s", "y", "i").Replace(placeKey(s)))
+	}
+	switch loose(cur) {
+	case "turkei", "turkiia":
+		return "Турция"
+	}
+	latin := func(r rune) bool { return r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' }
+	if len(cur) < 4 || strings.IndexFunc(cur, func(r rune) bool { return !latin(r) }) >= 0 {
+		return cur
+	}
+	for _, w := range strings.FieldsFunc(text, func(r rune) bool { return !unicode.IsLetter(r) }) {
+		if strings.IndexFunc(w, latin) < 0 && loose(w) == loose(cur) {
+			rs := []rune(strings.ToLower(w))
+			return string(unicode.ToUpper(rs[0])) + string(rs[1:])
+		}
+	}
+	return cur
 }
 
 func pick(cur string, ms []mention, want role) string {
@@ -304,7 +423,8 @@ func pick(cur string, ms []mention, want role) string {
 			continue
 		}
 		if found != "" && found != m.region {
-			return cur // несколько направлений: не угадываем
+			// несколько направлений: не угадываем
+			return cur
 		}
 		found = m.region
 	}

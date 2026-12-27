@@ -184,7 +184,7 @@ func main() {
 	}
 
 	overviewRepo := postgres.NewOverviewRepo(db)
-	authHandler.SetStaffLogin(overviewRepo).SetTelegramNames(telegramRepo)
+	authHandler.SetStaffLogin(overviewRepo).SetTelegramNames(telegramRepo).SetTelegramStaff(overviewRepo)
 	router := deliveryHTTP.NewRouter(
 		jwtSvc,
 		authHandler, orderHandler, ratingHandler, geoHandler,
@@ -258,6 +258,11 @@ func main() {
 	}
 	tgBot.OnStart = authUseCase.TelegramStart
 	tgBot.OnLocation = tgBridge.HandleLocation
+	// /admin: панель открывается прямо в боте, но только тем, кто привязан к команде.
+	tgBot.OnAdmin = func(ctx context.Context, tgID int64) bool {
+		staff, err := overviewRepo.StaffByTelegram(ctx, tgID)
+		return err == nil && staff != nil
+	}
 	tgBot.OnUser = func(ctx context.Context, tgID int64, username string) {
 		_ = telegramRepo.SaveUsername(ctx, tgID, username)
 	}

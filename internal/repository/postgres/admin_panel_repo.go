@@ -668,6 +668,31 @@ func (r *OverviewRepo) StaffLogin(ctx context.Context, phone string) (adminauth.
 	return s, err
 }
 
+// StaffByTelegram — от чьего имени этот аккаунт Telegram входит в панель; nil — не входит.
+func (r *OverviewRepo) StaffByTelegram(ctx context.Context, telegramID int64) (*adminauth.TelegramStaff, error) {
+	var s adminauth.TelegramStaff
+	err := r.db.Pool.QueryRow(ctx, `
+		SELECT u.id, u.phone, t.pass_mark, s.staff_role, COALESCE(s.password_hash, '')
+		FROM staff_telegram t
+		JOIN users u ON u.id = t.user_id AND u.role = 'admin' AND u.deleted_at IS NULL AND u.status <> 'blocked'
+		JOIN admin_staff s ON s.user_id = u.id
+		WHERE t.telegram_id = $1`, telegramID).Scan(&s.UserID, &s.Phone, &s.PassMark, &s.Login.Role, &s.Login.Hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.Login.Enabled = true
+	return &s, nil
+}
+
+// StaffTelegramLogin запоминает удачный вход и отпечаток пароля, с которым он сделан.
+func (r *OverviewRepo) StaffTelegramLogin(ctx context.Context, telegramID int64, passMark string) error {
+	_, err := r.db.Pool.Exec(ctx, `UPDATE staff_telegram SET pass_mark = $2, last_login_at = NOW() WHERE telegram_id = $1`, telegramID, passMark)
+	return err
+}
+
 // lastOwner — правда, если этот сотрудник единственный владелец.
 func (r *OverviewRepo) lastOwner(ctx context.Context, userID uuid.UUID) (bool, error) {
 	var isOwner bool

@@ -105,3 +105,29 @@ func TestForeignContactIsRefusedWithHint(t *testing.T) {
 		t.Fatalf("бот объясняет, что нужен свой номер: %+v", *got)
 	}
 }
+
+// Панель открывается только тем, кому можно; остальным бот молчит, как на любой чужой текст.
+func TestAdminCommand(t *testing.T) {
+	b, got := botOn(t)
+	b.webappURL = "https://truck.example/tma/?x=1"
+	b.OnAdmin = func(_ context.Context, id int64) bool { return id == 7 }
+	b.handle(context.Background(), msgFrom(5, "/admin", nil))
+	if len(*got) != 0 {
+		t.Fatalf("постороннему ответили: %+v", *got)
+	}
+	b.handle(context.Background(), msgFrom(7, "/admin", nil))
+	if len(*got) != 1 || !strings.Contains(string((*got)[0].Markup), `"url":"https://truck.example/admin/"`) {
+		t.Fatalf("владельцу – кнопка с панелью: %+v", *got)
+	}
+	group := msgFrom(7, "/admin", nil)
+	group.Message.Chat.ID = -100
+	b.handle(context.Background(), group)
+	if len(*got) != 1 {
+		t.Fatal("в группе панель не предлагаем")
+	}
+	b.webappURL = ""
+	b.handle(context.Background(), msgFrom(7, "/admin", nil))
+	if len(*got) != 1 {
+		t.Fatal("без адреса мини-аппа кнопку не собрать")
+	}
+}

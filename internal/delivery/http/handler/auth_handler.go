@@ -29,6 +29,7 @@ type AuthHandler struct {
 	staff     StaffLoginSource
 	passGuard *adminauth.Guard
 	tgNames   TelegramNames
+	tgStaff   TelegramStaffSource
 }
 
 // TelegramNames — где храним ники Telegram.

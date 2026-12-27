@@ -37,6 +37,9 @@ type Bot struct {
 	OnLocation func(ctx context.Context, telegramID int64, lat, lng, accuracy float64)
 	// OnUser — кто написал боту: его id и ник (ника может не быть).
 	OnUser func(ctx context.Context, telegramID int64, username string)
+	// OnAdmin — пускать ли этот аккаунт в панель управления (/admin). Остальным
+	// бот не отвечает: о том, что панель здесь есть, посторонним знать незачем.
+	OnAdmin func(ctx context.Context, telegramID int64) bool
 }
 
 func New(token, webappURL string, log *zap.Logger) *Bot {
@@ -162,6 +165,15 @@ func (b *Bot) handle(ctx context.Context, u update) {
 			}
 			b.OnLocation(ctx, tgID, msg.Location.Lat, msg.Location.Lng, acc)
 		}
+	case msg.Text == "/admin" || strings.HasPrefix(msg.Text, "/admin@"):
+		// Кнопка мини-аппа работает только в личном чате с ботом.
+		if link := AdminLink(b.webappURL); link != "" && msg.Chat.ID == tgID && b.OnAdmin != nil && b.OnAdmin(ctx, tgID) {
+			_ = b.send(ctx, msg.Chat.ID, "Панель управления Karvon", map[string]any{
+				"inline_keyboard": [][]map[string]any{{
+					{"text": "Открыть админку", "web_app": map[string]string{"url": link}},
+				}},
+			})
+		}
 	case msg.Text == "/start" || strings.HasPrefix(msg.Text, "/start "):
 		// По ссылке из приложения приходит "/start <параметр>" — раньше такой
 		// текст не распознавался, и бот не отвечал вовсе.
@@ -265,6 +277,15 @@ func WebAppLink(base, open string) string {
 	q.Set("open", open)
 	u.RawQuery = q.Encode()
 	return u.String()
+}
+
+// AdminLink — адрес панели на том же сайте, где мини-апп.
+func AdminLink(webapp string) string {
+	u, err := url.Parse(webapp)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host + "/admin/"
 }
 
 func (b *Bot) send(ctx context.Context, chatID int64, text string, replyMarkup any) error {
