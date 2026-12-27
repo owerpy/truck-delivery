@@ -87,13 +87,13 @@ func TestAppReleaseCreate(t *testing.T) {
 	ok := `{"platform":"android","version":"1.0.4","build_number":6,"file_url":"https://a.uz/k.apk"}`
 	for body, want := range map[string]int{
 		ok: 201,
-		strings.Replace(ok, "https:", "http:", 1):                          400,
+		strings.Replace(ok, "https:", "http:", 1):                           400,
 		strings.Replace(ok, "https://a.uz/k.apk", "javascript:alert(1)", 1): 400,
-		strings.Replace(ok, "https://a.uz/k.apk", "", 1):                   400,
-		strings.Replace(ok, "1.0.4", "новая", 1):                           400,
-		strings.Replace(ok, `:6`, `:0`, 1):                                 400,
-		strings.Replace(ok, "android", "ios", 1):                           400, // файлом на iPhone не обновиться
-		strings.Replace(ok, "android", "windows", 1):                       400,
+		strings.Replace(ok, "https://a.uz/k.apk", "", 1):                    400,
+		strings.Replace(ok, "1.0.4", "новая", 1):                            400,
+		strings.Replace(ok, `:6`, `:0`, 1):                                  400,
+		strings.Replace(ok, "android", "ios", 1):                            400, // файлом на iPhone не обновиться
+		strings.Replace(ok, "android", "windows", 1):                        400,
 		`{`: 400,
 	} {
 		if code, _ := releaseCall(&fakeReleases{}, http.MethodPost, "/r", body); code != want {

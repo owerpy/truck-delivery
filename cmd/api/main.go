@@ -176,7 +176,8 @@ func main() {
 	supportHandler := handler.NewSupportHandler(supportRepo, userRepo).SetNotifier(notifUseCase)
 	boardHandler := handler.NewBoardHandler(boardUseCase, tariffUseCase)
 	nearbyHandler := handler.NewNearbyHandler(geoRepo, fcmSender)
-	releaseHandler := handler.NewAppReleaseHandler(postgres.NewAppReleaseRepo(db))
+	releaseRepo := postgres.NewAppReleaseRepo(db)
+	releaseHandler := handler.NewAppReleaseHandler(releaseRepo)
 
 	// Список машин ведут в админке. Не прочитали — работаем с исходным.
 	vehicleSvc := vehicleUC.New(postgres.NewVehicleTypeRepo(db))
@@ -203,6 +204,7 @@ func main() {
 		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo).
 		SetCalls(handler.NewCallHandler(overviewRepo)).SetVehicleTypes(handler.NewVehicleTypeHandler(vehicleSvc)).
 		SetAdMessage(handler.NewAdMessageHandler(overviewRepo, os.Getenv("TELEGRAM_BOT_USERNAME"))).
+		SetAppFiles(handler.NewAppFileHandler(os.Getenv("APP_FILES_DIR"), releaseRepo)).
 		SetBroadcasts(handler.NewBroadcastHandler(postgres.NewBroadcastRepo(db)))
 
 	port := cfg.App.Port

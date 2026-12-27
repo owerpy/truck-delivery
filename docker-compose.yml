@@ -80,8 +80,11 @@ services:
       SMS_OTP_TEXT:       ${SMS_OTP_TEXT:-}
       SMS_DAILY_LIMIT:    ${SMS_DAILY_LIMIT:-1000}
       FCM_CREDENTIALS_FILE: /app/fcm-key.json
+      # файлы приложения, загруженные в админке: раздаются по /download/
+      APP_FILES_DIR: /files
     volumes:
       - ./fcm-key.json:/app/fcm-key.json:ro
+      - app_files:/files
     networks: [truck_net]
     # Порт наружу не публикуется — доступ только через nginx (80/443).
     # Для локальной отладки без nginx можно временно добавить:
@@ -125,6 +128,7 @@ services:
 
 volumes:
   postgres_data:
+  app_files:
   certbot_www:
   certbot_conf:
 

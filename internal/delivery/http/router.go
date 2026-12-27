@@ -33,6 +33,7 @@ type Router struct {
 	boardHandler       *handler.BoardHandler
 	nearbyHandler      *handler.NearbyHandler
 	releaseHandler     *handler.AppReleaseHandler
+	appFiles           *handler.AppFileHandler
 	engageHandler      *handler.EngageHandler
 	analyticsHandler   *handler.AnalyticsHandler
 	vehTypes           *handler.VehicleTypeHandler
@@ -72,6 +73,12 @@ func (r *Router) SetVehicleTypes(h *handler.VehicleTypeHandler) *Router {
 // SetAdMessage подключает сообщение автору объявления, которое правят в админке.
 func (r *Router) SetAdMessage(h *handler.AdMessageHandler) *Router {
 	r.adMessage = h
+	return r
+}
+
+// SetAppFiles подключает загрузку и раздачу файла приложения.
+func (r *Router) SetAppFiles(h *handler.AppFileHandler) *Router {
+	r.appFiles = h
 	return r
 }
 
@@ -155,6 +162,11 @@ func (r *Router) Setup() *gin.Engine {
 	e.GET("/health", func(c *gin.Context) {
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
+
+	if r.appFiles != nil {
+		e.GET("/download/:name", r.appFiles.Download)
+		e.HEAD("/download/:name", r.appFiles.Download)
+	}
 
 	r.swaggerHandler.Register(e)
 
@@ -396,6 +408,9 @@ func (r *Router) Setup() *gin.Engine {
 		// Кто сейчас рядом с точкой и рассылка им «заявка поблизости»
 		admin.GET("/app/releases", r.releaseHandler.List)
 		admin.POST("/app/releases", r.releaseHandler.Create)
+		if r.appFiles != nil {
+			admin.POST("/app/releases/file", r.appFiles.Upload)
+		}
 		admin.PATCH("/app/releases/:id", r.releaseHandler.Update)
 		admin.DELETE("/app/releases/:id", r.releaseHandler.Delete)
 		admin.GET("/drivers/nearby", r.nearbyHandler.List)

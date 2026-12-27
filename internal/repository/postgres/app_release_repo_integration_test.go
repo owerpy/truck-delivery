@@ -57,7 +57,7 @@ func TestAppReleaseRepo(t *testing.T) {
 	need(1, false)
 	must := add("android", 5, true, "https://a.uz/5")
 	last := add("android", 10, false, "https://a.uz/10") // 10 > 9: сравниваем числа, а не строки
-	add("android", 11, false, "")                         // без ссылки не предлагаем
+	add("android", 11, false, "")                        // без ссылки не предлагаем
 	latest(10)
 	need(4, true)
 	need(5, false)

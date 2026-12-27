@@ -4,6 +4,7 @@ package postgres
 
 import (
 	"context"
+	"math/rand"
 	"testing"
 	"time"
 
@@ -14,7 +15,7 @@ func TestCallTaps(t *testing.T) {
 	ctx, db := context.Background(), testDB(t)
 	r, now := NewOverviewRepo(db), time.Now()
 	cust, drv, other, dp, ord, ad := uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New(), uuid.New()
-	n := now.UnixNano() % 1_000_000
+	n := rand.Int63n(999_990) // часы идут шагами, номера от времени совпадали
 	ph := func(k int64) string { return "+998700" + pad(n+k) }
 	exec := func(q string, a ...any) {
 		t.Helper()
