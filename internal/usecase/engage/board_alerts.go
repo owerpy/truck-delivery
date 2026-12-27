@@ -117,6 +117,9 @@ func (s *Service) RunBoardAlerts(ctx context.Context) int {
 		s.board = newBoardAlerts(s.now().Add(-boardAlertTick))
 	}
 	b := s.board
+	if s.BeforeBoard != nil {
+		s.BeforeBoard(ctx)
+	}
 	ads, err := s.repo.NewBoardCargo(ctx, b.cursor, 1000)
 	if err == nil {
 		s.collectBoardAds(ctx, ads)

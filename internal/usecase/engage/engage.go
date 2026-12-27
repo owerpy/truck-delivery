@@ -56,6 +56,9 @@ type Service struct {
 	loc      *time.Location
 	now      func() time.Time
 	board    *boardAlerts // рассылка грузов с доски по маршрутам
+
+	// BeforeBoard, если задан, выполняется перед каждым чтением новых грузов: сверка их маршрутов.
+	BeforeBoard func(context.Context)
 }
 
 func New(repo repository.EngageRepository, users repository.UserRepository, drivers repository.DriverRepository,

@@ -168,6 +168,10 @@ type BoardRepository interface {
 	// только пару часов.
 	ListAdsInCorridor(ctx context.Context, regions []string, vehicleType string, since time.Time, limit int) ([]*entity.BoardAd, error)
 	GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error)
+	// ListAdsSince — объявления, добавленные после since, от старых к новым.
+	ListAdsSince(ctx context.Context, since time.Time, limit int) ([]*entity.BoardAd, error)
+	// UpdateAdParsed — исправить разобранные поля: маршрут и кузов.
+	UpdateAdParsed(ctx context.Context, a *entity.BoardAd) error
 	DeleteOlderThan(ctx context.Context, before time.Time) (int64, error)
 	ListChannels(ctx context.Context, onlyActive bool) ([]*entity.BoardChannel, error)
 	AddChannel(ctx context.Context, channel, title string) (*entity.BoardChannel, error)

@@ -71,6 +71,34 @@ func (r *BoardRepo) CreateAd(ctx context.Context, a *entity.BoardAd) error {
 	return nil
 }
 
+// ListAdsSince — объявления, добавленные после since, от старых к новым.
+func (r *BoardRepo) ListAdsSince(ctx context.Context, since time.Time, limit int) ([]*entity.BoardAd, error) {
+	rows, err := r.db.Pool.Query(ctx, `SELECT `+boardAdCols+` FROM board_ads WHERE created_at > $1 ORDER BY created_at LIMIT $2`, since, limit)
+	if err != nil {
+		return nil, fmt.Errorf("BoardRepo.ListAdsSince: %w", err)
+	}
+	defer rows.Close()
+	var out []*entity.BoardAd
+	for rows.Next() {
+		a, err := scanBoardAd(rows)
+		if err != nil {
+			return nil, fmt.Errorf("BoardRepo.ListAdsSince: %w", err)
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// UpdateAdParsed — исправить разобранные поля: маршрут и кузов.
+func (r *BoardRepo) UpdateAdParsed(ctx context.Context, a *entity.BoardAd) error {
+	_, err := r.db.Pool.Exec(ctx, `UPDATE board_ads SET from_region = $2, to_region = $3, from_country = $4, to_country = $5, vehicle_type = $6 WHERE id = $1`,
+		a.ID, nilStr(a.FromRegion), nilStr(a.ToRegion), nilStr(a.FromCountry), nilStr(a.ToCountry), nilStr(a.VehicleType))
+	if err != nil {
+		return fmt.Errorf("BoardRepo.UpdateAdParsed: %w", err)
+	}
+	return nil
+}
+
 // ListAds — лента объявлений с фильтром по типу (kind: "", "cargo", "truck").
 // ListAds — лента объявлений с фильтрами.
 // Регионы из объявлений распознаёт ИИ, поэтому текстовые поля сравниваем

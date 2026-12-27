@@ -50,10 +50,7 @@ func (uc *useCase) CreateAd(ctx context.Context, a *entity.BoardAd) error {
 	if a.Kind != entity.BoardKindCargo && a.Kind != entity.BoardKindTruck {
 		a.Kind = entity.BoardKindCargo
 	}
-	// Слова из админки точнее разбора бота: он знает только прежние кузова.
-	if code := entity.VehicleInText(a.OriginalText); code != "" {
-		a.VehicleType = code
-	}
+	refine(a)
 	return uc.repo.CreateAd(ctx, a)
 }
 

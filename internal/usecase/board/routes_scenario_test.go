@@ -12,7 +12,10 @@ import (
 
 // фальшивое хранилище: отдаёт заданный набор объявлений, фильтруя так же,
 // как это делает SQL в ListAdsInCorridor
-type fakeRepo struct{ ads []*entity.BoardAd }
+type fakeRepo struct {
+	ads     []*entity.BoardAd
+	updated int
+}
 
 func (f *fakeRepo) ListAdsInCorridor(_ context.Context, regions []string,
 	vehicleType string, since time.Time, _ int) ([]*entity.BoardAd, error) {
@@ -41,6 +44,25 @@ func (f *fakeRepo) ListAds(context.Context, entity.BoardFilter) ([]*entity.Board
 	return f.ads, nil
 }
 func (f *fakeRepo) GetAd(context.Context, uuid.UUID) (*entity.BoardAd, error) { return nil, nil }
+func (f *fakeRepo) ListAdsSince(_ context.Context, since time.Time, limit int) ([]*entity.BoardAd, error) {
+	var out []*entity.BoardAd
+	for _, a := range f.ads {
+		if a.CreatedAt.After(since) && len(out) < limit {
+			c := *a
+			out = append(out, &c)
+		}
+	}
+	return out, nil
+}
+func (f *fakeRepo) UpdateAdParsed(_ context.Context, a *entity.BoardAd) error {
+	for i := range f.ads {
+		if f.ads[i].ID == a.ID {
+			f.ads[i] = a
+			f.updated++
+		}
+	}
+	return nil
+}
 func (f *fakeRepo) DeleteOlderThan(context.Context, time.Time) (int64, error) { return 0, nil }
 func (f *fakeRepo) ListChannels(context.Context, bool) ([]*entity.BoardChannel, error) {
 	return nil, nil

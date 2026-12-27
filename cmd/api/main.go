@@ -225,6 +225,12 @@ func main() {
 	if v, err := strconv.Atoi(os.Getenv("BOARD_ALERTS_TICK_SEC")); err == nil && v > 0 {
 		boardTick = time.Duration(v) * time.Second
 	}
+	// Маршрут и кузов в новых объявлениях сверяем с текстом – до рассылки водителям.
+	refiner := boardUC.NewRefiner(boardRepo, func(err error) { logger.Error("проверка объявлений", zap.Error(err)) })
+	refiner.Start(cleanupCtx, func(n int) {
+		logger.Info("разбор объявлений исправлен", zap.Int("штук", n))
+	})
+	engageService.BeforeBoard = func(ctx context.Context) { refiner.Run(ctx) }
 	engageService.StartBoardAlerts(cleanupCtx, logger.L(), boardTick)
 	// Брони с подтверждением: заказчик не ответил за 15 минут.
 	resTick := 30 * time.Second
