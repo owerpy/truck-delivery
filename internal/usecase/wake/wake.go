@@ -2,6 +2,7 @@ package wake
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/truck-delivery/platform/internal/domain/repository"
+	"github.com/truck-delivery/platform/pkg/fcm"
 )
 
 const (
@@ -33,6 +35,9 @@ type Worker struct {
 	geoRepo repository.GeoRepository
 	push    Pusher
 	log     *zap.Logger
+
+	// Forget — убрать токен телефона, где приложения больше нет.
+	Forget func(ctx context.Context, token string) error
 
 	mu       sync.Mutex
 	lastSent map[uuid.UUID]time.Time // ключ — userID водителя
@@ -88,6 +93,10 @@ func (w *Worker) runOnce(ctx context.Context) {
 		}
 		// Тихий wake — только данные, без уведомления в шторке.
 		if err := w.push.SendData(ctx, d.FCMToken, data); err != nil {
+			// Приложение удалено: без этого стучались бы в мёртвый телефон каждую минуту.
+			if errors.Is(err, fcm.ErrGone) && w.Forget != nil && w.Forget(ctx, d.FCMToken) == nil {
+				continue
+			}
 			if w.log != nil {
 				w.log.Warn("wake worker: push failed",
 					zap.String("user", d.UserID.String()), zap.Error(err))

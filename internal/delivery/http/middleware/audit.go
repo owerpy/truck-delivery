@@ -40,7 +40,7 @@ func staffAllows(role, method, path string) bool {
 	case "owner":
 		return true
 	case "admin":
-		return !strings.Contains(path, "/admin/team") && !strings.Contains(path, "/admin/rules") &&
+		return !strings.Contains(path, "/admin/team") && !strings.Contains(path, "/admin/broadcasts") && !strings.Contains(path, "/admin/rules") &&
 			!strings.Contains(path, "/admin/app/releases")
 	case "operator":
 		return strings.Contains(path, "/admin/documents") || strings.Contains(path, "/admin/support")
@@ -103,7 +103,7 @@ func StaffWrite(src StaffSource) gin.HandlerFunc {
 // причина, новое состояние, числа настроек. Тексты ответов и файлы в журнал не идут.
 var auditKeys = []string{"reason", "status", "orders", "trips", "drivers", "days", "staff_role", "phone",
 	"full_name", "platform", "version", "channel", "is_active", "note",
-	"name_ru", "hidden", "link"}
+	"name_ru", "hidden", "link", "when"}
 
 func clip(v any) any {
 	if s, ok := v.(string); ok && len([]rune(s)) > 200 {

@@ -39,6 +39,7 @@ type Router struct {
 	callHandler        *handler.CallHandler
 	overviewHandler    *handler.OverviewHandler
 	adMessage          *handler.AdMessageHandler
+	broadcasts         *handler.BroadcastHandler
 	notifHandler       *handler.NotificationHandler
 	touchLastSeen      func(uuid.UUID, string)
 }
@@ -71,6 +72,12 @@ func (r *Router) SetVehicleTypes(h *handler.VehicleTypeHandler) *Router {
 // SetAdMessage подключает сообщение автору объявления, которое правят в админке.
 func (r *Router) SetAdMessage(h *handler.AdMessageHandler) *Router {
 	r.adMessage = h
+	return r
+}
+
+// SetBroadcasts подключает рассылку водителям.
+func (r *Router) SetBroadcasts(h *handler.BroadcastHandler) *Router {
+	r.broadcasts = h
 	return r
 }
 
@@ -341,6 +348,11 @@ func (r *Router) Setup() *gin.Engine {
 		}
 		if r.callHandler != nil {
 			admin.GET("/calls", r.callHandler.List)
+		}
+		if r.broadcasts != nil {
+			admin.GET("/broadcasts", r.broadcasts.List)
+			admin.POST("/broadcasts", r.broadcasts.Create)
+			admin.DELETE("/broadcasts/:id", r.broadcasts.Cancel)
 		}
 		if r.adMessage != nil {
 			admin.GET("/rules/ad-message", r.adMessage.AdminGet)

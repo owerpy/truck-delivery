@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -40,6 +41,9 @@ type Sender struct {
 	accessToken string
 	tokenExp    time.Time
 }
+
+// ErrGone – приложения на этом телефоне больше нет, токен не оживёт.
+var ErrGone = errors.New("fcm: приложение удалено")
 
 type serviceAccount struct {
 	ProjectID   string `json:"project_id"`
@@ -255,7 +259,10 @@ func (s *Sender) doSend(ctx context.Context, msg v1Message) error {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		rb, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		rb, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
+		if resp.StatusCode == http.StatusNotFound && strings.Contains(string(rb), "UNREGISTERED") {
+			return ErrGone
+		}
 		return fmt.Errorf("fcm v1 send failed: status=%d body=%s", resp.StatusCode, string(rb))
 	}
 	return nil

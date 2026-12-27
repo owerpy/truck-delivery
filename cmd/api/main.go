@@ -23,6 +23,7 @@ import (
 	adminUC "github.com/truck-delivery/platform/internal/usecase/admin"
 	authUC "github.com/truck-delivery/platform/internal/usecase/auth"
 	boardUC "github.com/truck-delivery/platform/internal/usecase/board"
+	broadcastUC "github.com/truck-delivery/platform/internal/usecase/broadcast"
 	cleanupUC "github.com/truck-delivery/platform/internal/usecase/cleanup"
 	engageUC "github.com/truck-delivery/platform/internal/usecase/engage"
 	fleetUC "github.com/truck-delivery/platform/internal/usecase/fleet"
@@ -201,7 +202,8 @@ func main() {
 	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db))).
 		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo).
 		SetCalls(handler.NewCallHandler(overviewRepo)).SetVehicleTypes(handler.NewVehicleTypeHandler(vehicleSvc)).
-		SetAdMessage(handler.NewAdMessageHandler(overviewRepo, os.Getenv("TELEGRAM_BOT_USERNAME")))
+		SetAdMessage(handler.NewAdMessageHandler(overviewRepo, os.Getenv("TELEGRAM_BOT_USERNAME"))).
+		SetBroadcasts(handler.NewBroadcastHandler(postgres.NewBroadcastRepo(db)))
 
 	port := cfg.App.Port
 	if port == 0 {
@@ -256,7 +258,14 @@ func main() {
 	}
 
 	// Воркер пробуждения: будит водителей, чьё приложение замолчало в фоне.
-	wakeUC.New(geoRepo, fcmSender, logger.L()).Start(cleanupCtx)
+	broadcastRepo := postgres.NewBroadcastRepo(db)
+	waker := wakeUC.New(geoRepo, fcmSender, logger.L())
+	waker.Forget = broadcastRepo.ForgetToken
+	waker.Start(cleanupCtx)
+
+	// Рассылка водителям о новых грузах: по расписанию из панели.
+	broadcastTick, _ := strconv.Atoi(os.Getenv("BROADCAST_TICK_SEC"))
+	broadcastUC.New(broadcastRepo, fcmSender, tgBot, overviewRepo, logger.L()).Start(cleanupCtx, time.Duration(broadcastTick)*time.Second)
 
 	// Telegram-бот: контакты для входа + Live Location водителей + уведомления.
 	tgBridge := tgbridge.New(telegramRepo, driverRepo, orderRepo, geoRepo, logger.L())
