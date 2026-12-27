@@ -396,6 +396,7 @@ func (r *Router) Setup() *gin.Engine {
 		// Кто сейчас рядом с точкой и рассылка им «заявка поблизости»
 		admin.GET("/app/releases", r.releaseHandler.List)
 		admin.POST("/app/releases", r.releaseHandler.Create)
+		admin.PATCH("/app/releases/:id", r.releaseHandler.Update)
 		admin.DELETE("/app/releases/:id", r.releaseHandler.Delete)
 		admin.GET("/drivers/nearby", r.nearbyHandler.List)
 		admin.POST("/drivers/nearby/notify", r.nearbyHandler.Notify)

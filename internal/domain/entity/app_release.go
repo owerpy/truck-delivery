@@ -18,6 +18,7 @@ type AppRelease struct {
 	StoreURL    string
 	FileURL     string
 	Notes       string
+	NotesUz     string
 	IsPublished bool
 	CreatedAt   time.Time
 }
