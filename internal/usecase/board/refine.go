@@ -32,6 +32,7 @@ func refine(a *entity.BoardAd) bool {
 	if a.ToRegion != was.ToRegion {
 		a.ToCountry = country(a.ToRegion, a.ToCountry)
 	}
+	a.FromRegion, a.ToRegion, a.FromCountry, a.ToCountry = geo.FillAbroad(a.FromRegion, a.ToRegion, a.FromCountry, a.ToCountry, a.OriginalText)
 	// Слова машин ведут в админке: бот знает только прежние кузова и путает их.
 	a.VehicleType = entity.VehicleFor(a.OriginalText, a.VehicleType)
 	return a.FromRegion != was.FromRegion || a.ToRegion != was.ToRegion || a.FromCountry != was.FromCountry ||

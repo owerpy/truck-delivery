@@ -25,7 +25,7 @@ var placeNames = map[string]string{
 		Zarbdor Зарбдар Arnasoy Арнасай Baxmal! Бахмал! Mirzacho'l`,
 	"Кашкадарья": `Qashqadaryo Кашкадарья Qarshi Карши Shahrisabz Шахрисабз Шахрисябз Kitob! Китаб! G'uzor Гузар Koson! Касан! Muborak! Мубарек!
 		Qamashi Камаши Chiroqchi Чиракчи Dehqonobod Дехканабад Kasbi! Касби! Mirishkor Миришкор Nishon! Нишан! Yakkabog' Яккабаг Ko'kdala Tallimarjon Талимарджан`,
-	"Навои": `Navoiy Навои Zarafshon Зарафшан Uchquduq Учкудук Karmana Кармана Qiziltepa Кызылтепа Konimex Канимех Navbahor! Навбахор! Nurota Нурата
+	"Навои": `Navoiy Навои Zarafshon Зарафшан Uchquduq Учкудук Karmana Кармана Qiziltepa Кызылтепа Konimex Канимех Navbahor! Навбахор! Nurota Нурата Nurato
 		Tomdi Тамды Xatirchi Хатырчи`,
 	"Наманган": `Namangan Наманган Chust! Чуст! Pop! Пап! Chortoq Чартак Kosonsoy Касансай Mingbuloq Мингбулак Norin! To'raqo'rg'on Туракурган
 		Uchqo'rg'on Учкурган Uychi Уйчи Yangiqo'rg'on Янгикурган Davlatobod`,
@@ -43,6 +43,7 @@ var placeNames = map[string]string{
 type placeInfo struct {
 	region string
 	vague  bool
+	center bool // сама область или её главный город, а не район
 }
 
 // Как эти же места пишут в чатах: с ошибками, по-разговорному, без узбекских букв.
@@ -56,14 +57,20 @@ var placeSlips = map[string]string{
 var places = func() map[string]placeInfo {
 	m := map[string]placeInfo{}
 	for region, names := range placeNames {
-		for _, n := range strings.Fields(names) {
-			m[squeeze(placeKey(strings.TrimSuffix(n, "!")))] = placeInfo{region, strings.HasSuffix(n, "!")}
+		for i, n := range strings.Fields(names) {
+			m[squeeze(placeKey(strings.TrimSuffix(n, "!")))] = placeInfo{region, strings.HasSuffix(n, "!"), i < 2}
 		}
 	}
 	for region, names := range placeSlips {
 		for _, n := range strings.Fields(names) {
-			m[squeeze(placeKey(n))] = placeInfo{region: region}
+			m[squeeze(placeKey(n))] = placeInfo{region: region, center: true}
 		}
+	}
+	for _, n := range strings.Fields("Tashkent Andijan Bukhara Fergana Jizzakh Samarkand Khorezm") {
+		k := squeeze(placeKey(n))
+		p := m[k]
+		p.center = true
+		m[k] = p
 	}
 	return m
 }()
@@ -113,6 +120,7 @@ const (
 type mention struct {
 	region string
 	role   role
+	center bool
 }
 
 var suffixes = []struct {
@@ -226,6 +234,15 @@ func mentions(text string) []mention {
 				}
 			}
 		}
+		// падеж отдельным словом: "Navoiy dan", "Buxoro ga"
+		if r == roleNone && end+1 < len(ts) && strings.TrimSpace(ts[end+1].sep) == "" && !strings.Contains(ts[end+1].sep, "\n") {
+			switch ts[end+1].key {
+			case "dan":
+				r, end = roleFrom, end+1
+			case "ga", "gacha":
+				r, end = roleTo, end+1
+			}
+		}
 		if r == roleNone && i > 0 {
 			switch ts[i-1].key {
 			case "iz", "ot", "s":
@@ -234,7 +251,7 @@ func mentions(text string) []mention {
 				r = roleTo
 			}
 		}
-		h := hit{mention: mention{p.region, r}, vague: p.vague && r == roleNone && !named}
+		h := hit{mention: mention{p.region, r, p.center}, vague: p.vague && r == roleNone && !named}
 		if prev == i-1 && !strings.ContainsAny(ts[i].sep, ",;.:0123456789") {
 			h.joined = true
 			h.arrow = strings.ContainsAny(ts[i].sep, arrows)
@@ -315,7 +332,30 @@ func FixRoute(from, to, text string) (string, string) {
 	if newFrom == from {
 		newFrom = onlyLeft(from, newTo, ms, text, roleFrom)
 	}
+	// Второй конец ИИ не назвал: одна и та же область на обоих – это груз внутри неё
+	// или просто подпись "#БУХАРА #BUXORO".
+	if to == "" && (newTo == "" || newTo == newFrom) {
+		newTo = sameRegion(newFrom, ms)
+	} else if from == "" && newFrom == newTo {
+		newFrom = ""
+	}
 	return foreignName(newFrom, text), foreignName(newTo, text)
+}
+
+// sameRegion – груз внутри области: "Navoiy dan Nurotaga". Второе место – район,
+// поэтому подпись "#NAVOIY" в конце объявления сюда не попадёт.
+func sameRegion(from string, ms []mention) string {
+	seen := false
+	for _, m := range ms {
+		if !uzRegions[from] || m.region != from {
+			return ""
+		}
+		if seen && !m.center && m.role != roleFrom {
+			return from
+		}
+		seen = seen || m.role == roleFrom
+	}
+	return ""
 }
 
 // another – первое место с нужной ролью, если среди мест с этой ролью нет области cur.
@@ -408,7 +448,7 @@ func foreignName(cur, text string) string {
 }
 
 func pick(cur string, ms []mention, want role) string {
-	if cur != "" && Abroad(cur) {
+	if cur != "" && (Abroad(cur) || isFar(cur)) {
 		return cur
 	}
 	found, seen, seenOnlyOpposite := "", false, true
