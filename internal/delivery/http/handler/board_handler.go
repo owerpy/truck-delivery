@@ -68,8 +68,8 @@ func (h *BoardHandler) adJSON(ctx context.Context, a *entity.BoardAd, out gin.H)
 	return out
 }
 
-// publicAd — объявление для водителя: без канала, из которого оно взято.
-// Канал видит только админ; автора, телефон и сам текст водитель видит как раньше.
+// publicAd — объявление для водителя: груз, цена и как связаться с владельцем.
+// Откуда оно взято и исходный текст видит только админ.
 func publicAd(a *entity.BoardAd, channels []string) gin.H {
 	names := append([]string{a.SourceChannel}, channels...)
 	author := adtext.Author(a.ContactUsername, names)
@@ -77,16 +77,20 @@ func publicAd(a *entity.BoardAd, channels []string) gin.H {
 	out := boardAdJSON(a)
 	delete(out, "source_channel")
 	delete(out, "source_link")
+	delete(out, "original_text")
 	out["contact_username"] = author
-	out["original_text"] = adtext.Clean(a.OriginalText, src)
+	if a.ContactPhone == "" { // не распознали номер — текста водитель не увидит, достаём сами
+		out["contact_phone"] = adtext.Phone(a.OriginalText)
+	}
 	out["cargo_desc"] = adtext.Clean(a.CargoDesc, src)
+	out["price_text"] = adtext.Price(a.PriceText)
 	return out
 }
 
-// reachable — есть ли как связаться с автором. Ссылку на пост водителю не даём,
-// поэтому объявление без телефона и ника для него бесполезно.
+// reachable — есть ли как связаться с владельцем груза: без телефона и ника
+// объявление для водителя бесполезно.
 func reachable(ad gin.H) bool {
-	return ad["contact_phone"] != "" || ad["contact_username"] != "" || adtext.HasPhone(ad["original_text"].(string))
+	return ad["contact_phone"] != "" || ad["contact_username"] != ""
 }
 
 // channelNames — ники и названия каналов доски, чтобы вырезать их из текста.

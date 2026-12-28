@@ -11,6 +11,7 @@ import (
 	"go.uber.org/zap"
 
 	"github.com/truck-delivery/platform/internal/domain/entity"
+	"github.com/truck-delivery/platform/pkg/adtext"
 )
 
 // Грузы с доски объявлений по «Моим маршрутам».
@@ -265,7 +266,7 @@ func BoardAdLine(a *entity.BoardAd) string {
 	if a.VehicleType != "" {
 		parts = append(parts, VehicleLabel(a.VehicleType))
 	}
-	if p := strings.TrimSpace(a.PriceText); p != "" {
+	if p := strings.TrimSpace(adtext.Price(a.PriceText)); p != "" {
 		parts = append(parts, p)
 	}
 	return strings.Join(parts, " · ")

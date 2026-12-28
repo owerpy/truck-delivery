@@ -549,9 +549,16 @@ func (uc *authUseCase) RegisterFleetOwner(ctx context.Context, in RegisterFleetO
 	return user, nil
 }
 
+// sessionKeep – сколько помним вход водителя и заказчика с последнего продления.
+const sessionKeep = 365 * 24 * time.Hour
+
 func (uc *authUseCase) RefreshToken(ctx context.Context, refreshToken string) (*TokenPair, error) {
-	claims, err := uc.jwtSvc.Parse(refreshToken)
+	claims, err := uc.jwtSvc.ParseRefresh(refreshToken, sessionKeep)
 	if err != nil {
+		return nil, domainerrors.ErrUnauthorized
+	}
+	// В панель сотрудник входит заново, как только срок вышел.
+	if claims.Role == entity.RoleAdmin && (claims.ExpiresAt == nil || claims.ExpiresAt.Before(time.Now())) {
 		return nil, domainerrors.ErrUnauthorized
 	}
 

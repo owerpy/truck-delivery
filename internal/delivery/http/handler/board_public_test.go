@@ -17,12 +17,12 @@ func TestPublicAdHidesChannel(t *testing.T) {
 	}
 	raw, _ := json.Marshal(publicAd(&ad, []string{"@other", "Грузы Узбекистан"}))
 	low := strings.ToLower(string(raw))
-	for _, bad := range []string{"fura_putak", "t.me", "source_", "грузы узбекистан"} {
+	for _, bad := range []string{"fura_putak", "t.me", "source_", "original", "грузы узбекистан", "90 123 45 67", "цемент 20 т"} {
 		if strings.Contains(low, bad) {
 			t.Errorf("водителю видно %q: %s", bad, raw)
 		}
 	}
-	if !strings.Contains(low, "90 123 45 67") || !strings.Contains(low, "+998901234567") || !strings.Contains(low, "цемент 20 т") {
+	if !strings.Contains(low, "+998901234567") || !strings.Contains(low, "цемент") {
 		t.Errorf("пропало нужное: %s", raw)
 	}
 	if a := boardAdJSON(&ad); a["source_channel"] != "@Fura_putak_n1" || a["original_text"] != ad.OriginalText {
@@ -31,6 +31,11 @@ func TestPublicAdHidesChannel(t *testing.T) {
 	ad.ContactUsername = "@ali_logist"
 	if publicAd(&ad, nil)["contact_username"] != "@ali_logist" {
 		t.Error("ник автора должен остаться")
+	}
+
+	ad.ContactPhone, ad.PriceText = "", "5 млн 800"
+	if p := publicAd(&ad, nil); p["contact_phone"] != "+998901234567" || p["price_text"] != "5 800 000 сум" {
+		t.Errorf("номер из текста и цена: %v %v", p["contact_phone"], p["price_text"])
 	}
 
 	for _, c := range []struct {
