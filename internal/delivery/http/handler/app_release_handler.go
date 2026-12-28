@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/truck-delivery/platform/internal/delivery/http/dto"
+	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 )
 
@@ -25,6 +26,7 @@ type AppReleaseStore interface {
 	Create(ctx context.Context, a *entity.AppRelease) error
 	SetFlags(ctx context.Context, id uuid.UUID, published, required bool) (*entity.AppRelease, error)
 	Delete(ctx context.Context, id uuid.UUID) error
+	Usage(ctx context.Context, days int) (*entity.AppUsage, error)
 }
 
 type AppReleaseHandler struct {
@@ -45,6 +47,20 @@ func releaseJSON(a *entity.AppRelease) gin.H {
 	}
 }
 
+// Эти сборки уже спрашивают об обновлении, но версию в каждом запросе ещё не
+// называют. С 1.0.5 приложение само шлёт заголовок X-App.
+var firstAsking = map[int]string{5: "1.0.3", 6: "1.0.4"}
+
+// GET /admin/app/usage – сколько людей на какой версии за последние 30 дней.
+func (h *AppReleaseHandler) Usage(c *gin.Context) {
+	u, err := h.repo.Usage(c.Request.Context(), 30)
+	if err != nil {
+		dto.Internal(c, err)
+		return
+	}
+	dto.OK(c, u)
+}
+
 // GET /app/version?platform=android&build=12
 // Публичный: приложение спрашивает при запуске, есть ли обновление.
 func (h *AppReleaseHandler) Check(c *gin.Context) {
@@ -57,6 +73,9 @@ func (h *AppReleaseHandler) Check(c *gin.Context) {
 	if current <= 0 {
 		dto.OK(c, none)
 		return
+	}
+	if v, ok := firstAsking[current]; ok && platform == "android" {
+		c.Set(middleware.CtxApp, entity.Visit{Source: "app", Platform: platform, Version: v, Build: current})
 	}
 	rel, err := h.repo.Latest(c.Request.Context(), platform)
 	if errors.Is(err, pgx.ErrNoRows) {

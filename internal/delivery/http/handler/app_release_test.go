@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
 	"github.com/truck-delivery/platform/internal/domain/entity"
 )
 
@@ -104,5 +105,24 @@ func TestAppReleaseCreate(t *testing.T) {
 	releaseCall(f, http.MethodPost, "/r", strings.Replace(ok, "{", `{"required":true,`, 1))
 	if f.made == nil || f.made.MinVersion != "6" || !f.made.IsPublished {
 		t.Fatalf("обязательная: %+v", f.made)
+	}
+}
+
+// 1.0.3 и 1.0.4 называют только номер сборки, и только в этом запросе.
+func TestFirstAskingBuildsAreCounted(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	for q, want := range map[string]entity.Visit{
+		"?platform=android&build=5": {Source: "app", Platform: "android", Version: "1.0.3", Build: 5},
+		"?platform=android&build=6": {Source: "app", Platform: "android", Version: "1.0.4", Build: 6},
+		"?platform=ios&build=6":     {},
+		"?platform=android&build=9": {},
+	} {
+		c, _ := gin.CreateTestContext(httptest.NewRecorder())
+		c.Request = httptest.NewRequest(http.MethodGet, "/v"+q, nil)
+		NewAppReleaseHandler(&fakeReleases{}).Check(c)
+		v, _ := c.Get(middleware.CtxApp)
+		if got, _ := v.(entity.Visit); got != want {
+			t.Errorf("%s: %+v", q, got)
+		}
 	}
 }

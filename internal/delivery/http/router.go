@@ -42,7 +42,7 @@ type Router struct {
 	adMessage          *handler.AdMessageHandler
 	broadcasts         *handler.BroadcastHandler
 	notifHandler       *handler.NotificationHandler
-	touchLastSeen      func(uuid.UUID, string)
+	touchLastSeen      func(uuid.UUID, entity.Visit)
 }
 
 // SetAnalytics подключает продуктовые метрики для админки.
@@ -126,7 +126,7 @@ func NewRouter(
 	boardH *handler.BoardHandler,
 	nearbyH *handler.NearbyHandler,
 	releaseH *handler.AppReleaseHandler,
-	touchLastSeen func(uuid.UUID, string),
+	touchLastSeen func(uuid.UUID, entity.Visit),
 ) *Router {
 	return &Router{
 		engine:             gin.New(),
@@ -280,7 +280,7 @@ func (r *Router) Setup() *gin.Engine {
 	api.DELETE("/drivers/me/fleet", authMW, middleware.RequireRole(entity.RoleDriver), r.fleetHandler.LeaveFleet)
 
 	// Проверка обновлений — без авторизации: приложение спрашивает при запуске
-	api.GET("/app/version", r.releaseHandler.Check)
+	api.GET("/app/version", middleware.WhoAmI(r.jwtSvc), r.releaseHandler.Check)
 
 	if r.adMessage != nil {
 		api.GET("/ad-message", r.adMessage.Get)
@@ -407,6 +407,7 @@ func (r *Router) Setup() *gin.Engine {
 		}
 		// Кто сейчас рядом с точкой и рассылка им «заявка поблизости»
 		admin.GET("/app/releases", r.releaseHandler.List)
+		admin.GET("/app/usage", r.releaseHandler.Usage)
 		admin.POST("/app/releases", r.releaseHandler.Create)
 		if r.appFiles != nil {
 			admin.POST("/app/releases/file", r.appFiles.Upload)

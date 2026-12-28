@@ -83,3 +83,39 @@ func (r *AppReleaseRepo) Delete(ctx context.Context, id uuid.UUID) error {
 	_, err := r.db.Pool.Exec(ctx, `DELETE FROM app_releases WHERE id=$1`, id)
 	return err
 }
+
+// Usage — кто на какой версии. Считаем людей, а не телефоны: человек с
+// приложением и мини-аппом относится к приложению. Сотрудников панели нет.
+func (r *AppReleaseRepo) Usage(ctx context.Context, days int) (*entity.AppUsage, error) {
+	rows, err := r.db.Pool.Query(ctx, `
+		WITH a AS (
+			SELECT role::text AS role, last_seen_at,
+			       COALESCE(app_version_at > NOW() - make_interval(days => $1), FALSE) AS known,
+			       COALESCE(last_seen_source, '') = 'tma' AS tma,
+			       app_platform, app_version, app_build
+			FROM users
+			WHERE deleted_at IS NULL AND role <> 'admin' AND last_seen_at > NOW() - make_interval(days => $1)
+		)
+		SELECT (tma AND NOT known), CASE WHEN known THEN app_platform ELSE '' END, CASE WHEN known THEN app_version ELSE '' END,
+		       CASE WHEN known THEN app_build ELSE 0 END, COUNT(*), COUNT(*) FILTER (WHERE role = 'driver'), MAX(last_seen_at)
+		FROM a GROUP BY 1, 2, 3, 4 ORDER BY 4 DESC, 2, 3 DESC`, days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := &entity.AppUsage{Days: days, Rows: []entity.AppUsageRow{}}
+	for rows.Next() {
+		var x entity.AppUsageRow
+		var tma bool
+		if err := rows.Scan(&tma, &x.Platform, &x.Version, &x.Build, &x.People, &x.Drivers, &x.LastSeen); err != nil {
+			return nil, err
+		}
+		if tma {
+			out.TMAOnly = x.People
+			continue
+		}
+		out.People += x.People
+		out.Rows = append(out.Rows, x)
+	}
+	return out, rows.Err()
+}

@@ -181,11 +181,15 @@ func scanUser(row pgx.Row) (*entity.User, error) {
 
 // TouchLastSeen — отметить, что пользователь только что пользовался приложением.
 // Вызывается из middleware с ограничением частоты, поэтому запрос лёгкий.
-func (r *UserRepo) TouchLastSeen(ctx context.Context, id uuid.UUID, source string) error {
+func (r *UserRepo) TouchLastSeen(ctx context.Context, id uuid.UUID, v entity.Visit) error {
 	_, err := r.db.Pool.Exec(ctx,
 		`UPDATE users SET last_seen_at = NOW(),
-		 last_seen_source = COALESCE(NULLIF($2,''), last_seen_source)
-		 WHERE id = $1`, id, source)
+		 last_seen_source = COALESCE(NULLIF($2,''), last_seen_source),
+		 app_platform   = CASE WHEN $5 > 0 THEN $3 ELSE app_platform END,
+		 app_version    = CASE WHEN $5 > 0 THEN $4 ELSE app_version END,
+		 app_version_at = CASE WHEN $5 > 0 THEN NOW() ELSE app_version_at END,
+		 app_build      = CASE WHEN $5 > 0 THEN $5 ELSE app_build END
+		 WHERE id = $1`, id, v.Source, v.Platform, v.Version, v.Build)
 	if err != nil {
 		return err
 	}
@@ -193,7 +197,7 @@ func (r *UserRepo) TouchLastSeen(ctx context.Context, id uuid.UUID, source strin
 	_, err = r.db.Pool.Exec(ctx,
 		`INSERT INTO user_activity_days (user_id, day, source)
 		 VALUES ($1, (NOW() AT TIME ZONE 'Asia/Tashkent')::date, $2)
-		 ON CONFLICT (user_id, day) DO NOTHING`, id, source)
+		 ON CONFLICT (user_id, day) DO NOTHING`, id, v.Source)
 	return err
 }
 

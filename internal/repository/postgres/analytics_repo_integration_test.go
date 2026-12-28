@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/truck-delivery/platform/internal/domain/entity"
 )
 
 // База общая с другими тестами, поэтому проверяем приращения: сняли метрики,
@@ -34,7 +35,7 @@ func TestAnalyticsAgainstPostgres(t *testing.T) {
 	_ = du2
 	// заходы сегодня (дважды — одна строка)
 	for _, id := range []uuid.UUID{cust, du, cust} {
-		if err := users.TouchLastSeen(ctx, id, "app"); err != nil {
+		if err := users.TouchLastSeen(ctx, id, entity.Visit{Source: "app"}); err != nil {
 			t.Fatal(err)
 		}
 	}

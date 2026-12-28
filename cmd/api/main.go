@@ -18,6 +18,7 @@ import (
 	deliveryHTTP "github.com/truck-delivery/platform/internal/delivery/http"
 	"github.com/truck-delivery/platform/internal/delivery/http/handler"
 	"github.com/truck-delivery/platform/internal/delivery/http/middleware"
+	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/internal/domain/repository"
 	"github.com/truck-delivery/platform/internal/repository/postgres"
 	adminUC "github.com/truck-delivery/platform/internal/usecase/admin"
@@ -195,10 +196,10 @@ func main() {
 		fleetHandler, driverStatsHandler, tariffHandler, adminHandler, exportHandler, deletionHandler,
 		swaggerHandler, fcmHandler,
 		documentHandler, supportHandler, boardHandler, nearbyHandler, releaseHandler,
-		func(id uuid.UUID, source string) {
+		func(id uuid.UUID, visit entity.Visit) {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			defer cancel()
-			_ = userRepo.TouchLastSeen(ctx, id, source)
+			_ = userRepo.TouchLastSeen(ctx, id, visit)
 		},
 	).SetEngage(engageHandler).SetNotifications(handler.NewNotificationHandler(notifRepo)).SetAnalytics(handler.NewAnalyticsHandler(postgres.NewAnalyticsRepo(db))).
 		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo).

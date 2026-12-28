@@ -75,11 +75,8 @@ func (s *Service) ParseRefresh(tokenStr string, keep time.Duration) (*Claims, er
 	if !errors.Is(err, jwt.ErrTokenExpired) {
 		return nil, err
 	}
-	claims = &Claims{}
-	_, err = jwt.NewParser(jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithoutClaimsValidation()).
-		ParseWithClaims(tokenStr, claims, func(*jwt.Token) (interface{}, error) { return s.secret, nil })
-	if err != nil {
-		return nil, fmt.Errorf("jwt.ParseRefresh: %w", err)
+	if claims, err = s.ParseExpired(tokenStr); err != nil {
+		return nil, err
 	}
 	if claims.IssuedAt == nil || claims.ExpiresAt == nil || claims.ExpiresAt.Sub(claims.IssuedAt.Time) < refreshMin ||
 		time.Since(claims.IssuedAt.Time) > keep {
@@ -90,3 +87,15 @@ func (s *Service) ParseRefresh(tokenStr string, keep time.Duration) (*Claims, er
 
 // refreshMin – токен доступа живёт сутки, токен продления – недели.
 const refreshMin = 7 * 24 * time.Hour
+
+// ParseExpired проверяет подпись, но не срок. Прав такой токен не даёт: им можно
+// только узнать, чей он.
+func (s *Service) ParseExpired(tokenStr string) (*Claims, error) {
+	claims := &Claims{}
+	_, err := jwt.NewParser(jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithoutClaimsValidation()).
+		ParseWithClaims(tokenStr, claims, func(*jwt.Token) (interface{}, error) { return s.secret, nil })
+	if err != nil {
+		return nil, fmt.Errorf("jwt.ParseExpired: %w", err)
+	}
+	return claims, nil
+}

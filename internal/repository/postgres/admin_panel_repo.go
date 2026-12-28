@@ -41,7 +41,7 @@ const peopleBase = `
 	WITH base AS (
 		SELECT u.id, COALESCE(u.full_name, '') AS full_name, u.phone, COALESCE(u.company_name, '') AS company_name,
 		       u.role::text AS role, u.user_type::text AS user_type, COALESCE(u.region, '') AS region,
-		       u.status::text AS status, u.created_at, u.last_seen_at, COALESCE(u.last_seen_source, '') AS last_seen_source,
+		       u.status::text AS status, u.created_at, u.last_seen_at, COALESCE(u.last_seen_source, '') AS last_seen_source, COALESCE(u.app_version, '') AS app_version,
 		       (u.telegram_id IS NOT NULL OR tg.telegram_id IS NOT NULL) AS tg_linked, COALESCE(tg.username, '') AS tg_username,
 		       COALESCE(v.model, '') AS vehicle_model, COALESCE(v.plate_number, '') AS plate_number,
 		       COALESCE(v.type::text, '') AS vehicle_type, COALESCE(v.capacity_kg, 0)::float8 AS capacity_kg,
@@ -66,11 +66,11 @@ const peopleBase = `
 	)`
 
 const personCols = `id::text, full_name, phone, company_name, role, user_type, region, status, created_at,
-	last_seen_at, last_seen_source, tg_linked, tg_username, vehicle_model, plate_number, vehicle_type, capacity_kg, docs, trips, rating, ratings`
+	last_seen_at, last_seen_source, app_version, tg_linked, tg_username, vehicle_model, plate_number, vehicle_type, capacity_kg, docs, trips, rating, ratings`
 
 func personDest(p *entity.AdminPerson) []any {
 	return []any{&p.ID, &p.FullName, &p.Phone, &p.CompanyName, &p.Role, &p.UserType, &p.Region, &p.Status, &p.CreatedAt,
-		&p.LastSeenAt, &p.LastSeenSource, &p.TGLinked, &p.TGUsername, &p.VehicleModel, &p.PlateNumber, &p.VehicleType, &p.CapacityKg,
+		&p.LastSeenAt, &p.LastSeenSource, &p.AppVersion, &p.TGLinked, &p.TGUsername, &p.VehicleModel, &p.PlateNumber, &p.VehicleType, &p.CapacityKg,
 		&p.Docs, &p.Trips, &p.Rating, &p.Ratings}
 }
 

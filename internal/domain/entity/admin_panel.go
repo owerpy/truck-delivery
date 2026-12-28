@@ -25,7 +25,8 @@ type AdminPerson struct {
 	CreatedAt      time.Time  `json:"created_at"`
 	LastSeenAt     *time.Time `json:"last_seen_at"`
 	LastSeenSource string     `json:"last_seen_source"`
-	TGLinked       bool       `json:"tg_linked"` // делился номером с ботом или входил из мини-аппа
+	AppVersion     string     `json:"app_version"` // пусто — не известна
+	TGLinked       bool       `json:"tg_linked"`   // делился номером с ботом или входил из мини-аппа
 	TGUsername     string     `json:"tg_username"`
 	VehicleModel   string     `json:"vehicle_model"`
 	PlateNumber    string     `json:"plate_number"`
