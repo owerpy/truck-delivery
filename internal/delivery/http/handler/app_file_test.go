@@ -94,6 +94,16 @@ func TestAppFileDownload(t *testing.T) {
 	if w = get("/download/Karvon-1.0.3-5-0123456789.apk", "bytes=4-"); w.Code != 206 || w.Body.String() != "456789" {
 		t.Errorf("докачка: %d %s", w.Code, w.Body)
 	}
+	// Так докачивает загрузчик Android: продолжение только того же файла.
+	for tag, want := range map[string]int{`"Karvon-1.0.3-5-0123456789"`: 206, `"другой"`: 412} {
+		q := httptest.NewRequest(http.MethodGet, "/download/Karvon-1.0.3-5-0123456789.apk", nil)
+		q.Header.Set("Range", "bytes=4-")
+		q.Header.Set("If-Match", tag)
+		w = httptest.NewRecorder()
+		if r.ServeHTTP(w, q); w.Code != want || w.Header().Get("ETag") != `"Karvon-1.0.3-5-0123456789"` {
+			t.Errorf("If-Match %s: %d %v", tag, w.Code, w.Header())
+		}
+	}
 	for _, p := range []string{"/download/upload-1", "/download/..%2Fsecret.apk", "/download/Karvon-1.0.9-9-0123456789.apk", "/download/secret.apk"} {
 		if w = get(p, ""); w.Code != 404 {
 			t.Errorf("%s: %d", p, w.Code)

@@ -160,5 +160,8 @@ func (h *AppFileHandler) Download(c *gin.Context) {
 	c.Header("Content-Type", "application/vnd.android.package-archive")
 	c.Header("Content-Disposition", `attachment; filename="Karvon-`+m[1]+`.apk"`)
 	c.Header("Cache-Control", "public, max-age=31536000, immutable")
+	// Без метки загрузчик Android не докачивает, а бросает файл после обрыва.
+	// Имя содержит отпечаток содержимого, поэтому годится как метка.
+	c.Header("ETag", `"`+strings.TrimSuffix(m[0], ".apk")+`"`)
 	http.ServeContent(c.Writer, c.Request, m[0], st.ModTime(), f)
 }
