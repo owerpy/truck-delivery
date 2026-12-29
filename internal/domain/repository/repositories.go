@@ -170,8 +170,12 @@ type BoardRepository interface {
 	GetAd(ctx context.Context, id uuid.UUID) (*entity.BoardAd, error)
 	// ListAdsSince — объявления, добавленные после since, от старых к новым.
 	ListAdsSince(ctx context.Context, since time.Time, limit int) ([]*entity.BoardAd, error)
-	// UpdateAdParsed — исправить разобранные поля: маршрут и кузов.
+	// UpdateAdParsed — исправить всё, что разобрано из текста.
 	UpdateAdParsed(ctx context.Context, a *entity.BoardAd) error
+	// AddAdPart — ещё один груз из того же поста. false – он уже есть.
+	AddAdPart(ctx context.Context, a *entity.BoardAd) (bool, error)
+	// HideRepeats прячет старые повторы: тот же телефон, маршрут и груз.
+	HideRepeats(ctx context.Context) (int, error)
 	DeleteOlderThan(ctx context.Context, before time.Time) (int64, error)
 	ListChannels(ctx context.Context, onlyActive bool) ([]*entity.BoardChannel, error)
 	AddChannel(ctx context.Context, channel, title string) (*entity.BoardChannel, error)

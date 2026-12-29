@@ -20,8 +20,8 @@ func TestRefiner(t *testing.T) {
 		mk("Ташкент", "Москва", "closed", "Toshkentdan Moskvaga tent", time.Hour),
 	}}
 	r := NewRefiner(f, func(err error) { t.Error(err) })
-	if n := r.Run(context.Background()); n != 3 {
-		t.Fatalf("исправлено %d, ждали 3", n)
+	if n := r.Run(context.Background()); n != 4 { // в последнем – только страны
+		t.Fatalf("исправлено %d, ждали 4", n)
 	}
 	if a := f.ads[0]; a.FromRegion != "Наманган" || a.ToRegion != "Кашкадарья" || a.FromCountry != "UZ" || a.ToCountry != "UZ" {
 		t.Errorf("маршрут: %+v", a)
@@ -34,7 +34,7 @@ func TestRefiner(t *testing.T) {
 	}
 	// новое объявление подхватываем, старые заново не переписываем
 	f.ads = append(f.ads, mk("Навои", "Ташкент", "", "Qarshidan Toshkentga", 0))
-	if n := r.Run(context.Background()); n != 1 || f.updated != 4 || f.ads[4].FromRegion != "Кашкадарья" {
+	if n := r.Run(context.Background()); n != 1 || f.updated != 5 || f.ads[4].FromRegion != "Кашкадарья" {
 		t.Errorf("новое: n=%d updated=%d %+v", n, f.updated, f.ads[4])
 	}
 }
@@ -48,5 +48,35 @@ func TestRefinerPages(t *testing.T) {
 	}
 	if n := NewRefiner(f, func(err error) { t.Error(err) }).Run(context.Background()); n != len(f.ads) {
 		t.Errorf("исправлено %d из %d", n, len(f.ads))
+	}
+}
+
+// Один пост с тремя грузами – три объявления, у каждого свой телефон.
+func TestRefinerSplits(t *testing.T) {
+	msg := int64(7)
+	kg := 23000.0
+	f := &fakeRepo{ads: []*entity.BoardAd{{ID: uuid.New(), Kind: "cargo", FromRegion: "Самарская обл.", ToRegion: "Ташкент", CargoDesc: "пиломатериалы", WeightKg: &kg,
+		ContactPhone: "+998903333333", SourceChannel: "@kanal", SourceMsgID: &msg, SourceLink: "https://t.me/kanal/7", CreatedAt: time.Now().Add(-time.Hour),
+		OriginalText: "Оренбург - Китоб\nТент/Реф\nЮк: кепак\n22 тонна\n901111111\n\nСамара - Ташкент\nСрочно 23 T\n903333333\n\nQo'qondan Termizga\nref bor yuk olamiz\n905555555"}}}
+	r := NewRefiner(f, func(err error) { t.Error(err) })
+	if n := r.Run(context.Background()); n != 2 || len(f.ads) != 2 {
+		t.Fatalf("исправлено %d, объявлений %d", n, len(f.ads))
+	}
+	a, b := f.ads[0], f.ads[1]
+	if a.FromRegion != "Оренбургская обл." || a.ToRegion != "Кашкадарья" || a.CargoDesc != "Отруби" || *a.WeightKg != 22000 || a.ContactPhone != "+998901111111" || a.VehicleType != "closed" {
+		t.Errorf("первый: %+v", a)
+	}
+	if b.FromRegion != "Самарская обл." || b.ToRegion != "Ташкент" || b.ContactPhone != "+998903333333" || b.CargoDesc != "" || b.SourceMsgID != nil || b.SourceLink != a.SourceLink || !b.CreatedAt.Equal(a.CreatedAt) {
+		t.Errorf("второй: %+v", b)
+	}
+	if n := NewRefiner(f, func(err error) { t.Error(err) }).Run(context.Background()); n != 0 || len(f.ads) != 2 {
+		t.Errorf("второй проход: %d, объявлений %d", n, len(f.ads))
+	}
+}
+
+func TestRefineOffer(t *testing.T) {
+	a := &entity.BoardAd{Kind: "cargo", FromRegion: "Ташкент", ToRegion: "Самарканд", OriginalText: "Toshkentdan Samarqandga\n20tonnali ref bor yuk olamiz"}
+	if !refine(a) || a.Kind != entity.BoardKindTruck {
+		t.Errorf("свободная машина осталась грузом: %+v", a)
 	}
 }

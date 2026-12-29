@@ -54,6 +54,16 @@ func (f *fakeRepo) ListAdsSince(_ context.Context, since time.Time, limit int) (
 	}
 	return out, nil
 }
+func (f *fakeRepo) HideRepeats(context.Context) (int, error) { return 0, nil }
+func (f *fakeRepo) AddAdPart(_ context.Context, a *entity.BoardAd) (bool, error) {
+	for _, b := range f.ads {
+		if b.OriginalText == a.OriginalText {
+			return false, nil
+		}
+	}
+	f.ads = append(f.ads, a)
+	return true, nil
+}
 func (f *fakeRepo) UpdateAdParsed(_ context.Context, a *entity.BoardAd) error {
 	for i := range f.ads {
 		if f.ads[i].ID == a.ID {

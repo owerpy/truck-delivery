@@ -24,8 +24,8 @@ var placeNames = map[string]string{
 	"Джизак": `Jizzax Джизак Jizzakh Zomin Заамин G'allaorol Галляарал Do'stlik! Дустлик! Forish Фариш Paxtakor! Пахтакор! Zafarobod Зафарабад
 		Zarbdor Зарбдар Arnasoy Арнасай Baxmal! Бахмал! Mirzacho'l`,
 	"Кашкадарья": `Qashqadaryo Кашкадарья Qarshi Карши Shahrisabz Шахрисабз Шахрисябз Kitob! Китаб! G'uzor Гузар Koson! Касан! Muborak! Мубарек!
-		Qamashi Камаши Chiroqchi Чиракчи Dehqonobod Дехканабад Kasbi! Касби! Mirishkor Миришкор Nishon! Нишан! Yakkabog' Яккабаг Ko'kdala Tallimarjon Талимарджан`,
-	"Навои": `Navoiy Навои Zarafshon Зарафшан Uchquduq Учкудук Karmana Кармана Qiziltepa Кызылтепа Konimex Канимех Navbahor! Навбахор! Nurota Нурата Nurato
+		Qamashi Камаши Chiroqchi Чиракчи Dehqonobod Дехканабад Kasbi! Касби! Mirishkor Миришкор Nishon! Нишан! Yakkabog' Яккабаг Ko'kdala Tallimarjon Талимарджан Beshkent Бешкент`,
+	"Навои": `Navoiy Навои Zarafshon Зарафшан Uchquduq Учкудук Karmana Кармана Qiziltepa Кызылтепа Konimex Канимех Navbahor! Навбахор! Nurota Нурата
 		Tomdi Тамды Xatirchi Хатырчи`,
 	"Наманган": `Namangan Наманган Chust! Чуст! Pop! Пап! Chortoq Чартак Kosonsoy Касансай Mingbuloq Мингбулак Norin! To'raqo'rg'on Туракурган
 		Uchqo'rg'on Учкурган Uychi Уйчи Yangiqo'rg'on Янгикурган Davlatobod`,
@@ -44,26 +44,48 @@ type placeInfo struct {
 	region string
 	vague  bool
 	center bool // сама область или её главный город, а не район
+	ru, uz string
 }
 
 // Как эти же места пишут в чатах: с ошибками, по-разговорному, без узбекских букв.
 var placeSlips = map[string]string{
-	"Ташкент": "Toshken Tashken", "Бухара": "Buxora G'ijdivon", "Наманган": "Nmangan", "Навои": "Navoyi",
+	"Ташкент": "Toshken Tashken", "Бухара": "Buxora G'ijdivon", "Наманган": "Nmangan", "Навои": "Navoyi Nurato",
 	"Фергана": "Kokand Quqon Kokon", "Самарканд": "Samarqant Samarkant Samrqand Mirbozor", "Хорезм": "Xorazim",
-	"Кашкадарья": "Shaxrisabs Shahrisabs Yakkaboq Qashqadarya", "Сурхандарья": "Surxandaryo Surxandarya Surxon",
+	"Кашкадарья": "Shaxrisabs Shahrisabs Shahrisabiz Yakkaboq Qashqadarya Beshken", "Сурхандарья": "Surxandaryo Surxandarya Surxon Сурхондаре",
 	"Каракалпакстан": "Qoraqalpoq Каракалпак Qoraqalpogiston",
+}
+
+// slipOf – опечатки в названиях районов, а не областей.
+var slipOf = map[string]string{
+	"Shaxrisabs": "Shahrisabz", "Shahrisabs": "Shahrisabz", "Shahrisabiz": "Shahrisabz", "Yakkaboq": "Yakkabog'", "Beshken": "Beshkent",
+	"G'ijdivon": "G'ijduvon", "Kokand": "Qo'qon", "Quqon": "Qo'qon", "Kokon": "Qo'qon", "Nurato": "Nurota",
 }
 
 var places = func() map[string]placeInfo {
 	m := map[string]placeInfo{}
 	for region, names := range placeNames {
-		for i, n := range strings.Fields(names) {
-			m[squeeze(placeKey(strings.TrimSuffix(n, "!")))] = placeInfo{region, strings.HasSuffix(n, "!"), i < 2}
+		list := strings.Fields(names)
+		for i, n := range list {
+			p := placeInfo{region: region, vague: strings.HasSuffix(n, "!"), center: i < 2}
+			// имена идут парами: "Nurota Нурата"; без пары показываем как есть
+			p.ru = strings.TrimSuffix(n, "!")
+			p.uz = p.ru
+			if isLatin(n) && i+1 < len(list) && !isLatin(list[i+1]) {
+				p.ru = strings.TrimSuffix(list[i+1], "!")
+			} else if !isLatin(n) && i > 0 {
+				p.uz = strings.TrimSuffix(list[i-1], "!")
+			}
+			p.uz = strings.NewReplacer("o'", "o‘", "g'", "g‘", "O'", "O‘", "G'", "G‘", "'", "’").Replace(p.uz)
+			m[squeeze(placeKey(strings.TrimSuffix(n, "!")))] = p
 		}
 	}
 	for region, names := range placeSlips {
 		for _, n := range strings.Fields(names) {
-			m[squeeze(placeKey(n))] = placeInfo{region: region, center: true}
+			p := placeInfo{region: region, center: true}
+			if d := slipOf[n]; d != "" {
+				p = m[squeeze(placeKey(d))]
+			}
+			m[squeeze(placeKey(n))] = p
 		}
 	}
 	for _, n := range strings.Fields("Tashkent Andijan Bukhara Fergana Jizzakh Samarkand Khorezm") {
@@ -83,9 +105,14 @@ var cyr = map[rune]string{
 	'ş': "sh", 'ğ': "g", 'ı': "i", 'ö': "o", 'ü': "u", 'ç': "ch",
 }
 
+func isLatin(s string) bool { return s[0] < 0x80 }
+
 const apostrophes = "'‘’ʻʼ`´"
 
 // placeKey сводит написания к одному: "Тўрақўрғон", "To‘raqo‘rg‘on" и "Toraqorgon" → "torakorgon".
+// Key – слово латиницей без узбекских букв: для сравнения слов из объявлений.
+func Key(s string) string { return squeeze(placeKey(s)) }
+
 func placeKey(s string) string {
 	var b strings.Builder
 	for _, r := range strings.ToLower(s) {
@@ -139,6 +166,12 @@ func find(word string) (placeInfo, role, bool) {
 		if base, ok := strings.CutSuffix(word, x.s); ok && len(base) >= 3 {
 			if p, ok := places[squeeze(base)]; ok {
 				return p, x.r, true
+			}
+			// притяжательное: "Surxondaryo Oltinsoyidan"
+			if short, ok := strings.CutSuffix(base, "i"); ok && len(short) >= 5 {
+				if p, ok := places[squeeze(short)]; ok {
+					return p, x.r, true
+				}
 			}
 		}
 	}

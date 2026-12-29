@@ -90,7 +90,7 @@ var multipliers = []struct {
 // чем признать цену неизвестной.
 func ParsePrice(raw string) Price {
 	t := strings.ToLower(strings.TrimSpace(raw))
-	if t == "" {
+	if t == "" || strings.Contains(t, "/кг") { // "300 сум/кг" – не цена рейса
 		return Price{Raw: raw}
 	}
 

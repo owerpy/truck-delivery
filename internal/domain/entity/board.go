@@ -10,6 +10,8 @@ import (
 const (
 	BoardKindCargo = "cargo" // ищут машину под груз
 	BoardKindTruck = "truck" // свободная машина ищет груз
+	// BoardKindRepeat — старый повтор того же груза: водителю не показываем
+	BoardKindRepeat = "repeat"
 )
 
 // BoardAd — объявление с доски (собрано userbot'ом из TG-канала и распознано ИИ).

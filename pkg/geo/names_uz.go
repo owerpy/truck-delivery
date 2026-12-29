@@ -1,5 +1,10 @@
 package geo
 
+import (
+	"strings"
+	"unicode"
+)
+
 // Названия областей по-узбекски – те же, что в приложении и мини-аппе.
 var regionUz = map[string]string{
 	"Ташкент":              "Toshkent",
@@ -64,12 +69,53 @@ var regionUz = map[string]string{
 	"Бишкек":               "Bishkek",
 	"Ош":                   "O‘sh",
 	"Ашхабад":              "Ashxabod",
+	Valley:                 "Farg‘ona vodiysi",
+	"Беларусь":             "Belarus",
+	"Грузия":               "Gruziya",
+	"Азербайджан":          "Ozarbayjon",
+	"Армения":              "Armaniston",
+	"Турция":               "Turkiya",
+	"Китай":                "Xitoy",
+	"Иран":                 "Eron",
+	"Афганистан":           "Afg‘oniston",
+	"Монголия":             "Mongoliya",
+	"Литва":                "Litva",
+	"Латвия":               "Latviya",
+	"Польша":               "Polsha",
+	"Германия":             "Germaniya",
+	"Украина":              "Ukraina",
+	"Баку":                 "Boku",
+	"Стамбул":              "Istanbul",
+	"Киев":                 "Kiyev",
 }
 
-// RegionUz – название области по-узбекски; неизвестное возвращает как есть.
+var latin = map[rune]string{
+	'а': "a", 'б': "b", 'в': "v", 'г': "g", 'д': "d", 'е': "e", 'ё': "yo", 'ж': "j", 'з': "z", 'и': "i", 'й': "y", 'к': "k", 'л': "l", 'м': "m",
+	'н': "n", 'о': "o", 'п': "p", 'р': "r", 'с': "s", 'т': "t", 'у': "u", 'ф': "f", 'х': "x", 'ц': "s", 'ч': "ch", 'ш': "sh", 'щ': "sh", 'ъ': "", 'ы': "i",
+	'ь': "", 'э': "e", 'ю': "yu", 'я': "ya", 'қ': "q", 'ғ': "g‘", 'ў': "o‘", 'ҳ': "h",
+}
+
+// Latin – название города узбекской латиницей: "Тобольск" → "Tobolsk".
+func Latin(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		l, ok := latin[unicode.ToLower(r)]
+		switch {
+		case !ok:
+			b.WriteRune(r)
+		case unicode.IsUpper(r) && l != "":
+			b.WriteString(strings.ToUpper(l[:1]) + l[1:])
+		default:
+			b.WriteString(l)
+		}
+	}
+	return b.String()
+}
+
+// RegionUz – название области по-узбекски; незнакомое пишем латиницей.
 func RegionUz(ru string) string {
 	if s, ok := regionUz[ru]; ok {
 		return s
 	}
-	return ru
+	return Latin(ru)
 }

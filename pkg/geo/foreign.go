@@ -12,16 +12,16 @@ var abroad = []struct{ code, name, also, cities string }{
 	{"AM", "Армения", "Armaniston Armenia", "Ереван Гюмри"},
 	{"RU", "Россия", "Rossiya Russia", `Москва Питер Новосибирск Екатеринбург Казань Самара Оренбург Челябинск Тюмень Тобольск Омск Томск Уфа Пермь
 		Краснодар Воронеж Волгоград Саратов Тула Иваново Кемерово Барнаул Красноярск Иркутск Нижнекамск Тольятти Пенза Ульяновск
-		Астрахань Ставрополь Рязань Тверь Ярославль Смоленск Брянск Курск Белгород Липецк Калуга Ижевск Киров Сургут Магнитогорск Новокузнецк Хабаровск Владивосток Махачкала`},
-	{"KZ", "Казахстан", "Qozog'iston Kazakhstan", `Алматы Астана Шымкент Чимкент Караганда Актобе Тараз Кызылорда Павлодар Костанай Атырау Актау Уральск Кокшетау Петропавловск Экибастуз Туркестан`},
+		Астрахань Ставрополь Рязань Тверь Ярославль Смоленск Брянск Курск Белгород Липецк Калуга Ижевск Киров Сургут Магнитогорск Новокузнецк Хабаровск Владивосток Махачкала Тавда Тамбов Чехов Коломна Подольск Набережные Елабуга Нижневартовск Курган Орск Сызрань Шахтёрск`},
+	{"KZ", "Казахстан", "Qozog'iston Kazakhstan", `Алматы Астана Шымкент Чимкент Караганда Актобе Тараз Кызылорда Павлодар Костанай Атырау Актау Уральск Кокшетау Петропавловск Экибастуз Туркестан Сарыагаш`},
 	{"KG", "Кыргызстан", "Qirg'iziston Киргизия Kyrgyzstan", "Бишкек"},
 	{"TJ", "Таджикистан", "Tojikiston Tajikistan", "Душанбе Худжанд Куляб Бохтар"},
 	{"TM", "Туркменистан", "Turkmaniston Туркмания Turkmenistan", "Ашхабад Туркменабад Мары Дашогуз"},
 	{"TR", "Турция", "Turkiya Turkey", "Стамбул Мерсин Анкара Измир"},
-	{"CN", "Китай", "Xitoy China", "Кашгар Урумчи Хоргос Гуанчжоу"},
+	{"CN", "Китай", "Xitoy China", "Кашгар Урумчи Хоргос Гуанчжоу Улугчат Иркештам"},
 	{"IR", "Иран", "Eron Iran", "Тегеран Мешхед"},
 	{"AF", "Афганистан", "Afg'oniston Afghanistan", "Кабул Хайратон Герат Тургунди"},
-	{"MN", "Монголия", "Mongoliya Mongolia", ""},
+	{"MN", "Монголия", "Mongoliya Mongolia", "Улан-Батор"},
 	{"LT", "Литва", "Litva Lithuania", "Клайпеда Вильнюс Каунас"},
 	{"LV", "Латвия", "Latviya Latvia", "Рига"},
 	{"PL", "Польша", "Polsha Poland", "Варшава"},
@@ -34,6 +34,23 @@ type farPlace struct {
 	city       bool
 }
 
+// farRegion – области, которые есть в приложении: по ним считаются расстояние и цена.
+var farRegion = map[string]string{
+	"Новосибирск": "Новосибирская обл.", "Екатеринбург": "Свердловская обл.", "Челябинск": "Челябинская обл.", "Магнитогорск": "Челябинская обл.",
+	"Оренбург": "Оренбургская обл.", "Орск": "Оренбургская обл.", "Самара": "Самарская обл.", "Тольятти": "Самарская обл.", "Сызрань": "Самарская обл.",
+	"Краснодар": "Краснодарский край", "Тюмень": "Тюменская обл.", "Тобольск": "Тюменская обл.", "Тавда": "Свердловская обл.",
+	"Казань": "Татарстан", "Нижнекамск": "Татарстан", "Елабуга": "Татарстан", "Уфа": "Башкортостан", "Питер": "Санкт-Петербург", "Чимкент": "Шымкент",
+	"Чехов": "Москва", "Коломна": "Москва", "Подольск": "Москва", "Худжанд": "Согдийская обл.", "Мары": "Марыйский велаят", "Дашогуз": "Дашогузский велаят",
+	"Туркменабад": "Лебапский велаят",
+}
+
+func (p farPlace) region() string {
+	if r := farRegion[p.name]; r != "" {
+		return r
+	}
+	return p.name
+}
+
 var farPlaces = func() map[string]farPlace {
 	m := map[string]farPlace{}
 	for _, c := range abroad {
@@ -43,6 +60,17 @@ var farPlaces = func() map[string]farPlace {
 		for _, n := range strings.Fields(c.cities) {
 			m[squeeze(placeKey(n))] = farPlace{n, c.code, true}
 		}
+	}
+	// как пишут в чатах
+	for slip, n := range map[string]string{
+		"Maskva": "Москва", "Moskov": "Москва", "Иванова": "Иваново",
+		"Tombov": "Тамбов", "Shymkent": "Шымкент", "Shimkint": "Шымкент", "Chimkint": "Шымкент", "Улан": "Улан-Батор", "Novosibirski": "Новосибирск",
+		"Ostona": "Астана", "Петербург": "Питер", "Olmaota": "Алматы",
+	} {
+		m[squeeze(placeKey(slip))] = m[squeeze(placeKey(n))]
+	}
+	for _, n := range []string{"Sverlodsk", "Sverdlovsk", "Свердловск"} { // область, а не Екатеринбург
+		m[squeeze(placeKey(n))] = farPlace{"Свердловская обл.", "RU", true}
 	}
 	return m
 }()
@@ -93,6 +121,27 @@ func far(word string) (farPlace, bool) {
 	return farPlace{}, false
 }
 
+// FarName приводит зарубежное место, как его записал ИИ, к виду на экране: "НИЖНЕКАМСК" →
+// "Татарстан", "Иванова" → "Иваново". Названа только страна, а город в тексте есть – берём город.
+func FarName(cur, text string) string {
+	p, ok := farPlaces[squeeze(placeKey(cur))]
+	if !ok {
+		if v, is := far(placeKey(cur)); !is || strings.ContainsAny(strings.TrimSpace(cur), " .-") {
+			return cur
+		} else {
+			p = v
+		}
+	}
+	if !p.city {
+		for _, t := range tokens(text) {
+			if c, is := far(t.key); is && c.city && c.code == p.code {
+				return c.region()
+			}
+		}
+	}
+	return p.region()
+}
+
 // FillAbroad дописывает пустой конец маршрута, если груз идёт за границу или оттуда:
 // город из текста, а нет города – страна. Заполненный конец не трогает, кроме случая,
 // когда ИИ поставил одну область на оба конца, а в тексте "Тобольск - Хоразм".
@@ -100,9 +149,9 @@ func FillAbroad(from, to, fromCountry, toCountry, text string) (string, string, 
 	if from != "" && from == to && uzRegions[from] {
 		if p, first, ok := farPair(text); ok {
 			if first {
-				return p.name, to, p.code, toCountry
+				return p.region(), to, p.code, toCountry
 			}
-			return from, p.name, fromCountry, p.code
+			return from, p.region(), fromCountry, p.code
 		}
 	}
 	if from == "" && to != "" {
@@ -157,7 +206,7 @@ func fill(country, text string) (string, string) {
 	if country == "" {
 		country = best.code
 	}
-	return best.name, country
+	return best.region(), country
 }
 
 // farPair – зарубежный город в паре с нашим местом через стрелку или тире.

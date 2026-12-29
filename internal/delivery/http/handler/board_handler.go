@@ -13,6 +13,7 @@ import (
 	"github.com/truck-delivery/platform/internal/domain/entity"
 	"github.com/truck-delivery/platform/internal/usecase/board"
 	"github.com/truck-delivery/platform/internal/usecase/tariff"
+	"github.com/truck-delivery/platform/pkg/adparse"
 	"github.com/truck-delivery/platform/pkg/adtext"
 	"github.com/truck-delivery/platform/pkg/geo"
 )
@@ -82,7 +83,8 @@ func publicAd(a *entity.BoardAd, channels []string) gin.H {
 	if a.ContactPhone == "" { // не распознали номер — текста водитель не увидит, достаём сами
 		out["contact_phone"] = adtext.Phone(a.OriginalText)
 	}
-	out["cargo_desc"] = adtext.Clean(a.CargoDesc, src)
+	cargo := adtext.Clean(a.CargoDesc, src)
+	out["cargo_desc"], out["cargo_uz"] = cargo, adparse.CargoUz(cargo)
 	out["price_text"] = adtext.Price(a.PriceText)
 	return out
 }
@@ -129,6 +131,17 @@ func boardAdJSON(a *entity.BoardAd) gin.H {
 	}
 	if a.WeightKg != nil {
 		h["weight_kg"] = *a.WeightKg
+	}
+	// Район под областью: "Джизак" и "Джизак, Заамин" для водителя разные места.
+	own := adparse.Own(a.OriginalText)
+	from, to := geo.Districts(a.FromRegion, a.ToRegion, own)
+	h["from_region_uz"], h["to_region_uz"] = geo.RegionUz(a.FromRegion), geo.RegionUz(a.ToRegion)
+	h["from_place"], h["from_place_uz"] = from.Ru, from.Uz
+	h["to_place"], h["to_place_uz"] = to.Ru, to.Uz
+	h["cargo_uz"] = adparse.CargoUz(a.CargoDesc)
+	// "Тент или реф": подходит и второй кузов
+	if bs := adparse.Bodies(own); len(bs) > 1 {
+		h["vehicle_types"] = bs
 	}
 	if a.PostedAt != nil {
 		h["posted_at"] = a.PostedAt.Format(time.RFC3339)

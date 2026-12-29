@@ -89,14 +89,48 @@ func (r *BoardRepo) ListAdsSince(ctx context.Context, since time.Time, limit int
 	return out, rows.Err()
 }
 
-// UpdateAdParsed — исправить разобранные поля: маршрут и кузов.
+// UpdateAdParsed — исправить всё, что разобрано из текста.
 func (r *BoardRepo) UpdateAdParsed(ctx context.Context, a *entity.BoardAd) error {
-	_, err := r.db.Pool.Exec(ctx, `UPDATE board_ads SET from_region = $2, to_region = $3, from_country = $4, to_country = $5, vehicle_type = $6 WHERE id = $1`,
-		a.ID, nilStr(a.FromRegion), nilStr(a.ToRegion), nilStr(a.FromCountry), nilStr(a.ToCountry), nilStr(a.VehicleType))
+	_, err := r.db.Pool.Exec(ctx, `UPDATE board_ads SET from_region = $2, to_region = $3, from_country = $4, to_country = $5, vehicle_type = $6,
+			kind = $7, cargo_desc = $8, weight_kg = $9, price_text = $10, contact_phone = $11 WHERE id = $1`,
+		a.ID, nilStr(a.FromRegion), nilStr(a.ToRegion), nilStr(a.FromCountry), nilStr(a.ToCountry), nilStr(a.VehicleType),
+		a.Kind, nilStr(a.CargoDesc), a.WeightKg, nilStr(a.PriceText), nilStr(a.ContactPhone))
 	if err != nil {
 		return fmt.Errorf("BoardRepo.UpdateAdParsed: %w", err)
 	}
 	return nil
+}
+
+// AddAdPart — ещё один груз из того же поста. Номер сообщения занят первым грузом,
+// поэтому у остальных его нет; от повторов защищает уникальность текста.
+func (r *BoardRepo) AddAdPart(ctx context.Context, a *entity.BoardAd) (bool, error) {
+	tag, err := r.db.Pool.Exec(ctx, `INSERT INTO board_ads (`+boardAdCols+`)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,NULL,$17,$18,$19) ON CONFLICT DO NOTHING`,
+		a.ID, a.Kind, nilStr(a.FromRegion), nilStr(a.ToRegion), nilStr(a.FromCountry), nilStr(a.ToCountry),
+		nilStr(a.CargoDesc), a.WeightKg, nilStr(a.VehicleType), nilStr(a.PriceText), nilStr(a.DateText),
+		nilStr(a.ContactPhone), nilStr(a.ContactUsername), nilStr(a.Lang), a.OriginalText,
+		a.SourceChannel, nilStr(a.SourceLink), a.PostedAt, a.CreatedAt)
+	if err != nil {
+		return false, fmt.Errorf("BoardRepo.AddAdPart: %w", err)
+	}
+	return tag.RowsAffected() > 0, nil
+}
+
+// HideRepeats — один и тот же груз публикуют по несколько раз. Оставляем самый свежий:
+// телефон и маршрут совпали, а груз, вес и кузов те же или в старом не названы.
+func (r *BoardRepo) HideRepeats(ctx context.Context) (int, error) {
+	same := func(col string) string {
+		return ` AND (a.` + col + ` IS NULL OR a.` + col + ` = b.` + col + `)`
+	}
+	tag, err := r.db.Pool.Exec(ctx, `UPDATE board_ads a SET kind = $2 FROM board_ads b
+		WHERE a.kind = $1 AND b.kind = $1 AND a.contact_phone <> '' AND a.contact_phone = b.contact_phone
+		  AND a.from_region = b.from_region AND a.to_region = b.to_region
+		  AND (b.created_at, b.id) > (a.created_at, a.id)`+same("cargo_desc")+same("weight_kg")+same("vehicle_type"),
+		entity.BoardKindCargo, entity.BoardKindRepeat)
+	if err != nil {
+		return 0, fmt.Errorf("BoardRepo.HideRepeats: %w", err)
+	}
+	return int(tag.RowsAffected()), nil
 }
 
 // ListAds — лента объявлений с фильтром по типу (kind: "", "cargo", "truck").
