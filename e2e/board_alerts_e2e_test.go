@@ -69,7 +69,7 @@ func TestBoardAlertsEndToEnd(t *testing.T) {
 		if _, err := pool.Exec(ctx, `INSERT INTO board_ads (id, kind, from_country, from_region, to_country, to_region,
 				weight_kg, vehicle_type, price_text, contact_phone, original_text, source_channel, source_msg_id, created_at)
 			VALUES ($1,'cargo','UZ','Наманган','RU',$2,20000,'refrigerator','5 млн',$3,$4,'@e2e_board',$5,NOW())`,
-			id, to, phone, "e2e "+run+" "+to, time.Now().UnixNano()); err != nil {
+			id, to, phone, "Наманган - "+to+"\n20 т, реф\n5 млн\n"+run, time.Now().UnixNano()); err != nil {
 			t.Fatal(err)
 		}
 		return id
