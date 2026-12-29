@@ -11,7 +11,7 @@ import (
 // Что возят: название на экране (по-русски и по-узбекски) и как это пишут в чатах.
 // Слово ищем целиком, узбекские падежи отбрасываем; "+" – два слова подряд.
 var goods = []struct{ ru, uz, words string }{
-	{"Шифер", "Shifer", "шифер shifer"},
+	{"Шифер", "Shifer", "шифер shifer shifr шифр"},
 	{"Профнастил", "Profnastil", "профнастил profnastil"},
 	{"Металлолом", "Metallom", "металлолом metalom metallom металолом"},
 	{"Металл в рулонах", "Rulon metall", "метал+рулон металл+рулон"},
@@ -24,6 +24,7 @@ var goods = []struct{ ru, uz, words string }{
 	{"Газоблок", "Gazoblok", "газоблок газаблок gazoblok gazablok"},
 	{"Кирпич", "G‘isht", "кирпич g'isht ғишт gisht"},
 	{"Блоки", "Bloklar", "alistira+blok блоки"},
+	{"Бетононасос", "Beton nasos", "бетононасос beton+nasos бетон+насос"},
 	{"Бетонные столбы", "Beton ustun", "бетон+столб beton+stalba beton+stolba"},
 	{"Кафель", "Kafel", "кафель kafel плитка"},
 	{"Стекло", "Shisha", "стекло oyna"},
@@ -50,7 +51,7 @@ var goods = []struct{ ru, uz, words string }{
 	{"Хлопок", "Paxta", "хлопок paxta+tola"},
 	{"Шелуха хлопка", "Shulxa", "шулха shulxa shuluxa чаноқ chanoq шелуха"},
 	{"Шрот", "Shrot", "шрот shrot kunjara кунжара"},
-	{"Силос", "Silos", "силос silos"},
+	{"Силос", "Silos", "силос silos selos"},
 	{"Сено", "Pichan", "сено somon beda сомон"},
 	{"Отруби", "Kepak", "отруби kepak кепак"},
 	{"Корм", "Yem", "yem ем комбикорм"},
@@ -88,6 +89,7 @@ var goods = []struct{ ru, uz, words string }{
 	{"Сироп", "Qiyom", "сироп qiyom қиём"},
 	{"Мебель", "Mebel", "мебель mebel мебел"},
 	{"Бытовая техника", "Maishiy texnika", "бытовая+техника maishiy+texnika bitavoy+texnika битавой+техника битавой+техник"},
+	{"Кухонные вещи", "Oshxona buyumlari", "кухонные+вещи кухонный+вешши кухонные+вешши oshxona+buyum"},
 	{"Домашние вещи", "Uy ko‘chi", "uy+ko'ch уй+кўч домашние+вещи"},
 	{"Медикаменты", "Dori-darmon", "медикаменты лекарства dori"},
 	{"Бумага", "Qog‘oz", "бумага qog'oz қоғоз"},
@@ -185,7 +187,7 @@ func known(text string) []int {
 var (
 	cargoLabel = regexp.MustCompile(`(?im)(?:^|[^\p{L}])(?:груз|юк тури|yuk turi|юк|yuk)[ \t]*[:：–—-]+[ \t]*([^\n]{2,60})`)
 	contLabel  = regexp.MustCompile(`(?i)пуст\S* контейнер|pustoy\s+kant`)
-	notCargo   = regexp.MustCompile(`(?i)тент|tent|фура|fura|\bреф|\bref|isuz|исуз|мест|машин|mashin|готов|tayyor|тайёр|дополнит|догруз|qo.?shimcha|срочн|srochn|тяжел|лаборатор|рассыпн|rasip|упакованн|лёгкий|yengil|loyih|\bбор\b|\bbor\b|kerak|керак`)
+	notCargo   = regexp.MustCompile(`(?i)^(?:bar|bor|бар|бор)$|тент|tent|фура|fura|\bреф|\bref|isuz|исуз|мест|машин|mashin|готов|tayyor|тайёр|дополнит|догруз|qo.?shimcha|срочн|srochn|тяжел|лаборатор|рассыпн|rasip|упакованн|лёгкий|yengil|loyih|\bбор\b|\bbor\b|kerak|керак`)
 	onlyNumber = regexp.MustCompile(`^[\d\s.,–-]+\s*\p{L}{0,6}\.?$`)
 )
 

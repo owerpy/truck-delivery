@@ -93,8 +93,17 @@ var (
 	wants = regexp.MustCompile(`(?i)(?:yuk|юк|йук)\s+bor(?:[^\p{L}]|$)|(?:yuk|юк|йук)\s+бор(?:[^\p{L}]|$)|(?:mashina|moshina|машина|мошина|fura|фура|tent|тент|isuz\p{L}|исуз\p{L}|labo|лабо)\s+(?:kerak|kere|kk|керак|кере|кк)(?:[^\p{L}]|$)|груз готов|нуж(?:ен|на|но)\s+(?:тент|реф|фура|машина)`)
 )
 
+var (
+	hasTruck = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:tent|тент|ref|реф|fura|фура|isuz\p{L}*|исуз\p{L}*|labo|лабо|kamaz|камаз|mashina|машина|moshina|мошина)\s+(?:bor|бор)(?:[^\p{L}]|$)`)
+	needs    = regexp.MustCompile(`(?i)yuk|юк|йук|груз|ker|кер|(?:^|[^\p{L}])(?:kk|кк)(?:[^\p{L}]|$)|нуж|ортил|ortil|тонн|tonn`)
+)
+
 // IsOffer – это не груз, а свободная машина или логист: водителю звонить туда незачем.
 func IsOffer(text string) bool {
+	// "Гурландан Тошкентга tent bor" – есть машина, а груза в тексте нет
+	if hasTruck.MatchString(text) && !needs.MatchString(text) && len(known(phones.ReplaceAllString(text, " "))) == 0 {
+		return true
+	}
 	if !anyMatch(offers, text) {
 		return false
 	}
@@ -118,7 +127,7 @@ const num = `\d{1,3}(?:[.,]\d{1,3})?`
 var (
 	tons = regexp.MustCompile(`(?i)(` + num + `)(?:\s*(?:-|–|—|/|\.\.\.?|yoki|ёки|еки|дан|dan)\s*(` + num + `)|\s*\.\s+(\d{2}))?\s*[-.±]*\s*(tonn\p{L}*|to.?nna\p{L}*|тонн\p{L}*|тонa|тон\p{L}?|ton\p{L}?|tn|тн|т|t)(?:[^\p{L}\d]|$)`)
 	kilo = regexp.MustCompile(`(?i)(\d{1,2}[ .]\d{3}|\d{2,5})\s*(?:-|–)?\s*(\d{2,5})?\s*(?:кг|kg)(?:[^\p{L}]|$)`)
-	mach = regexp.MustCompile(`(?i)isuz|исуз|isizu|faw|фав|fura\s|фура\s|kamaz|камаз|присеп|прицеп|mashina|машина|moshina|мошина|transport|транспорт`)
+	mach = regexp.MustCompile(`(?i)isuz|исуз|isizu|исизу|faw|фав|fura\s|фура\s|kamaz|камаз|присеп|прицеп|mashina|машина|moshina|мошина|transport|транспорт`)
 	wlab = regexp.MustCompile(`(?i)og.?irli|оғирли|огирли|вес|vazn|вазн|hajm`)
 )
 
@@ -206,7 +215,8 @@ var (
 	mln    = regexp.MustCompile(`(?i)(\d{1,3}(?:[.,]\d{1,2})?)\s*(?:млн|mln|миллион\p{L}*|million|milyon|милион)\.?(?:\s*(\d{3})(?:\s*(?:ming|минг|тыс\p{L}*))?)?(?:[^\d]|$)`)
 	sums   = regexp.MustCompile(`(?:^|[^\d.,])(\d{1,2}[ .,]?\d{3}[ .,]000)(?:[^\d]|$)`)
 	perKg  = regexp.MustCompile(`(?i)(?:kilosi\p{L}*|килоси\p{L}*|кг|kg)\D{0,6}(\d{2,4})\s*(?:so.?m|сум|сўм|som)?|(\d{2,4})\s*(?:so.?m|сум|сўм|som)(?:dan|дан)?`)
-	plabel = regexp.MustCompile(`(?i)(?:narx\p{L}*|narh\p{L}*|нарх\p{L}*|frax\p{L}*|фрахт\p{L}*|ставка|цена|оплата|💵|💰)[\s:–-]*(\d{1,2}[.,]\d{3}|\d{4})(?:[^\d.,]|$)`)
+	plabel = regexp.MustCompile(`(?i)(?:narx\p{L}*|narh\p{L}*|нарх\p{L}*|frax\p{L}*|фрахт\p{L}*|ставка|цена|оплата|💵|💰)[\s:–-]*(\d{1,2}[.,]\d{3}|\d{4})(?:[.,]?(?:\s|$)|[^\d.,])`)
+	shortM = regexp.MustCompile(`(?i)(?:narx\p{L}*|narh\p{L}*|нарх\p{L}*|frax\p{L}*|фрахт\p{L}*|ставка|цена)[\s:–-]*(\d{1,2}(?:[.,]\d{1,2})?)\s*[mм](?:[^\p{L}\d]|$)`)
 	digit  = regexp.MustCompile(`\d`)
 )
 
@@ -232,6 +242,9 @@ func Price(text, ai string, abroad bool) string {
 	}
 	if m := sums.FindStringSubmatch(t); m != nil {
 		return group(digits(m[1])) + " сум"
+	}
+	if m := shortM.FindStringSubmatch(t); m != nil && !abroad { // "Narxi 7m"
+		return m[1] + " млн"
 	}
 	if m := plabel.FindStringSubmatch(t); m != nil {
 		d := digits(m[1])
@@ -280,8 +293,8 @@ var bodies = []struct {
 
 var (
 	fura     = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:fur+a|фур+а|фуры)`)
-	isuzu    = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:isuz|исуз|isizu|іsuz)`)
-	bigIsuzu = regexp.MustCompile(`(?i)(?:катта|katta)\s+(?:isuz|исуз|isizu)|10\s*(?:-|–)?\s*(?:t|т|tonna\p{L}*|тонна\p{L}*|тн)\s+(?:isuz|исуз)|(?:isuz\p{L}*|исуз\p{L}*)\s+10\s*(?:t|т)`)
+	isuzu    = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(?:isuz|исуз|isizu|исизу|іsuz)`)
+	bigIsuzu = regexp.MustCompile(`(?i)(?:катта|katta)\s+(?:isuz|исуз|isizu|исизу)|10\s*(?:-|–)?\s*(?:t|т|tonna\p{L}*|тонна\p{L}*|тн)\s+(?:isuz|исуз|isizu|исизу)|(?:isuz\p{L}*|исуз\p{L}*)\s+10\s*(?:t|т)`)
 )
 
 // Vehicle уточняет кузов: cur – что уже выбрано по списку машин из админки.

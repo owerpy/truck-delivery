@@ -97,7 +97,8 @@ func Spots(text string) []Spot {
 			out[k].last, prevEnd, i = end, end, end
 			continue
 		}
-		if k >= 0 && near && merge(&out[k], s) {
+		// "откуда" уже названо: "Namangandan Toshkent Yangiyo‘lga" – Янгиюль, а не второй маршрут
+		if k >= 0 && near && merge(&out[k], s, k > 0 && out[k-1].From) {
 			prevEnd, i = end, end
 			continue
 		}
@@ -138,11 +139,11 @@ func caseOf(word string) role {
 
 // merge склеивает соседние слова об одном месте: "Buxoro Kogondan", "Хоразм (Урганч)",
 // "Беларусь Минск", "Vodiy Qo‘qonga".
-func merge(a *Spot, b Spot) bool {
+func merge(a *Spot, b Spot, started bool) bool {
 	if b.arrow || a.From || a.To {
 		return false
 	}
-	if b.To && a.Region != b.Region && a.Country == "UZ" && !a.state { // "Тошкент Пискентга"
+	if b.To && !started && a.Region != b.Region && a.Country == "UZ" && !a.state { // "Тошкент Пискентга"
 		return false
 	}
 	joinState := a.state && (a.Country == b.Country && !b.state && a.Region != Valley || a.Region == Valley && valley[b.Region])

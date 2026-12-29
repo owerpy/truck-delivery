@@ -61,3 +61,30 @@ func TestRegionUz(t *testing.T) {
 		}
 	}
 }
+
+// Как пишут на самом деле: без апострофов, в два слова, с ошибками.
+func TestSpelling(t *testing.T) {
+	for text, want := range map[string]string{
+		"Jarqurgondan denovga kamaz kerak": "Сурхандарья Джаркурган → Сурхандарья Денау",
+		"Жарқурғондан Тошкентга":           "Сурхандарья Джаркурган → Ташкент ",
+		"Toshkentdan Qumqorgonga":          "Ташкент  → Сурхандарья Кумкурган",
+		"SIRDARYO - SARAOSIO\nGAZABLOK":    "Сырдарья  → Сурхандарья Сариасия",
+		"Yangi yoldan ——\nYuqori Chirchiq": "Ташкентская область Янгиюль → Ташкентская область Юкоричирчик",
+		"Namangandan Toshkent yangi yolga": "Наманган  → Ташкентская область Янгиюль",
+		"Тошкент куйи чирчикдан Бухорога":  "Ташкентская область Куйичирчик → Бухара ",
+		"Andijon Jala quduqdan Guzorga":    "Андижан Джалакудук → Кашкадарья Гузар",
+		"🇧🇾 Могилёв\n🇺🇿 УРГАНЧ":            "Могилев  → Хорезм Ургенч",
+		"🇹🇷 Коня\n🇺🇿 Тошкент":              "Конья  → Ташкент ",
+		"🇰🇿 Nurjoli ➡️ 🇮🇷 Saraxs":          "Нур-Жолы  → Серахс ",
+		"Navoiydan yangi mashina Buxoroga": "Навои  → Бухара ",
+	} {
+		ps := Pairs(text)
+		if len(ps) != 1 {
+			t.Errorf("%q: %+v", text, ps)
+			continue
+		}
+		if got := ps[0].From.Region + " " + ps[0].From.Ru + " → " + ps[0].To.Region + " " + ps[0].To.Ru; got != want {
+			t.Errorf("%q: %q, ждали %q", text, got, want)
+		}
+	}
+}

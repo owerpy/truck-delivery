@@ -180,3 +180,28 @@ func TestVehicle(t *testing.T) {
 		t.Errorf("не кузова: %v", b)
 	}
 }
+
+func TestChatSpelling(t *testing.T) {
+	if !IsOffer("Хоразимдан гурлан дан тошкен га shu yonalishda tent bor\n901112233") {
+		t.Error("машина без груза – не груз")
+	}
+	for _, s := range []string{"3 ta tent bor yuk uchun kerak", "BITUM BOR 3 TA TENT FURA KERE", "Toshkentdan Buxoroga tent bor, kartoshka ortiladi", "Самарканд Навоий Катта исузу керак"} {
+		if IsOffer(s) {
+			t.Errorf("%q – груз", s)
+		}
+	}
+	for text, want := range map[string]string{"SHIFR YUKLANADI": "Шифер", "20 kg qopda selos bor": "Силос", "груз КУХОННЫЙ ВЕШШИ ДО 7 ТОНН": "Кухонные вещи", "📦 Beton nasos (texnika)": "Бетононасос", "📦 ЮК: bar": ""} {
+		if got := Cargo(text, "Bar"); got != want {
+			t.Errorf("%q: %q, ждали %q", text, got, want)
+		}
+	}
+	if got := Price("25t arpa bor\nNarxi 7m\n901112233", "", false); got != "7 млн" {
+		t.Errorf("7m: %q", got)
+	}
+	if got := Price("FRAXT 9,500.\n901112233", "", false); got != "9 500 000 сум" {
+		t.Errorf("9,500.: %q", got)
+	}
+	if got := Vehicle("5 тоннали исизу керак", "", 0); got != "isuzu_5" {
+		t.Errorf("исизу: %q", got)
+	}
+}

@@ -14,7 +14,7 @@ var placeNames = map[string]string{
 		Uchtepa Mirobod Мирабад Shayxontohur Bektemir Бектемир Yashnobod Яшнабад Tashkent`,
 	"Ташкентская область": `Angren Ангрен Olmaliq Алмалык Chirchiq Чирчик Bekobod Бекабад Ohangaron Ахангаран Bo'ka! Бука!
 		Bo'stonliq Бостанлык G'azalkent Газалкент Chinoz Чиназ Qibray Кибрай Oqqo'rg'on Аккурган Parkent Паркент Piskent Пскент
-		Quyichirchiq O'rtachirchiq Yuqorichirchiq To'ytepa Nurafshon Нурафшан Yangiyo'l Янгиюль Zangiota Зангиата Keles Келес`,
+		Quyichirchiq Куйичирчик O'rtachirchiq Уртачирчик Yuqorichirchiq Юкоричирчик To'ytepa Тойтепа Nurafshon Нурафшан Yangiyo'l Янгиюль Zangiota Зангиата Keles Келес`,
 	"Андижан": `Andijon Андижан Asaka Асака Shahrixon Шахрихан Xonobod Ханабад Baliqchi Балыкчи Buloqboshi Булакбаши Izboskan Избаскан
 		Jalaquduq Джалакудук Xo'jaobod Ходжаабад Qo'rg'ontepa Кургантепа Marhamat! Мархамат! Oltinko'l Алтынкуль Paxtaobod Пахтаабад Qorasuv Карасу Andijan`,
 	"Бухара": `Buxoro Бухара Kogon Каган G'ijduvon Гиждуван Qorako'l! Каракуль! Qorovulbozor Караулбазар Jondor Жондор Peshku Пешку
@@ -51,7 +51,7 @@ type placeInfo struct {
 var placeSlips = map[string]string{
 	"Ташкент": "Toshken Tashken", "Бухара": "Buxora G'ijdivon", "Наманган": "Nmangan", "Навои": "Navoyi Nurato",
 	"Фергана": "Kokand Quqon Kokon", "Самарканд": "Samarqant Samarkant Samrqand Mirbozor", "Хорезм": "Xorazim",
-	"Кашкадарья": "Shaxrisabs Shahrisabs Shahrisabiz Yakkaboq Qashqadarya Beshken", "Сурхандарья": "Surxandaryo Surxandarya Surxon Сурхондаре",
+	"Кашкадарья": "Shaxrisabs Shahrisabs Shahrisabiz Yakkaboq Qashqadarya Beshken", "Сурхандарья": "Surxandaryo Surxandarya Surxon Сурхондаре Saraosio Saraosiyo Sariosio Sariosiya Сариосия",
 	"Каракалпакстан": "Qoraqalpoq Каракалпак Qoraqalpogiston",
 }
 
@@ -59,6 +59,7 @@ var placeSlips = map[string]string{
 var slipOf = map[string]string{
 	"Shaxrisabs": "Shahrisabz", "Shahrisabs": "Shahrisabz", "Shahrisabiz": "Shahrisabz", "Yakkaboq": "Yakkabog'", "Beshken": "Beshkent",
 	"G'ijdivon": "G'ijduvon", "Kokand": "Qo'qon", "Quqon": "Qo'qon", "Kokon": "Qo'qon", "Nurato": "Nurota",
+	"Saraosio": "Sariosiyo", "Saraosiyo": "Sariosiyo", "Sariosio": "Sariosiyo", "Sariosiya": "Sariosiyo", "Сариосия": "Sariosiyo",
 }
 
 var places = func() map[string]placeInfo {
@@ -93,6 +94,20 @@ var places = func() map[string]placeInfo {
 		p := m[k]
 		p.center = true
 		m[k] = p
+	}
+	// "Jarqo'rg'on" пишут и "Jarqurgon", и "Жарқурғон", и "Jarkurgan"
+	variants := map[string]placeInfo{}
+	for k, p := range m {
+		if strings.Contains(k, "korgon") {
+			for _, v := range []string{"kurgon", "korgan", "kurgan"} {
+				variants[strings.Replace(k, "korgon", v, 1)] = p
+			}
+		}
+	}
+	for k, p := range variants {
+		if _, busy := m[k]; !busy {
+			m[k] = p
+		}
 	}
 	return m
 }()
@@ -235,6 +250,25 @@ func tokens(text string) []token {
 		sep.WriteRune(r)
 	}
 	flush()
+	return joinSplit(out)
+}
+
+// joinSplit склеивает название, которое написали в два слова: "Yangi yoldan" →
+// "Yangiyo‘l", "Yuqori Chirchiq" → "Yuqorichirchiq", "Jala quduq" → "Jalaquduq".
+func joinSplit(ts []token) []token {
+	out := ts[:0:0]
+	for i := 0; i < len(ts); i++ {
+		if i+1 < len(ts) && ts[i+1].sep == " " && len(ts[i].key) >= 4 && len(ts[i+1].key) >= 3 {
+			if _, _, alone := find(ts[i].key); !alone {
+				if p, _, ok := find(ts[i].key + ts[i+1].key); ok && !p.vague {
+					out = append(out, token{ts[i].key + ts[i+1].key, ts[i].sep})
+					i++
+					continue
+				}
+			}
+		}
+		out = append(out, ts[i])
+	}
 	return out
 }
 
