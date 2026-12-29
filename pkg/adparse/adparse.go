@@ -85,7 +85,7 @@ var (
 	offers = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)(?:yuk|юк|йук)\s+(?:olam|olib ketam|olaman|олам|оламиз|kerak\b|керак(?:[^\p{L}]|$)|bo.?[ls]+a|бўлса|булса)`),
 		regexp.MustCompile(`(?i)(?:bo.?sh|бўш|буш|bosh)\s+(?:isuz|исуз|labo|лабо|mashin|машин|moshin|мошин|tral|трал|fura|фура|tent|тент|ref|реф|gazel|газел|kamaz|камаз)`),
-		regexp.MustCompile(`(?i)(?:mashina\p{L}*|машина\p{L}*|tent|тент|ref|реф|fura|фура)\s+(?:bo.?sh|бўш|буш|bosh)(?:[^\p{L}]|$)`),
+		regexp.MustCompile(`(?i)(?:mashina\p{L}*|машина\p{L}*|tent|тент|ref|реф|fura|фура|labo|лабо|isuz\p{L}*|исуз\p{L}*|kamaz|камаз|gazel\p{L}*|газел\p{L}*)\s+(?:bo.?sh|бўш|буш|bosh)(?:[^\p{L}]|$)`),
 		regexp.MustCompile(`(?i)есть\s+(?:свободн\p{L}*\s+)?(?:реф|тент|фура|машина|место|исузу|трал)`),
 		regexp.MustCompile(`(?i)ищ(?:ем|у)\s+(?:попутн\p{L}*\s+)?груз|нужен груз|возьм(?:у|ем|ём)\s+груз`),
 		regexp.MustCompile(`(?i)men\s+logist|мен\s+логист|я\s+логист|mashina\s+topib\s+ber`),

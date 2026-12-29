@@ -51,7 +51,7 @@ func TestRefinerPages(t *testing.T) {
 	}
 }
 
-// Один пост с тремя грузами – три объявления, у каждого свой телефон.
+// Один пост с двумя грузами и машиной – три объявления, у каждого свой телефон.
 func TestRefinerSplits(t *testing.T) {
 	msg := int64(7)
 	kg := 23000.0
@@ -59,17 +59,20 @@ func TestRefinerSplits(t *testing.T) {
 		ContactPhone: "+998903333333", SourceChannel: "@kanal", SourceMsgID: &msg, SourceLink: "https://t.me/kanal/7", CreatedAt: time.Now().Add(-time.Hour),
 		OriginalText: "Оренбург - Китоб\nТент/Реф\nЮк: кепак\n22 тонна\n901111111\n\nСамара - Ташкент\nСрочно 23 T\n903333333\n\nQo'qondan Termizga\nref bor yuk olamiz\n905555555"}}}
 	r := NewRefiner(f, func(err error) { t.Error(err) })
-	if n := r.Run(context.Background()); n != 2 || len(f.ads) != 2 {
+	if n := r.Run(context.Background()); n != 3 || len(f.ads) != 3 {
 		t.Fatalf("исправлено %d, объявлений %d", n, len(f.ads))
 	}
-	a, b := f.ads[0], f.ads[1]
+	a, b, c := f.ads[0], f.ads[1], f.ads[2]
+	if c.Kind != entity.BoardKindTruck || c.FromRegion != "Фергана" || c.ToRegion != "Сурхандарья" || c.ContactPhone != "+998905555555" || c.VehicleType != "refrigerator" {
+		t.Errorf("машина: %+v", c)
+	}
 	if a.FromRegion != "Оренбургская обл." || a.ToRegion != "Кашкадарья" || a.CargoDesc != "Отруби" || *a.WeightKg != 22000 || a.ContactPhone != "+998901111111" || a.VehicleType != "closed" {
 		t.Errorf("первый: %+v", a)
 	}
 	if b.FromRegion != "Самарская обл." || b.ToRegion != "Ташкент" || b.ContactPhone != "+998903333333" || b.CargoDesc != "" || b.SourceMsgID != nil || b.SourceLink != a.SourceLink || !b.CreatedAt.Equal(a.CreatedAt) {
 		t.Errorf("второй: %+v", b)
 	}
-	if n := NewRefiner(f, func(err error) { t.Error(err) }).Run(context.Background()); n != 0 || len(f.ads) != 2 {
+	if n := NewRefiner(f, func(err error) { t.Error(err) }).Run(context.Background()); n != 0 || len(f.ads) != 3 {
 		t.Errorf("второй проход: %d, объявлений %d", n, len(f.ads))
 	}
 }
@@ -78,5 +81,17 @@ func TestRefineOffer(t *testing.T) {
 	a := &entity.BoardAd{Kind: "cargo", FromRegion: "Ташкент", ToRegion: "Самарканд", OriginalText: "Toshkentdan Samarqandga\n20tonnali ref bor yuk olamiz"}
 	if !refine(a) || a.Kind != entity.BoardKindTruck {
 		t.Errorf("свободная машина осталась грузом: %+v", a)
+	}
+}
+
+// Вес в объявлении водителя – сколько берёт машина: по нему и выбираем Исузу.
+func TestRefineOfferCapacity(t *testing.T) {
+	a := &entity.BoardAd{Kind: "truck", FromRegion: "Ташкент", OriginalText: "Toshkentdan vodiy tomonga bo'sh Isuzu bor 7 tonnali"}
+	refine(a)
+	if a.VehicleType != "isuzu_10" || weight(a.WeightKg) != 7000 || a.ToRegion != "Ферганская долина" {
+		t.Errorf("машина: %s, %g, куда %s", a.VehicleType, weight(a.WeightKg), a.ToRegion)
+	}
+	if refine(a) {
+		t.Error("второй проход снова что-то исправил")
 	}
 }

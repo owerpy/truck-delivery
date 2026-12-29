@@ -159,6 +159,18 @@ func TestAdminPanelAgainstPostgres(t *testing.T) {
 	if d, err := r.StaleRule(ctx); err != nil || d != 0 {
 		t.Fatalf("правило: %d %v", d, err)
 	}
+	if on, err := r.TrucksRule(ctx); err != nil || on {
+		t.Fatalf("показ машин должен быть выключен: %v %v", on, err)
+	}
+	t.Cleanup(func() { _ = r.SetTrucksRule(context.Background(), false) })
+	for _, want := range []bool{true, false, true} {
+		if err := r.SetTrucksRule(ctx, want); err != nil {
+			t.Fatal(err)
+		}
+		if on, err := r.TrucksRule(ctx); err != nil || on != want {
+			t.Fatalf("показ машин: %v, ждали %v, %v", on, want, err)
+		}
+	}
 	if err := r.SetStaleRule(ctx, 7); err != nil {
 		t.Fatal(err)
 	}

@@ -205,6 +205,7 @@ func main() {
 		SetOverview(handler.NewOverviewHandler(overviewRepo)).SetPanelGuards(overviewRepo, overviewRepo).
 		SetCalls(handler.NewCallHandler(overviewRepo)).SetVehicleTypes(handler.NewVehicleTypeHandler(vehicleSvc)).
 		SetAdMessage(handler.NewAdMessageHandler(overviewRepo, os.Getenv("TELEGRAM_BOT_USERNAME"))).
+		SetTrucks(handler.NewTruckHandler(boardUseCase, overviewRepo)).
 		SetAppFiles(handler.NewAppFileHandler(os.Getenv("APP_FILES_DIR"), releaseRepo)).
 		SetBroadcasts(handler.NewBroadcastHandler(postgres.NewBroadcastRepo(db)))
 

@@ -40,6 +40,7 @@ type Router struct {
 	callHandler        *handler.CallHandler
 	overviewHandler    *handler.OverviewHandler
 	adMessage          *handler.AdMessageHandler
+	trucks             *handler.TruckHandler
 	broadcasts         *handler.BroadcastHandler
 	notifHandler       *handler.NotificationHandler
 	touchLastSeen      func(uuid.UUID, entity.Visit)
@@ -73,6 +74,12 @@ func (r *Router) SetVehicleTypes(h *handler.VehicleTypeHandler) *Router {
 // SetAdMessage подключает сообщение автору объявления, которое правят в админке.
 func (r *Router) SetAdMessage(h *handler.AdMessageHandler) *Router {
 	r.adMessage = h
+	return r
+}
+
+// SetTrucks подключает свободные машины для заказчиков.
+func (r *Router) SetTrucks(h *handler.TruckHandler) *Router {
+	r.trucks = h
 	return r
 }
 
@@ -285,6 +292,9 @@ func (r *Router) Setup() *gin.Engine {
 	if r.adMessage != nil {
 		api.GET("/ad-message", r.adMessage.Get)
 	}
+	if r.trucks != nil {
+		api.GET("/board/trucks", authMW, middleware.RequireRole(entity.RoleCustomer), r.trucks.List)
+	}
 	if r.vehTypes != nil {
 		api.GET("/vehicle-types", r.vehTypes.List)
 	}
@@ -370,6 +380,10 @@ func (r *Router) Setup() *gin.Engine {
 			admin.GET("/rules/ad-message", r.adMessage.AdminGet)
 			admin.PUT("/rules/ad-message", r.adMessage.Put)
 			admin.DELETE("/rules/ad-message", r.adMessage.Reset)
+		}
+		if r.trucks != nil {
+			admin.GET("/rules/trucks", r.trucks.AdminGet)
+			admin.PUT("/rules/trucks", r.trucks.Put)
 		}
 		if r.vehTypes != nil {
 			admin.GET("/vehicle-types", r.vehTypes.AdminList)

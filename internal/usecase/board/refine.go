@@ -46,7 +46,7 @@ func refine(a *entity.BoardAd) bool {
 		a.ContactPhone != was.ContactPhone || weight(a.WeightKg) != weight(was.WeightKg)
 }
 
-// others – остальные грузы поста, каждый отдельным объявлением. Свободные машины пропускаем.
+// others – остальные грузы и машины поста, каждый отдельным объявлением.
 func others(a *entity.BoardAd) []*entity.BoardAd {
 	parts := adparse.Split(a.OriginalText)
 	var out []*entity.BoardAd
@@ -61,9 +61,7 @@ func others(a *entity.BoardAd) []*entity.BoardAd {
 		}
 		route(b, p.Route)
 		details(b, p.Text)
-		if b.Kind == entity.BoardKindCargo {
-			out = append(out, b)
-		}
+		out = append(out, b)
 	}
 	return out
 }
@@ -97,6 +95,9 @@ func details(a *entity.BoardAd, text string) {
 		a.Kind = entity.BoardKindTruck
 	}
 	kg := adparse.FixWeight(text, weight(a.WeightKg))
+	if a.Kind == entity.BoardKindTruck { // "7 tonnali Isuzu" – сколько берёт машина, а не вес груза
+		kg = adparse.Capacity(text)
+	}
 	a.WeightKg = nil
 	if kg > 0 {
 		a.WeightKg = &kg

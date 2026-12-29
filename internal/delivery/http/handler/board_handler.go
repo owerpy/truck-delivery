@@ -186,7 +186,11 @@ func (h *BoardHandler) AdminListAds(c *gin.Context) {
 	}
 	out := make([]gin.H, 0, len(ads))
 	for _, a := range ads {
-		out = append(out, h.adJSON(c.Request.Context(), a, boardAdJSON(a)))
+		item := h.adJSON(c.Request.Context(), a, boardAdJSON(a))
+		if a.Kind == entity.BoardKindTruck { // видят ли машину заказчики, а если нет – почему
+			item["truck_state"] = truckState(a, time.Now())
+		}
+		out = append(out, item)
 	}
 	dto.OK(c, out)
 }

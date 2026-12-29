@@ -486,6 +486,23 @@ func (r *OverviewRepo) SetStaleRule(ctx context.Context, days int) error {
 	return err
 }
 
+// TrucksRule – показывать ли заказчикам свободные машины. Пока не включили – нет.
+func (r *OverviewRepo) TrucksRule(ctx context.Context) (bool, error) {
+	var on bool
+	err := r.db.Pool.QueryRow(ctx, `SELECT COALESCE((value->>'on')::bool, FALSE) FROM admin_settings WHERE key = 'trucks_rule'`).Scan(&on)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return on, err
+}
+
+func (r *OverviewRepo) SetTrucksRule(ctx context.Context, on bool) error {
+	_, err := r.db.Pool.Exec(ctx, `
+		INSERT INTO admin_settings (key, value, updated_at) VALUES ('trucks_rule', jsonb_build_object('on', $1::bool), NOW())
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`, on)
+	return err
+}
+
 // AdMessage — сообщение автору объявления; nil, если в админке его ещё не меняли.
 func (r *OverviewRepo) AdMessage(ctx context.Context) (*entity.AdMessage, error) {
 	var raw []byte

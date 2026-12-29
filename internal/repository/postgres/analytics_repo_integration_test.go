@@ -47,6 +47,10 @@ func TestAnalyticsAgainstPostgres(t *testing.T) {
 	if _, err := db.Pool.Exec(ctx, `INSERT INTO geo_snapshots (driver_id, lat, lng) VALUES ($1, 41.3, 69.2)`, drv); err != nil {
 		t.Fatal(err)
 	}
+	// сразу после полуночи "20 минут назад" – это уже вчера, и счёт за сегодня другой
+	if l := now.In(time.FixedZone("UZT", 5*3600)); l.Hour() == 0 && l.Minute() <= 20 {
+		t.Skip("первые минуты суток")
+	}
 	// заявка: создана 20 минут назад, принята через 10 минут, завершена
 	created := now.Add(-20 * time.Minute)
 	o1 := mkOrder(t, db, cust, reg, reg, "closed", "completed", 100, &drv, created)
